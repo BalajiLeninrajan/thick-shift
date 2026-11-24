@@ -542,7 +542,9 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       const dx = t.at.x - me.x,
         dz = t.at.z - me.z,
         d = Math.hypot(dx, dz);
-      if (!(d < 0.9 || (dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw)) / d > 0.45)) continue;
+      // In front of the guard: where they look, or in a headset where the right hand points as well.
+      const ahead = (yaw: number): boolean => (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d > 0.45;
+      if (!(d < 0.9 || ahead(me.yaw) || (me.vr && ahead(aim.yaw)))) continue;
       if (t.what === 'peel' && d < pd) {
         pd = d;
         peel = t;
