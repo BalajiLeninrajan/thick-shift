@@ -27,13 +27,11 @@ const CW = 768,
   CH = 512,
   PW = 0.6,
   PH = (PW * CH) / CW;
-// Where it hangs: this far from the head toward the box (less if the box is nearer, so it never goes inside it),
-// and this far below the eye, so the player looks slightly down at it as at a clipboard.
+// Where it hangs: this far in front of the head, and this far below the eye, so the player looks slightly down at
+// it as at a clipboard.
 const NEAR = 0.65,
-  NEAREST = 0.35,
   DROP = 0.22,
   Y = { min: 0.9, max: 1.6 };
-const FRONT = 0.17; // usable.ts: how far the cabinet's open door stands out of the wall (its middle is 1.3 m up)
 const FLASH = 0.3; // seconds the panel glows red after a wrong move
 const RAY_MISS = 1.2; // metres of ray drawn when it points past the panel
 
@@ -87,9 +85,10 @@ export function createVRTask(scene: THREE.Scene, vr: VR): Task {
   // Seen from about its own width away, it is magnified more than shrunk: no mipmaps to rebuild on every redraw.
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, fog: false, toneMapped: false });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, fog: false, toneMapped: false, transparent: true, depthTest: false, depthWrite: false });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), mat);
   panel.name = 'fault panel';
+  panel.renderOrder = 500; // over the scene and the headset's HUD (vr/hud.ts)
   panel.visible = false;
   panel.userData.headset = true; // not for a security camera's picture (cams.ts)
   scene.add(panel);
@@ -100,7 +99,7 @@ export function createVRTask(scene: THREE.Scene, vr: VR): Task {
     new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, depthTest: false, transparent: true })
   );
   cursor.name = 'fault cursor';
-  cursor.renderOrder = 10;
+  cursor.renderOrder = 501;
   cursor.position.z = 0.002;
   cursor.visible = false;
   panel.add(cursor);
@@ -378,25 +377,14 @@ export function createVRTask(scene: THREE.Scene, vr: VR): Task {
     flash = 0;
   }
 
-  // Hang the panel between the head and box i, facing the head.
-  function place(i: number): void {
-    const b = defined(BOXES[i], `box ${i}`),
-      h = vr.head,
-      bx = b.x + Math.sin(b.face) * FRONT,
-      bz = b.z + Math.cos(b.face) * FRONT;
-    let dx = bx - h.x,
-      dz = bz - h.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 1e-3) {
-      // Head right at the box: hang it where they look.
-      dx = Math.sin(h.yaw);
+  // Hang the panel straight in front of the player, wherever they are looking as it opens, facing them. Not between
+  // them and the box: with a hand on the trigger they may be looking anywhere, and a panel off to one side is one
+  // they never find. It is drawn over whatever is there (the wall, the box, a shelf), so it is never hidden.
+  function place(): void {
+    const h = vr.head,
+      dx = Math.sin(h.yaw),
       dz = Math.cos(h.yaw);
-    } else {
-      dx /= dist;
-      dz /= dist;
-    }
-    const r = Math.max(NEAREST, Math.min(NEAR, dist - 0.08));
-    panel.position.set(h.x + dx * r, Math.max(Y.min, Math.min(Y.max, h.y - DROP)), h.z + dz * r);
+    panel.position.set(h.x + dx * NEAR, Math.max(Y.min, Math.min(Y.max, h.y - DROP)), h.z + dz * NEAR);
     // Its face (+z) toward the head over the floor, upright whatever the head's tilt.
     panel.quaternion.setFromAxisAngle(up, Math.atan2(-dx, -dz));
     panel.updateMatrixWorld(true);
@@ -418,7 +406,7 @@ export function createVRTask(scene: THREE.Scene, vr: VR): Task {
       hover = -1;
       owner = 'ray';
       flash = 0;
-      place(i);
+      place();
       panel.visible = true;
       redraw();
     },
