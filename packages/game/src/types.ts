@@ -87,6 +87,7 @@ export interface Me {
   hid: number; // the locker (HIDES index) this guard is in, as the room has it, or -1
   cam: number; // the camera (CAMS index) this guard is watching at the desk, or -1
   camAt: number; // performance.now() when they last sat down or changed camera, for the static
+  vr: boolean; // a headset has the view (three/vr.ts): the head looks and the controllers are the hands
 }
 
 /* ---------- the frame (three/app.ts and what it puts together) ---------- */

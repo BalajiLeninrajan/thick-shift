@@ -33,9 +33,21 @@ export function createHands(camera: Camera) {
     camera.add(torch);
   });
   return {
-    // me: player.ts's guard (on, ph, bob, moving, flat). busy: the catch has the camera.
-    update(me: Me, dt: number, busy: boolean): void {
+    // me: player.ts's guard (on, ph, bob, moving, flat). busy: the catch has the camera. hand: in a headset, the
+    // right hand's pointing ray (vr.ts), which then holds the torch, or null.
+    update(me: Me, dt: number, busy: boolean, hand: Object3D | null = null): void {
       if (!torch) return;
+      const holder = hand ?? camera;
+      if (torch.parent !== holder) holder.add(torch);
+      if (hand) {
+        // Lying along the ray, its lens a little ahead of the grip, where the beam leaves (player.ts).
+        up += ((me.on ? 1 : 0) - up) * Math.min(1, dt * 10);
+        torch.visible = !me.flat && !busy;
+        torch.position.set(0, -0.01, 0.04);
+        torch.rotation.set(0, 0, 0);
+        if (lens) lens.emissiveIntensity = up * 3;
+        return;
+      }
       up += ((me.on ? 1 : 0) - up) * Math.min(1, dt * 10);
       drop += ((me.ph ? 1 : 0) - drop) * Math.min(1, dt * 8); // the phone is up: the torch hangs, pointing at the floor
       away += ((me.flat || busy ? 1 : 0) - away) * Math.min(1, dt * 8);

@@ -22,9 +22,14 @@ import { createPost } from './post';
 import { createSlats } from './slats';
 import { createSound } from './sound';
 import { createTask } from './task';
+import { createVR } from './vr';
+import { createVRHud } from './vr/hud';
+import { createVRTask } from './vr/task';
 import { buildWorld } from './world';
 
 let app: ReturnType<typeof create> | null = null;
+// main.ts's whole frame, which the headset calls for each of its own frames while a session runs (drive).
+let step: (() => void) | null = null;
 const FOG = 0.037,
   FOG_DREAD = 0.03; // fog density on a quiet night, and what a bad one adds
 const HUNTING: ReadonlySet<string> = new Set(['hunt', 'windup', 'charge', 'search']);
@@ -37,7 +42,11 @@ function create() {
   const root = document.createElement('div');
   root.className = 'ts-fhud';
   stage.append(canvas, root);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  // The picture is smoothed by post.ts's own pass, so the canvas is not antialiased. A headset has no such pass and
+  // gets its buffer's antialiasing from this setting, which cannot be changed once the context is made: so it is on
+  // in a headset's browser, where the flat picture is a small window anyway.
+  const headset = /OculusBrowser|Quest|Pico|VisionOS/i.test(navigator.userAgent);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: headset, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
@@ -49,16 +58,34 @@ function create() {
 
   const world = buildWorld(scene),
     actors = createActors(scene, camera, renderer),
-    player = createPlayer(camera, canvas, createTask(root)),
+    vr = createVR(renderer, scene, camera, stage),
+    // The fault minigames: a panel on the page, or in a headset one that hangs in front of the breaker box.
+    pageTask = createTask(root),
+    headsetTask = createVRTask(scene, vr),
+    player = createPlayer(camera, canvas, pageTask, vr),
     hud = createHud(root, player),
     sound = createSound();
+  // Hands come out of a box as the headset goes on or off, or its panel would be left up with nothing driving it.
+  vr.onChange(on => {
+    player.letGo();
+    player.setTask(on ? headsetTask : pageTask);
+  });
+  // While a headset session runs the page's own frames stop, or come at the wrong times; the headset's drive the
+  // game instead (main.ts skips its own while presenting() is true).
+  renderer.xr.setAnimationLoop(() => step?.());
   const outlines = createOutlines(world.parts, actors);
   // post.ts draws the frame and owns its resolution and the torch's shadow map; the torch gets a cheap torch's beam pattern.
   const post = createPost(renderer, player.torch);
   player.torch.map = world.torchCookie();
+  // The page's HUD is not seen in a headset, which has its own on canvases in the scene. Both get every toast.
+  const vrHud = createVRHud(scene, camera, vr);
+  const toast = (text: string, kind: Parameters<typeof hud.say>[1], secs: number): void => {
+    hud.say(text, kind, secs);
+    vrHud.say(text, kind ?? 'info', secs);
+  };
   const phone = createPhone(camera); // in the left hand, with the minimap on its screen
-  const cams = createCams(scene, root, player); // the booth's cameras, and the frame while a guard watches them
-  const slats = createSlats(scene); // the locker doors, drawn behind the hands
+  const cams = createCams(scene, root, player, vr); // the booth's cameras, and the frame while a guard watches them
+  const slats = createSlats(scene, camera); // the locker doors, drawn behind the hands
   const lurk = createLurk(scene); // the tell on the locker Biggs is in
   let last = performance.now(),
     lastT = 1e9,
@@ -75,6 +102,7 @@ function create() {
     root.hidden = !on;
     stage.classList.toggle('is-live', on); // the picture has its own grain (post.ts)
     if (!on && document.pointerLockElement === canvas) document.exitPointerLock();
+    if (!on) vr.end(); // nothing is drawn from here on, and a headset must not be left on its last frame
     if (!on) sound.quiet();
   }
 
@@ -96,6 +124,11 @@ function create() {
     seat.z += (p.z - seat.z) * k;
     seat.pitch += (p.pitch - seat.pitch) * k;
     seat.yaw += angDiff(p.yaw, seat.yaw) * k;
+    if (vr.active) {
+      // In a headset: standing where the teammate stands, looking wherever the player likes.
+      vr.seat(seat.x, seat.z);
+      return;
+    }
     if (!prefs.third) {
       camera.position.set(seat.x, EYE, seat.z);
       camera.rotation.set(seat.pitch, seat.yaw + Math.PI, 0, 'YXZ');
@@ -125,37 +158,37 @@ function create() {
     // A fault broke out, and where.
     fault(e: EventOf<'fault'>): void {
       if (!currentState().faults?.[e.x.i]) return;
-      hud.say(`Fault in the ${roomOfBox(e.x.i)}.`, 'fault', 4);
+      toast(`Fault in the ${roomOfBox(e.x.i)}.`, 'fault', 4);
     },
     fix(e: EventOf<'fix'>): void {
       const left = defined(currentState().faults, "a night's faults").filter(Boolean).length,
         rest = left ? `${left} still open.` : 'All clear.';
-      hud.say(isMe(e.x.by) ? `Fixed. ${rest}` : `${guard(e.x.by)?.name || 'Someone'} fixed the ${roomOfBox(e.x.i)}. ${rest}`, 'fixed', 3);
+      toast(isMe(e.x.by) ? `Fixed. ${rest}` : `${guard(e.x.by)?.name || 'Someone'} fixed the ${roomOfBox(e.x.i)}. ${rest}`, 'fixed', 3);
     },
-    burn: (): void => hud.say('A fault is burning. Max power is dropping.', 'burnt', 6),
-    out: (): void => hud.say('Power out. Every door is open.', 'out', 7),
-    on: (): void => hud.say('Power back.', 'back', 3),
+    burn: (): void => toast('A fault is burning. Max power is dropping.', 'burnt', 6),
+    out: (): void => toast('Power out. Every door is open.', 'out', 7),
+    on: (): void => toast('Power back.', 'back', 3),
     flat(e: EventOf<'flat'>): void {
       const who = guard(e.x.id);
       if (!isMe(e.x.id) && who) {
-        hud.say(`${MASC[e.x.by].name} flattened ${who.name} ${where(e.x)}.`, 'down', 6);
+        toast(`${MASC[e.x.by].name} flattened ${who.name} ${where(e.x)}.`, 'down', 6);
       }
     },
     peel(e: EventOf<'peel'>): void {
-      if (isMe(e.x.id)) hud.say("Back up. They won't notice you for a few seconds.", 'up', 4);
-      else hud.say(`${isMe(e.x.by) ? 'You' : guard(e.x.by)?.name || 'Someone'} peeled ${guard(e.x.id)?.name || 'someone'} up.`, 'up', 3);
+      if (isMe(e.x.id)) toast("Back up. They won't notice you for a few seconds.", 'up', 4);
+      else toast(`${isMe(e.x.by) ? 'You' : guard(e.x.by)?.name || 'Someone'} peeled ${guard(e.x.id)?.name || 'someone'} up.`, 'up', 3);
     },
     // A flat guard calling out. sound.ts plays its two notes from where the guard lies.
     call(e: EventOf<'call'>): void {
       hud.ping(e.x.id);
-      if (!isMe(e.x.id)) hud.say(`${guard(e.x.id)?.name || 'Someone'} is calling from the floor ${where(e.x)}.`, 'call', 4);
+      if (!isMe(e.x.id)) toast(`${guard(e.x.id)?.name || 'Someone'} is calling from the floor ${where(e.x)}.`, 'call', 4);
     },
     bat(e: EventOf<'bat'>): void {
-      if (isMe(e.x.by)) hud.say('Fresh battery.', 'torch', 2.5);
+      if (isMe(e.x.by)) toast('Fresh battery.', 'torch', 2.5);
     },
     found(e: EventOf<'found'>): void {
-      if (isMe(e.x.id)) hud.say(`${MASC[e.x.i].name} opened the locker. Run!`, 'hide', 3);
-      else hud.say(`${MASC[e.x.i].name} found ${guard(e.x.id)?.name || 'someone'} in a locker ${where(e.x)}.`, 'hide', 6);
+      if (isMe(e.x.id)) toast(`${MASC[e.x.i].name} opened the locker. Run!`, 'hide', 3);
+      else toast(`${MASC[e.x.i].name} found ${guard(e.x.id)?.name || 'someone'} in a locker ${where(e.x)}.`, 'hide', 6);
     },
     // Caught with hands in a breaker box or at the camera desk: the room has broken it off, so the panel shuts, or they
     // are up from the desk.
@@ -163,20 +196,20 @@ function create() {
       if (!isMe(e.x.id)) return;
       player.letGo();
       player.stand();
-      hud.say(`${MASC[e.x.i].name} is on you. Run!`, 'hide', 3);
+      toast(`${MASC[e.x.i].name} is on you. Run!`, 'hide', 3);
     },
     fumble(e: EventOf<'fumble'>): void {
-      if (isMe(e.x.by)) hud.say('Something is blocking the door.', 'info', 3);
+      if (isMe(e.x.by)) toast('Something is blocking the door.', 'info', 3);
     },
     // Biggs coming out of a locker near enough to matter. One that flattens someone on the way says so with 'flat'.
     lurk(e: EventOf<'lurk'>): void {
       if (!e.x.in && dist(e.x, player.me) < 10 && !player.me.flat) hud.say(`${MASC[e.x.i].name} was in that locker.`, 'hide', 3);
     },
     bonk(e: EventOf<'bonk'>): void {
-      if (isMe(e.x.by)) hud.say(`Bonk! ${MASC[e.x.i].name} is stunned for a few seconds.`, 'toy', 3);
+      if (isMe(e.x.by)) toast(`Bonk! ${MASC[e.x.i].name} is stunned for a few seconds.`, 'toy', 3);
     },
     grab(e: EventOf<'grab'>): void {
-      if (isMe(e.x.by)) hud.say('Mini Biggs in hand.', 'toy', 2.5);
+      if (isMe(e.x.by)) toast('Mini Biggs in hand.', 'toy', 2.5);
     },
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
@@ -203,6 +236,7 @@ function create() {
         t = now / 1000;
       last = now;
       show(true);
+      vr.begin(dt);
       post.fit(canvas, camera);
       const mine = myPlayer(S);
       // A night began: another night, or this one from the start. A room brought back from storage can rewind the
@@ -234,16 +268,21 @@ function create() {
       fear = threat();
       fog.density = FOG + FOG_DREAD * dread;
       world.update(S, t, dt, eye, watching ? 0 : player.torch.intensity / TORCH_FULL, dread, fear);
-      actors.sync(S, dt, player.me, player.torch, eye); // also runs the catch, which takes the camera
+      actors.sync(S, dt, player.me, player.torch, vr, eye); // also runs the catch, which takes the camera
       // The end card (ui.ts) waits until LINGER_S after the catch is over, however long a slow machine takes over it.
       if (actors.scare.active) client.holdUntil = Math.max(client.holdUntil, now + LINGER_S * 1000);
-      phone.update(S, player.me, dt, now, actors.scare.active);
+      phone.update(S, player.me, dt, now, actors.scare.active, vr.active && vr.tracked('left') ? vr.left : null);
       slats.update(S, player.me, dt, actors.scare.active);
       lurk.update(S, dt);
       sound.update(S, player.me, dt);
       hud.update(S, player.me, actors.scare.active);
-      if (watching) cams.render(renderer, canvas, player.torch, now);
-      else post.render(scene, camera, now, fear, dread, world.stop, outlines.pick(S, player.me, t));
+      vrHud.update(S, player.me, dt, now, actors.scare.active);
+      vr.commit();
+      if (watching && !vr.active) cams.render(renderer, canvas, player.torch, now);
+      else {
+        if (watching) cams.shoot(renderer, player.torch, now);
+        post.render(scene, camera, now, fear, dread, world.stop, outlines.pick(S, player.me, t));
+      }
       actors.after();
     },
     // The threat this frame's tick worked out, for the heartbeat (main.ts).
@@ -257,6 +296,7 @@ function create() {
     sound,
     post,
     phone,
+    vr,
   };
 }
 
@@ -279,6 +319,14 @@ export function frame(now: number): ReturnType<typeof create> {
   app ??= create();
   app.tick(now);
   return app;
+}
+// Is a headset showing the game? Then its frames, not the page's, call main.ts's step.
+export function presenting(): boolean {
+  return !!app?.vr.active;
+}
+// fn: main.ts's whole frame, for the headset to call.
+export function drive(fn: () => void): void {
+  step = fn;
 }
 export function hide(): void {
   app?.show(false);

@@ -34,6 +34,8 @@ import { send } from '../net';
 import { currentState, FLAT_EYE, game, myPlayer } from '../state';
 import type { Me, Prefs, Target, Task } from '../types';
 import { faultName } from './task';
+import type { VR } from './vr';
+import { VR_FLAT_EYE } from './vr';
 
 // What drives the guard besides the keys: touch.ts (pad) and the gamepad (gp, which also keeps the stick's last
 // direction for a breaker box). fwd and strafe: -1 to 1.
@@ -101,10 +103,15 @@ const DOOR_NAME: Record<DoorKey, string> = { L: 'left door', R: 'right door', V:
 // In a locker: how far the view turns either side of straight out through the doors, and up or down (radians),
 // and how far in front of the locker's middle the eye is: just past the doors, so their insides are behind it.
 const LOCKER_LOOK = { yaw: 0.85, pitch: 0.5, eye: 0.34 };
+// In a headset: the right stick turns the guard by this much at a push, and a guard who cannot walk (in a locker,
+// or flat) can still lean this far from where they are.
+const SNAP = Math.PI / 6,
+  LEAN = 0.3;
 const THROW_MS = 1000; // a second throw is not sent before the room has had time to take the first
 
-// task: the minigame panel (task.ts).
-export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, task: Task) {
+// firstTask: the minigame panel (task.ts). vr: the headset (vr.ts).
+export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, firstTask: Task, vr: VR) {
+  let task = firstTask; // app.ts swaps in the headset's panel while a session runs (setTask)
   // Local view of this guard. yaw 0 faces south (+z); forward is (sin yaw, cos yaw).
   const me: Me = {
     x: 0,
@@ -134,6 +141,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     hid: -1,
     cam: -1,
     camAt: 0,
+    vr: false,
   };
   const keys = new Set<string>();
   // Keys a breaker box took, each until it comes up. Their repeats never reach keys, even once the box has shut.
@@ -157,6 +165,12 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
   // The camera last watched, to come back to, and whether the pointer was locked when the guard sat down.
   let lastCam = 0,
     relock = false;
+  // In a headset the torch points where the right hand does, not where the head looks; out of one they are the same.
+  const aim = { yaw: Math.PI, pitch: 0 },
+    lean = { x: 0, z: 0 };
+  let turned = false, // the right stick is still over from the last snap turn
+    snap = 0, // radians to turn the player by at the end of this frame
+    stickWas: [number, number] = [0, 0];
   function letGo(): void {
     if (me.task) {
       me.task = null;
@@ -170,8 +184,6 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
   }
 
   const torch = new THREE.SpotLight(0xfff0d0, 0, 26, 0.5, 0.55, 1.5);
-  torch.position.set(0.22, -0.18, 0);
-  torch.target.position.set(0.05, -0.05, -3);
   torch.castShadow = true;
   torch.shadow.mapSize.set(1024, 1024);
   torch.shadow.camera.near = 0.2;
@@ -214,8 +226,8 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     }
     if (now - lastThrow < THROW_MS) return; // the room has not said it has gone yet
     lastThrow = me.threw = now;
-    const d = me.pitch < -0.05 ? Math.min(TOY.range, (EYE - 0.2) / Math.tan(-me.pitch)) : TOY.range;
-    send({ t: 'throw', yaw: me.yaw, d });
+    const d = aim.pitch < -0.05 ? Math.min(TOY.range, (EYE - 0.2) / Math.tan(-aim.pitch)) : TOY.range;
+    send({ t: 'throw', yaw: aim.yaw, d });
   }
 
   // Turn the view right and down by this many radians at sensitivity 1.
@@ -432,6 +444,65 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     gpWas = g.buttons.map(b => b.pressed);
   }
 
+  // A headset. The head looks and the player's own steps walk the guard (as far as the walls allow). Left stick:
+  // walk, where the head faces. Left grip (or the stick pressed): run. X: the phone. Y: the map's zoom. Right stick:
+  // turn, a snap at a time; pressed, it measures the player's height again. Right trigger: use. A: the torch.
+  // B: throw the Mini Biggs. Flat on the floor, A calls out and B looks through the next teammate. At the camera
+  // desk the left stick changes camera and B gets up.
+  function pollVR(S: State): void {
+    Object.assign(gp, { fwd: 0, strafe: 0, sprint: false, use: false });
+    me.paused = false;
+    const { dx, dz } = vr.drift(),
+      standing = S.phase === 'play' && !me.flat && me.hid < 0 && me.cam < 0;
+    if (standing) {
+      lean.x = lean.z = 0;
+      if (Math.hypot(dx, dz) < 1) slide(me, dx, dz, PLAYER_R, S.doors);
+    } else {
+      lean.x += dx;
+      lean.z += dz;
+      const far = Math.hypot(lean.x, lean.z);
+      if (far > LEAN) {
+        lean.x *= LEAN / far;
+        lean.z *= LEAN / far;
+      }
+    }
+    me.yaw = vr.head.yaw;
+    me.pitch = vr.head.pitch;
+    const [lx, ly] = vr.stick('left'),
+      [rx] = vr.stick('right');
+    if (Math.abs(rx) < 0.3) turned = false;
+    else if (Math.abs(rx) > 0.6 && !turned) {
+      turned = true;
+      snap = -Math.sign(rx) * SNAP;
+    }
+    if (vr.hit('right', 'stick')) vr.resetHeight();
+    // A push of the left stick, for choosing with: [dx, dy] as it goes over, up being away from the player.
+    const stick: [number, number] = [Math.abs(lx) > 0.6 ? Math.sign(lx) : 0, Math.abs(ly) > 0.6 ? Math.sign(ly) : 0];
+    const dir: [number, number] | null = stick[0] !== stickWas[0] && stick[0] ? [stick[0], 0] : stick[1] !== stickWas[1] && stick[1] ? [0, stick[1]] : null;
+    stickWas = stick;
+    if (me.task) {
+      // Hands in a box: the left stick chooses, the trigger works it, B lets go.
+      task?.pad(dir, vr.down('right', 'trigger'), vr.was('right', 'trigger'), vr.hit('right', 'b'));
+    } else if (me.cam >= 0) {
+      // At the desk: the left stick moves round the plan as the arrows do, and the trigger or B gets up.
+      if (dir) moveCam(...dir);
+      if (vr.hit('right', 'b')) stand();
+      gp.use = vr.down('right', 'trigger');
+    } else {
+      Object.assign(gp, { fwd: -ly, strafe: lx, sprint: vr.down('left', 'squeeze') || vr.down('left', 'stick'), use: vr.down('right', 'trigger') });
+      if (me.flat) {
+        if (vr.hit('right', 'a')) call();
+        if (vr.hit('right', 'b')) watchNext();
+      } else {
+        if (vr.hit('right', 'a')) toggleTorch();
+        if (vr.hit('right', 'b')) throwToy();
+        if (vr.hit('left', 'a')) togglePhone();
+        if (vr.hit('left', 'b')) toggleZoom();
+      }
+    }
+    Object.assign(aim, vr.aim('right'));
+  }
+
   // The nearest thing in reach and roughly in front, except that a flat friend in reach always wins. { what, label, hold, ... }
   // hold: seconds to hold the use key, 0 for a tap, -1 for as long as you hold it.
   function findTarget(S: NightState, mine: Guard): Target | null {
@@ -568,6 +639,10 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     me,
     pad,
     torch,
+    // The minigame panel to open from here on: the page's, or the headset's (app.ts).
+    setTask(t: Task): void {
+      task = t;
+    },
     toggleTorch,
     togglePhone,
     toggleZoom,
@@ -616,9 +691,14 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
           me.z = mine.z;
         }
       }
-      pollPad(dt);
-      arrowLook(dt);
-      if (locker) {
+      me.vr = vr.active;
+      snap = 0;
+      if (me.vr) pollVR(S);
+      else {
+        pollPad(dt);
+        arrowLook(dt);
+      }
+      if (locker && !me.vr) {
         // Looking out through the slats: only so far round, up or down.
         me.yaw = locker.face + Math.max(-LOCKER_LOOK.yaw, Math.min(LOCKER_LOOK.yaw, angDiff(me.yaw, locker.face)));
         me.pitch = Math.max(-LOCKER_LOOK.pitch, Math.min(LOCKER_LOOK.pitch, me.pitch));
@@ -630,7 +710,8 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
         letGo();
         if (mouseLocked) document.exitPointerLock();
       }
-      me.locked = (mouseLocked || me.touch || gpLive || keysLive || me.cam >= 0) && !me.paused;
+      me.locked = me.vr || ((mouseLocked || me.touch || gpLive || keysLive || me.cam >= 0) && !me.paused);
+      if (!me.vr) Object.assign(aim, { yaw: me.yaw, pitch: me.pitch });
       if (!S.players.some(p => p.id === me.watch && !p.flat) || !me.flat) me.watch = null;
       if (S.phase === 'play' && isNight(S)) {
         if (me.flat || me.paused) {
@@ -667,7 +748,10 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
         }
         if (now - lastSend > SEND_MS) {
           lastSend = now;
-          send({ t: 'p', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, on: me.on, ph: me.ph, sp: me.sp, act: me.act });
+          // What the host and the other guards know of a guard is one direction. With the torch on it is the beam's,
+          // which is what the mascots answer to (sim.ts beamOn); in a headset that is the hand's, not the head's.
+          const facing = me.on ? aim : me;
+          send({ t: 'p', x: me.x, z: me.z, yaw: facing.yaw, pitch: facing.pitch, on: me.on, ph: me.ph, sp: me.sp, act: me.act });
         }
       }
       // Low battery: the beam dims and stutters.
@@ -676,10 +760,27 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       torch.intensity = me.on && bat > 0 ? TORCH_FULL * weak * (0.55 + 0.45 * Math.min(1, bat * 3)) : 0;
       // With the phone up, or hands in a box, the torch hangs, lighting the floor a step ahead (and holding nothing: sim.ts beamOn).
       drop += ((me.ph || me.task ? 1 : 0) - drop) * Math.min(1, dt * 8);
-      torch.target.position.set(0.05, -0.05 - 2.4 * drop, -3 + 1.2 * drop);
-      const y = me.flat ? FLAT_EYE : EYE + Math.sin(me.bob) * 0.045;
-      if (locker && !me.flat)
-        camera.position.set(locker.x + Math.sin(locker.face) * LOCKER_LOOK.eye, EYE - 0.05, locker.z + Math.cos(locker.face) * LOCKER_LOOK.eye);
+      // The beam leaves from beside the eye, or in a headset from the right hand, along the way it points.
+      const hand = me.vr && vr.tracked('right') ? vr.right : camera;
+      if (torch.parent !== hand) hand.add(torch, torch.target);
+      if (hand === camera) {
+        torch.position.set(0.22, -0.18, 0);
+        torch.target.position.set(0.05, -0.05 - 2.4 * drop, -3 + 1.2 * drop);
+      } else {
+        torch.position.set(0, 0, -0.06);
+        torch.target.position.set(0, 0, -3);
+      }
+      const y = me.flat ? FLAT_EYE : EYE + Math.sin(me.bob) * 0.045,
+        eyeX = locker ? locker.x + Math.sin(locker.face) * LOCKER_LOOK.eye : me.x,
+        eyeZ = locker ? locker.z + Math.cos(locker.face) * LOCKER_LOOK.eye : me.z;
+      if (me.vr) {
+        // The headset has the camera. What is set here is where in the building the player's head is.
+        if (locker && !me.flat) vr.seat(eyeX + lean.x, eyeZ + lean.z, { turn: snap });
+        else if (me.flat) vr.seat(me.x + lean.x, me.z + lean.z, { turn: snap, down: EYE - VR_FLAT_EYE });
+        else vr.seat(me.x, me.z, { turn: snap });
+        return;
+      }
+      if (locker && !me.flat) camera.position.set(eyeX, EYE - 0.05, eyeZ);
       else camera.position.set(me.x, y, me.z);
       camera.rotation.set(me.flat ? Math.max(0.3, me.pitch) : me.pitch, me.yaw + Math.PI, 0, 'YXZ');
     },

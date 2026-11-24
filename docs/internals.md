@@ -28,6 +28,7 @@ packages/game/          the game, shared by the web and Discord apps (@thick-shi
     audio.ts            recorded and synthesised sound, and the ambience
     ui.ts               overlay screens: title, lobby, and the cards between nights
     dev.ts              dev menu, loaded only with ?dev
+    vremu.ts            an emulated headset, loaded only with ?vremu
     main.ts             start() and the frame loop
     three/              the game: building, actors, HUD, input, sound and picture (below)
 packages/sim/           the simulation as plain TypeScript, with no DOM and no three.js (@thick-shift/sim, CONTRACT.md)
@@ -194,6 +195,30 @@ Input is in `three/player.ts`. The mouse is captured on the first click. Esc rel
 The lobby lists the rules, where every guard reads them while the others join. In the night there are no tutorial tips: the toasts only say what just happened, and the controls are on the click-to-play panel and the pause screen.
 
 The end screens are in `ui.ts`. They read `S.tally` (this night) and `S.total` (the run), which `sim.ts` fills: faults fixed and faults left to burn, who was flattened and by which mascot, and who peeled someone up.
+
+## In a headset
+
+The web game plays in a WebXR headset (it is built for a Meta Quest 3S): open the game's page in the headset's browser, start or join a night, and press Enter VR, which is on the stage wherever the browser can start an `immersive-vr` session. The page has to be served over HTTPS for the browser to offer one, as a deployed Worker is; from your own machine use `pnpm dev:lan`, which serves the game on the local network over HTTPS (`apps/web/vite.lan.config.ts`) with a certificate you make once, in `apps/web`, with your machine's address in place of the one here: `mkdir -p .wrangler/lan && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout .wrangler/lan/key.pem -out .wrangler/lan/cert.pem -subj /CN=thick-shift-lan -addext subjectAltName=IP:192.168.1.20`. The headset's browser warns about the certificate the first time; go on past it. Nothing is installed and there is no second build.
+
+`three/vr.ts` is the headset: the session, where the player is in the building, and the two controllers. Nothing in the scene hangs from a rig. The session's reference space is offset each frame (`seat`), so the camera and controllers three.js updates are in the building's own coordinates, which is what the rest of the game takes `camera.position` to be. The player's own steps move the guard through `slide`, so walls stop them as they stop the stick, and the first pose of a session sets the floor's height so that a player of any height, standing or sitting, has the guard's eye (`EYE`). While a session runs the headset's frames drive the game: `app.ts` hands `main.ts`'s `step` to `renderer.xr`, and `main.ts` skips the page's own frames (`presenting`).
+
+The controls are in `pollVR` in `player.ts`:
+
+- Left stick walks, where the head faces. Left grip, or the stick pressed, runs. X raises the phone, which is in the left hand, and Y zooms its map.
+- Right stick turns, 30 degrees at a push; pressed, it measures the player's height again. Right trigger is use, on whatever is in reach in front of the head or where the right hand points. A is the torch and B throws the Mini Biggs.
+- The torch is in the right hand and points where the hand does. With it on, the direction the room is told (`p`) is the beam's, not the head's, since that is what the mascots answer to (`beamOn`).
+- Flat on the floor, A calls out and B looks through the next teammate. With hands in a breaker box the right hand points at a part or the left stick chooses one, the trigger works it and B lets go. At the camera desk the left stick moves to the camera of the next room that way, and the trigger or B gets up.
+
+What is drawn differently:
+
+- `post.ts` has no second pass in a headset: three.js draws each eye into the headset's buffer, with its own ACES tone mapping. The grain, the fringing and the tearing are left out, and the torch's shadow map is the low quality's. The session asks for 85% of the headset's resolution and fixed foveation (`SCALE` in `vr.ts`).
+- The gold edge round usable things is `three/rim.ts`: a twin of each marked mesh that glows where its surface turns from the eye.
+- The catch (`scare.ts`) does not drag the camera, which is the player's head. It is a cut through black to in front of the mascot's face, and another to the floor.
+- The locker's slats are a drum round the head (`slats.ts`), not a pattern on the picture.
+- The HUD, the fault minigames and the cards between nights are HTML, which a headset does not show. `three/vr/` has their headset versions, drawn on canvases in the scene. A fault's panel opens straight in front of the head and is drawn over whatever is there.
+- At the camera desk the frame is still the player's own eyes, so `cams.ts` draws the feed (`shoot`) onto a monitor hung in front of them, in a dark that hides the building, which is being drawn as the camera sees it. Anything the headset adds to the scene is marked `userData.headset` and left out of the feed.
+
+Add `?vremu` to the URL to work on any of this without a headset on: `vremu.ts` installs Meta's WebXR emulation runtime (`iwer`) as `navigator.xr`, Enter VR appears in a desktop browser, and both eyes are drawn side by side. The device is `window.xrDevice` (the head and each controller's `position` and `quaternion`, `updateButtonValue('trigger', 1)`, `updateAxes('thumbstick', x, y)`).
 
 ## Sound in the building
 

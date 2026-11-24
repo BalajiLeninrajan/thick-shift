@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@thick-shift/sim": "workspace:*",
+    "iwer": "2.8.0",
     "three": "0.187.0"
   },
   "devDependencies": {

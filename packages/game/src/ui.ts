@@ -101,16 +101,49 @@ const RULES = [
 ];
 // The night's tallies as a list: S.tally for one night, S.total for the run (see packages/sim/src/sim.ts).
 // Flats are grouped by guard, with who did it for a night and a count for the run.
-function floorStats(t: Tally, run?: boolean): string {
-  const flats = Object.entries(Object.groupBy(t.flats, ([name]) => name))
-    .map(([name, by = []]) => `${esc(name)} ${run ? by.length : `(${by.map(([, i]) => esc(MASC[i].name)).join(', ')})`}`)
+// As plain text (the headset's end card, vr/hud.ts, draws it on a canvas): flats and peels are '' for nobody.
+export function tallyWords(t: Tally, run?: boolean): { fixed: number; burnt: number; flats: string; peels: string } {
+  const group = <T, V>(list: T[], key: (e: T) => string, val: (e: T) => V): [string, V[]][] => {
+    const by: Record<string, V[]> = {};
+    for (const e of list) {
+      const k = key(e),
+        vals = by[k];
+      if (vals) vals.push(val(e));
+      else by[k] = [val(e)];
+    }
+    return Object.entries(by);
+  };
+  const flats = group(
+    t.flats,
+    e => e[0],
+    e => MASC[e[1]].name
+  )
+    .map(([name, by]) => `${name} ${run ? by.length : `(${by.join(', ')})`}`)
     .join(', ');
-  const peels = Object.entries(Object.groupBy(t.peels, name => name))
-    .map(([name, by = []]) => `${esc(name)}${by.length > 1 || run ? ` ${by.length}` : ''}`)
+  const peels = group(
+    t.peels,
+    e => e,
+    () => 1
+  )
+    .map(([name, n]) => `${name}${n.length > 1 || run ? ` ${n.length}` : ''}`)
     .join(', ');
-  return `<dl class="kv"><dt>Faults fixed</dt><dd class="cn-tabular">${t.fixed}</dd><dt>Left to burn</dt><dd class="cn-tabular">${t.burnt}</dd>
-    <dt>Flattened</dt><dd>${flats || 'Nobody'}</dd><dt>Peeled a friend up</dt><dd>${peels || 'Nobody'}</dd></dl>`;
+  return { fixed: t.fixed ?? 0, burnt: t.burnt ?? 0, flats, peels };
 }
+// esc works a character at a time, so escaping the joined words is the same as escaping each name in them.
+function floorStats(t: Tally, run?: boolean): string {
+  const { fixed, burnt, flats, peels } = tallyWords(t, run);
+  return `<dl class="kv"><dt>Faults fixed</dt><dd class="cn-tabular">${fixed}</dd><dt>Left to burn</dt><dd class="cn-tabular">${burnt}</dd>
+    <dt>Flattened</dt><dd>${esc(flats) || 'Nobody'}</dd><dt>Peeled a friend up</dt><dd>${esc(peels) || 'Nobody'}</dd></dl>`;
+}
+
+// The host's way on from a card between nights: the next night after a win, the same night again after a loss,
+// and night 1 again after the last. The page's button and the headset's A (vr/hud.ts) both call it.
+export function nextNight(): void {
+  send({ t: 'go' });
+}
+// The line under "Night N survived": who is still down, or whether anyone was.
+export const winNote = (S: State, tally: Tally): string =>
+  S.players.some(p => p.flat) ? 'Anyone still down gets back up at dawn.' : tally.flats.length ? 'Everyone made it back up.' : 'Nobody got flattened.';
 
 function nightScreen(S: State): OverlayScreen {
   const names = S.players.map(p => p.name),
@@ -160,11 +193,7 @@ function nightScreen(S: State): OverlayScreen {
   if (S.phase === 'win') {
     // S.tally is optional only for a lobby state, and from here on S is a night's.
     const tally = defined(S.tally, "the night's tally");
-    const note = S.players.some(p => p.flat)
-      ? 'Anyone still down gets back up at dawn.'
-      : tally.flats.length
-        ? 'Everyone made it back up.'
-        : 'Nobody got flattened.';
+    const note = winNote(S, tally);
     return {
       key,
       wire,

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "pnpm --filter @thick-shift/web dev",
     "dev:discord": "pnpm --filter @thick-shift/discord dev",
+    "dev:lan": "pnpm --filter @thick-shift/web dev:lan",
     "build": "pnpm -r run build",
     "deploy": "pnpm --filter @thick-shift/web run deploy",
     "deploy:discord": "pnpm --filter @thick-shift/discord run deploy",
