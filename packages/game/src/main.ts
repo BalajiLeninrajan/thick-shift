@@ -42,6 +42,7 @@ function drawFloor(): void {
       import('./three/app').then(
         m => {
           floor = m;
+          m.drive(step);
         },
         (err: unknown) => {
           game.error = { title: 'The game failed to load', detail: errorText(err) };
@@ -67,6 +68,10 @@ function preloadFloor(): void {
 
 function frame(): void {
   requestAnimationFrame(frame);
+  // With a headset on, its frames call step (three/app.ts drive) and the page's are left out.
+  if (!floor?.presenting()) step();
+}
+function step(): void {
   const S = game.S;
   if (S) {
     reactToEvents(S);
@@ -88,4 +93,6 @@ export function start(): void {
   const params = new URLSearchParams(location.search);
   if (params.has('debug')) debugWindow.ts = { game, client };
   if (params.has('dev')) import('./dev').then(m => m.mountDev());
+  // ?vremu puts an emulated headset in the page (vremu.ts), before three/app.ts looks for one.
+  if (params.has('vremu')) import('./vremu').then(m => m.installHeadset());
 }

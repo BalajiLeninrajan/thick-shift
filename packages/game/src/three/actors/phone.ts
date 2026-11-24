@@ -105,13 +105,24 @@ export function createPhone(camera: THREE.Camera) {
     // Someone in the desk chair on this guard's map (chair in the sim's encounters.ts). now: milliseconds.
     chair: map.chair,
     // me: player.ts's guard (ph, zoom, x, z, yaw, bob, flat). busy: the catch has the camera. now: milliseconds.
-    update(S: State, me: Me, dt: number, now: number, busy: boolean): void {
+    // grip: in a headset, the left hand's pointing ray (vr.ts), which then holds the phone, or null.
+    update(S: State, me: Me, dt: number, now: number, busy: boolean, grip: THREE.Object3D | null = null): void {
       up += ((me.ph ? 1 : 0) - up) * Math.min(1, dt * 9);
       away += ((me.flat || busy ? 1 : 0) - away) * Math.min(1, dt * 8);
       const shown = up * (1 - away);
       phone.visible = shown > 0.02;
+      const holder = grip ?? camera;
+      if (phone.parent !== holder) holder.add(phone);
       if (!phone.visible) return;
       map.draw(S, me, game.myId, me.zoom, now);
+      if (grip) {
+        // Stood up on the hand with its glass toward the player, tipped back to be read from above.
+        phone.position.set(0, 0.07, -0.03);
+        phone.rotation.set(-0.55, 0, 0);
+        phone.scale.setScalar(shown);
+        return;
+      }
+      phone.scale.setScalar(1);
       const sway = Math.sin(me.bob + 1.3) * 0.01,
         dip = Math.abs(Math.cos(me.bob + 1.3)) * 0.01,
         ease = 1 - (1 - shown) ** 2;
