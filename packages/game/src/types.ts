@@ -94,6 +94,7 @@ export interface Me {
   cam: number; // the camera (CAMS index) this guard is watching at the desk, or -1
   camAt: number; // performance.now() when they last sat down or changed camera, for the static
   read: Readable | null; // the paper this guard is reading, held up until they walk off or press use again
+  vr: boolean; // a headset has the view (three/vr.ts): the head looks and the controllers are the hands
 }
 
 /* ---------- the frame (three/app.ts and what it puts together) ---------- */
