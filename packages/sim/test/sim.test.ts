@@ -1260,3 +1260,155 @@ describe('a thrown Mini Biggs', () => {
     expect(S.m.map(m => m.st)).toEqual(['hunt', 'hunt', 'hunt', 'charge']);
   });
 });
+
+describe('lockers heard and not', () => {
+  // A guard hidden in locker 0, and Madame Flan right outside its doors, searching, not having seen them get in.
+  function sniffing(heard: number) {
+    const { sim, S } = start(1, 1, 1);
+    S.stir = false;
+    S.waveAt = 1e9;
+    const h = defined(HIDES[0], 'locker 0'),
+      p = defined(S.players[0], 'g0'),
+      m = defined(S.m[FLAN], 'Madame Flan');
+    Object.assign(p, { hid: 0, x: h.at.x, z: h.at.z, on: false });
+    Object.assign(m, { x: h.at.x + Math.sin(h.face) * 0.6, z: h.at.z + Math.cos(h.face) * 0.6, st: 'search' });
+    Object.assign(brainOf(sim, FLAN), { woke: true, knows: -1, heard, last: { ...h.at }, timer: 8, since: 0, was: 'search' });
+    const found = () => S.evs.some(e => e.type === 'found');
+    let k = 1;
+    const until = (t: number) => {
+      while (S.t < t) stepFloor(sim, S, k++ * 100);
+    };
+    return { until, found };
+  }
+
+  it('opens a locker it heard shut after 3 s at its doors', () => {
+    const { until, found } = sniffing(0);
+    until(2.8);
+    expect(found()).toBe(false);
+    until(3.2);
+    expect(found()).toBe(true);
+  });
+
+  it('takes 4.5 s over a locker it did not hear', () => {
+    const { until, found } = sniffing(-1);
+    until(4.3);
+    expect(found()).toBe(false);
+    until(4.7);
+    expect(found()).toBe(true);
+  });
+
+  it('hears the doors when hunting, and goes to them instead of where it last saw the guard', () => {
+    const { sim, S } = start(1, 1, 1);
+    S.stir = false;
+    S.waveAt = 1e9;
+    const h = defined(HIDES[0], 'locker 0'),
+      p = defined(S.players[0], 'g0'),
+      m = defined(S.m[FLAN], 'Madame Flan'),
+      b = brainOf(sim, FLAN);
+    // Out of its sight, a few metres off, and a quiet way in (LOCKER_NOISE): an even chance, so the draw is fixed.
+    Object.assign(p, { x: h.at.x, z: h.at.z, on: false });
+    Object.assign(m, { x: h.at.x, z: h.at.z - 4, yaw: Math.PI, st: 'hunt' }); // facing away
+    const saw = { x: 20, z: 20 };
+    Object.assign(b, { woke: true, tgt: 'g0', last: { ...saw }, saw, lost: 0.5 });
+    sim.rng = () => 0.1;
+    actFloor(sim, S, 'g0', { t: 'use', what: 'hide', i: 0 });
+    expect(p.hid).toBe(0);
+    expect(b.heard).toBe(0);
+    expect(b.knows).toBe(-1);
+    stepFloor(sim, S, 100);
+    expect(b.last).toEqual(h.at);
+  });
+});
+
+describe('Big Biggs in a locker', () => {
+  // Biggs lurking in locker 0 on a quiet night 1, standing a metre out in front of its doors, and a guard d metres from
+  // where a guard would stand to get in, off to the side so Biggs is not already on top of them. Torch off and walking.
+  function lurking(d: number) {
+    const { sim, S } = start(1, 1, 1);
+    S.stir = false;
+    S.waveAt = 1e9;
+    const h = defined(HIDES[0], 'locker 0'),
+      p = defined(S.players[0], 'g0'),
+      m = defined(S.m[BIGGS], 'Big Biggs'),
+      b = brainOf(sim, BIGGS);
+    Object.assign(m, { st: 'lurk', hid: 0, x: h.at.x + Math.sin(h.face), z: h.at.z + Math.cos(h.face), yaw: h.face });
+    Object.assign(b, { woke: true, timer: 30 });
+    Object.assign(p, { x: h.at.x + Math.cos(h.face) * d, z: h.at.z - Math.sin(h.face) * d, on: false, sp: false });
+    let k = 1;
+    // The clock stops when the night does, so a fixture that ends it early fails here instead of spinning.
+    const until = (t: number) => {
+      while (S.t < t) {
+        if (S.phase !== 'play') throw new Error(`night ended at ${S.t.toFixed(2)} s, before ${t} s`);
+        stepFloor(sim, S, k++ * 100);
+      }
+    };
+    return { sim, S, p, m, b, h, until };
+  }
+
+  it('has a guard who runs past his doors there and then', () => {
+    const { S, p, m, until } = lurking(1.5);
+    p.sp = true;
+    until(0.1);
+    expect(p.flat).toBe(true);
+    expect(p.flatBy).toBe(BIGGS);
+    expect(m.st).not.toBe('lurk');
+    expect(m.hid).toBeUndefined();
+    expect(S.evs.find(e => e.type === 'lurk')).toMatchObject({ x: { i: BIGGS, h: 0, in: false } });
+  });
+
+  it('has a guard who goes past with the torch on', () => {
+    const { p, until } = lurking(1.5);
+    p.on = true;
+    until(0.1);
+    expect(p.flat).toBe(true);
+  });
+
+  it('comes out after a guard creeping past, a moment after he notices them', () => {
+    const { p, m, b, until } = lurking(1.5);
+    until(2.3);
+    expect(m.st).toBe('lurk');
+    until(2.8);
+    expect(m.st).toBe('hunt');
+    expect(b.tgt).toBe('g0');
+    expect(p.flat).toBe(false);
+  });
+
+  it('pays no mind to a torch further off than his reach', () => {
+    const { p, m, until } = lurking(4);
+    p.on = true;
+    until(5);
+    expect(m.st).toBe('lurk');
+    expect(p.flat).toBe(false);
+  });
+
+  it('flattens a guard who steps into his locker', () => {
+    const { sim, S, p, m, h } = lurking(0);
+    Object.assign(p, { x: h.at.x, z: h.at.z });
+    actFloor(sim, S, 'g0', { t: 'use', what: 'hide', i: 0 });
+    expect(p).toMatchObject({ flat: true, hid: -1, flatBy: BIGGS });
+    expect(m.st).not.toBe('lurk');
+  });
+
+  it('comes out when the power goes', () => {
+    const { S, m, until } = lurking(20);
+    Object.assign(S, { out: true, power: 0 });
+    until(0.1);
+    expect(m.st).not.toBe('lurk');
+  });
+
+  it('gets into a free locker near where he stops', () => {
+    const { sim, S } = start(1, 1, 1);
+    S.stir = true;
+    S.waveAt = 1e9;
+    const h = defined(HIDES[0], 'locker 0'),
+      m = defined(S.m[BIGGS], 'Big Biggs'),
+      b = brainOf(sim, BIGGS),
+      here = { x: h.at.x, z: h.at.z - 2.5 };
+    Object.assign(m, here, { st: 'roam' });
+    Object.assign(b, { woke: true, dest: { ...here }, timer: 0, was: 'roam' });
+    sim.rng = () => 0.1;
+    for (let k = 1; k <= 60 && m.st !== 'lurk'; k++) stepFloor(sim, S, k * 100);
+    expect(m).toMatchObject({ st: 'lurk', hid: 0 });
+    expect(S.evs.find(e => e.type === 'lurk')).toMatchObject({ x: { i: BIGGS, h: 0, in: true } });
+  });
+});

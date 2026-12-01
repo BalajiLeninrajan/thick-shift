@@ -169,7 +169,7 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
     let best = Infinity,
       want = at + Math.sin((t / PAN.period) * Math.PI * 2) * c.pan;
     for (const m of S.m) {
-      if (roomAt(m.x, m.z) !== c.room) continue;
+      if (roomAt(m.x, m.z) !== c.room || m.st === 'lurk') continue;
       const y = Math.atan2(m.x - c.x, m.z - c.z),
         off = Math.abs(angDiff(y, now));
       if (off < best) {

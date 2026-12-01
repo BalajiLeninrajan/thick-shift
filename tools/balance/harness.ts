@@ -19,6 +19,7 @@ import {
   faultLeft,
   isPlaced,
   KEEP,
+  LURK,
   landing,
   lightsF,
   MASC,
@@ -293,9 +294,16 @@ function perceive(S: NightState, bot: Bot): void {
     bot.mem[m.i] = { i: m.i, x: m.x, z: m.z, st: m.st, rot: m.rot, lit: m.lit, t: S.t, since: old && S.t - old.t < 1.5 ? old.since : S.t, how };
   }
 }
-// The mascots this guard knows about and has had time to react to.
+// The mascots this guard knows about and has had time to react to. Biggs in a locker is not one: he is a place to
+// go past quietly (lurker).
 const known = (S: NightState, bot: Bot, age = 2.5) =>
-  bot.mem.filter((k): k is Memory => !!k && S.t - k.t < age && k.st !== 'rest' && (S.t - k.since >= bot.skill.react || k.how === 'cams'));
+  bot.mem.filter((k): k is Memory => !!k && S.t - k.t < age && k.st !== 'rest' && k.st !== 'lurk' && (S.t - k.since >= bot.skill.react || k.how === 'cams'));
+// Where Biggs was lurking, as a guard who plans saw the tell on its locker in the last 20 seconds. He stands within a
+// metre of the locker's doors while he is in it.
+const lurker = (S: NightState, bot: Bot): Memory | undefined => {
+  const k = bot.mem[0];
+  return bot.skill.plans && k && k.st === 'lurk' && S.t - k.t < 20 ? k : undefined;
+};
 
 /* ---------- a guard's body ---------- */
 
@@ -526,6 +534,12 @@ function act(S: NightState, bot: Bot): void {
     before = { x: bot.x, z: bot.z };
   // Caught at a breaker box and let run: the sim broke the fix off, and its minigame starts over.
   if (bot.act === 'fix' && guardOf(bot).act !== 'fix') bot.holding = null;
+  // Past the locker Biggs is in, torch off and walking, with a metre and a half to spare.
+  const k = lurker(S, bot);
+  if (k && dist(bot, k) < LURK.reach + 1.5) {
+    w.on = false;
+    w.sprint = false;
+  }
   bot.sp = false;
   bot.act = '';
   let goal = w.goal,
@@ -1095,8 +1109,13 @@ function lure(S: NightState, bot: Bot, to: Point): void {
 
 // Lockers (M.HIDES). The nearest one nobody is in, within `within` metres, as something to use.
 function freeLocker(S: NightState, bot: Bot, within: number): Use | undefined {
+  const lurks = lurker(S, bot);
   const free = M.HIDES.map((h, i) => ({ h, i })).filter(
-    ({ h, i }) => !S.players.some(p => p.hid === i) && dist(bot, h.at) < within && M.clear(bot.x, bot.z, h.at.x, h.at.z, M.PLAYER_R, S.doors)
+    ({ h, i }) =>
+      !S.players.some(p => p.hid === i) &&
+      !(lurks && dist(lurks, h.at) < 1.2) &&
+      dist(bot, h.at) < within &&
+      M.clear(bot.x, bot.z, h.at.x, h.at.z, M.PLAYER_R, S.doors)
   );
   const best = nearestBy(bot, free, f => f.h.at);
   return best && hideUse(best.i, best.h.at);

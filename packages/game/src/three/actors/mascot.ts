@@ -448,8 +448,10 @@ export class Mascot {
       yaw = held + angDiff(Math.atan2(view.x - tr.x, view.z - tr.z), held) * cw; // turned to the camera he waves at
     this.group.position.set(x, 0, z);
     this.group.rotation.y = yaw;
-    this.group.visible = this.seen;
-    if (!this.seen) return;
+    // Biggs in a locker is not drawn (lurk.ts draws the tell), unless he is the one with you in the catch.
+    const shown = this.seen && (st !== 'lurk' || this.scareOn);
+    this.group.visible = shown;
+    if (!shown) return;
     this.room = style.ahead ? clearAhead(x, z, yaw, style.ahead, S.doors) : Infinity;
 
     /* gait */

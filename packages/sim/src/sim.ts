@@ -207,7 +207,7 @@ const NOTICE = 1.2; // seconds a mascot stands and stares after spotting a guard
 export const RELENT = 4.5,
   KEEP = 1.2;
 // Every state a mascot can be in. A saved night may hold one an older build had (adoptFloor).
-const STATES: readonly string[] = ['rest', 'roam', 'search', 'hunt', 'windup', 'charge', 'stun', 'siege'] satisfies MascotState[];
+const STATES: readonly string[] = ['rest', 'roam', 'search', 'hunt', 'windup', 'charge', 'stun', 'siege', 'lurk'] satisfies MascotState[];
 const keepsFor = (m: Mascot) => (m.i === BIGGS ? RELENT : KEEP);
 const NEAREST = 3; // seconds one that has lost its guard goes without getting closer to where it last saw them before it searches there
 // A hunt that gets nowhere: one free to move that has not left a circle of STUCK.within metres in STUCK.time seconds,
@@ -230,14 +230,17 @@ const DUCT_EAR = 8;
 // How many nights' worth of wear each night has had, for rot, heat, speed and power drain. Night 5 counts for more
 // than one step past night 4: with a plain 4, a crew of three won 18% of night 5s against a target of 10.
 const RAMP = [0, 1, 2, 3.15, 4.3] as const;
-// Lockers (HIDES in map.ts). A mascot that saw a guard step in opens that locker when it gets there. Seeing is all
-// that gives a locker away: one that was hunting them and lost sight before they stepped in, however close behind,
-// goes to where it last saw them and searches from there (CHECK). When it also knew where they went round the corner
-// (keepsFor), a guard could turn a corner, step in and be pulled straight out. Any other that stands within
-// SNIFF.near of an occupied locker for SNIFF.time seconds opens it anyway, so a locker is for getting out of sight,
-// not for waiting out the night. The doors are heard: LOCKER_NOISE is
-// [metres, chance], as for noise(). A guard it pulls out is not caught there: it stands for ESCAPE.head seconds, and
-// nothing can touch them in that time, so they have a moment to run. For ESCAPE.shaky seconds after that their hands
+// Lockers (HIDES in map.ts). A mascot that saw a guard step in opens that locker when it gets there. Seeing and
+// hearing are all that give a locker away: one that was hunting them and lost sight before they stepped in, however
+// close behind, and did not hear the doors, goes to where it last saw them and searches from there (CHECK). When it
+// also knew where they went round the corner (keepsFor), a guard could turn a corner, step in and be pulled straight
+// out. Any other that stands within SNIFF.near of an occupied locker for SNIFF.cold seconds opens it anyway, so a
+// locker is for getting out of sight, not for waiting out the night. The doors are heard: LOCKER_NOISE is [metres,
+// chance], as for noise(), and one that hears them (b.heard), hunting or not, knows that locker. A hunter goes to its
+// doors, a searcher checks it first, and stood at its doors either opens them after SNIFF.time, as do all of them in
+// the dark. One that did not hear them is slower and checks less (SNIFF.cold, CHECK.chance). Neither of those was
+// tuned: they make the old 3 s and 0.3 a little weaker for a guard who got in out of earshot. A guard it pulls out
+// is not caught there: it stands for ESCAPE.head seconds, and nothing can touch them in that time, so they have a moment to run. For ESCAPE.shaky seconds after that their hands
 // shake: getting into a locker bangs its doors (LOCKER_DIN, heard across most of the building), and whatever opens
 // that locker has them at once, or stepping straight back in would start the same moment over. Nothing tells the
 // guard this. Not tuned: the balance harness's `hides`
@@ -245,16 +248,25 @@ const RAMP = [0, 1, 2, 3.15, 4.3] as const;
 // A guard caught with their hands in a breaker box, or sitting at the camera desk, gets the same: they let go, they
 // have ESCAPE.head seconds to run, and their hands shake for ESCAPE.shaky after. Shaking hands earn no second start,
 // at a box, the desk or a locker, so the fix or the watching has to have begun after the shaking stopped. The harness's `stand at a box` scenarios lose.
-const SNIFF = { near: 1.6, time: 3 };
+const SNIFF = { near: 1.6, time: 3, cold: 4.5 };
 const ESCAPE = { head: 0.6, shaky: 8 };
 // One that loses the guard it was hunting checks the lockers near where it last knew they were: each within
-// CHECK.near metres of that spot, nearest first, with CHECK.chance, at most CHECK.most of them. It walks to the
-// doors and opens them, empty or not. The way to beat it is to get further than that. At 8 metres, even odds and two
-// lockers, the one round the corner (most often the nearest) was opened about half the time, so breaking sight and
-// stepping in was a coin flip.
-const CHECK = { near: 6, chance: 0.3, most: 1 };
+// CHECK.near metres of that spot, nearest first, with CHECK.chance, at most CHECK.most of them, after the one it
+// heard shut, if any. It walks to the doors and opens them, empty or not. The way to beat it is to get further than
+// that, or in without it hearing. At 8 metres, even odds and two lockers, the one round the corner (most often the
+// nearest) was opened about half the time, so breaking sight and stepping in was a coin flip. 0.3 before hearing
+// counted for more than the guess.
+const CHECK = { near: 6, chance: 0.2, most: 1 };
 const LOCKER_NOISE: [number, number] = [6, 0.5],
   LOCKER_DIN: [number, number] = [24, 1];
+// Big Biggs is too slow to catch anyone who sees him coming, so he waits for them. With the lights on, roaming or
+// done searching, he may get into a free locker within LURK.near metres (LURK.chance at each place he stops, no
+// sooner than LURK.gap seconds after he last came out of one) and stay LURK.time seconds. The clients draw a tell on
+// that locker. A guard who comes within LURK.reach of its doors with the torch on or running has given themselves
+// away: he has them there and then (catchOne, so hands in a breaker box still get a start). One creeping past, torch
+// off, he notices after LURK.delay seconds, and then he comes out after them, slow as ever. Stepping into his locker
+// is walking into him. The power going out brings him out at once, as it brings everything. Not tuned.
+export const LURK = { near: 5, chance: 0.35, gap: 45, time: [20, 35] as [number, number], reach: 2.2, delay: 2.5 };
 // Mini Biggs: a palm-sized plush of Big Biggs on a keyring, from the gift shop, with a voice box that sings "Happy
 // Birthday from Big Biggs!". Each guard clocks in holding one (p.toy) and holds one at most. Its own cell died years
 // ago, so a guard tops it up from the torch: a throw costs `cost` of the battery (one of the five bars on the HUD)
@@ -435,6 +447,7 @@ const newBrain = (sim: Sim): Brain => ({
   reach: null,
   saw: null,
   knows: -1,
+  heard: -1,
   sniff: 0,
   checks: [],
   since: 0,
@@ -452,6 +465,9 @@ const newBrain = (sim: Sim): Brain => ({
   puff: 1,
   ran: false,
   winded: false,
+  lurk: -1,
+  lurkAt: 0,
+  itch: 0,
 });
 
 // Sets every Guard field at once (isPlaced relies on that).
@@ -554,6 +570,11 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
       m.st = 'search';
       b.timer = rnd(sim, 3, 6);
     } else if (m.st === 'stun') b.timer = rnd(sim, 1, 3);
+    // Biggs in a locker stays there for a while yet, unless the save has no locker for him or a guard is in it.
+    else if (m.st === 'lurk' && (m.hid === undefined || !HIDES[m.hid] || S.players.some(p => p.hid === m.hid))) {
+      m.st = 'roam';
+      delete m.hid;
+    }
     // A night saved by a build whose mascots sat on the guard they caught ('feast'): it wanders off, as one does now.
     else if (!STATES.includes(m.st)) m.st = 'roam';
     return b;
@@ -737,11 +758,15 @@ const lured = (m: Mascot, b: Brain) => m.st === 'search' && !!b.song && b.last =
 const charmed = (S: NightState, m: Mascot, b: Brain) => lured(m, b) && !S.out;
 
 // Something made a sound here. Mascots that are out, not on their way home, not already after someone and not taken
-// up with a Mini Biggs (charmed) may come and look.
-function noise(sim: Sim, S: NightState, x: number, z: number, radius: number, chance: number) {
+// up with a Mini Biggs (charmed) may come and look. shut: the locker whose doors a guard has just shut behind them,
+// or -1. One that hears that knows the locker (b.heard), and so does one hunting, though it does not stop to look.
+function noise(sim: Sim, S: NightState, x: number, z: number, radius: number, chance: number, shut = -1) {
   for (const [i, m] of S.m.entries()) {
     const b = brainOf(sim, i);
-    if (!['roam', 'search'].includes(m.st) || b.home || charmed(S, m, b) || hypot(m.x - x, m.z - z) > radius || sim.rng() > chance) continue;
+    const looks = m.st === 'roam' || m.st === 'search';
+    if (!(looks || (shut >= 0 && m.st === 'hunt')) || b.home || charmed(S, m, b) || hypot(m.x - x, m.z - z) > radius || sim.rng() > chance) continue;
+    if (shut >= 0) b.heard = shut;
+    if (!looks) continue;
     m.st = 'search';
     b.last = { x, z };
     b.timer = rnd(sim, 3, 6);
@@ -812,7 +837,7 @@ function flyToys(sim: Sim, S: NightState, dt: number) {
     let hit: Mascot | null = null;
     for (const [i, m] of S.m.entries()) {
       const b = brainOf(sim, i);
-      if (!live || !b.woke || m.st === 'rest' || m.st === 'stun' || m.st === 'siege' || S.t < b.wise) continue;
+      if (!live || !b.woke || m.st === 'rest' || m.st === 'stun' || m.st === 'siege' || m.st === 'lurk' || S.t < b.wise) continue;
       if (S.out && (m.st === 'hunt' || m.st === 'windup' || m.st === 'charge')) continue;
       const at = segNear(m, from, to);
       if (dist(m, at) > touch || segDist(m, hand, armed) <= touch || !reaches(at.x, at.z, m.x, m.z, S.doors)) continue;
@@ -1057,7 +1082,8 @@ function nextCheck(m: Mascot, b: Brain) {
   return hide && { i, hide };
 }
 
-// It stands outside an occupied locker: one that knows who is in there opens it at once, any other after SNIFF.time.
+// It stands outside an occupied locker: one that knows who is in there opens it at once, one that heard them get in
+// (or any, in the dark) after SNIFF.time, and any other after SNIFF.cold.
 function openLockers(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   if (S.t < b.noCatch) return false; // it has just caught a guard: it opens nothing yet
   const p = standing(S).find(
@@ -1071,10 +1097,10 @@ function openLockers(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   turn(m, Math.atan2(h.x - m.x, h.z - m.z), 4 * dt);
   if (b.knows !== p.hid) {
     b.sniff += dt;
-    if (b.sniff < SNIFF.time) return false;
+    if (b.sniff < (S.out || b.heard === p.hid ? SNIFF.time : SNIFF.cold)) return false;
   }
   emit(S, 'found', { i: m.i, id: p.id, h: p.hid, x: h.x, z: h.z });
-  b.knows = -1;
+  b.knows = b.heard = -1;
   b.sniff = 0;
   // They banged their way in, shaking: no start on it this time.
   if (p.inAt < p.shaky) {
@@ -1087,21 +1113,86 @@ function openLockers(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   return true;
 }
 
-// The lockers a mascot looks in after losing a guard near here (CHECK).
-function lockersNear(sim: Sim, at: Point | null) {
-  if (!at) return [];
-  return HIDES.map((h, i) => ({ i, d: dist(h.at, at) }))
-    .filter(c => c.d < CHECK.near && sim.rng() < CHECK.chance)
+// The lockers a mascot looks in after losing a guard near here (CHECK): the one it heard shut first, wherever that is.
+function lockersNear(sim: Sim, at: Point | null, heard: number) {
+  const first = heard >= 0 ? [heard] : [];
+  if (!at) return first;
+  const near = HIDES.map((h, i) => ({ i, d: dist(h.at, at) }))
+    .filter(c => c.d < CHECK.near && sim.rng() < CHECK.chance && c.i !== heard)
     .sort((a, b) => a.d - b.d)
     .slice(0, CHECK.most)
     .map(c => c.i);
+  return [...first, ...near];
+}
+
+// Can Biggs get into a locker now (LURK)? Not with the power out, on his way home, or taken up with a Mini Biggs.
+const mayLurk = (S: NightState, m: Mascot, b: Brain) => m.i === BIGGS && !S.out && !b.home && b.woke && S.t >= b.lurkAt && !charmed(S, m, b);
+// The free locker nearest him within LURK.near, with no wall between, and no guard standing near enough its doors to
+// see him get in. -1 if there is none.
+function lurkSpot(S: NightState, m: Mascot): number {
+  let best = -1,
+    bd = LURK.near;
+  for (const [i, h] of HIDES.entries()) {
+    const d = dist(m, h.at);
+    if (d >= bd || S.players.some(p => p.hid === i) || outside(S).some(p => dist(p, h.at) < 2 * LURK.reach)) continue;
+    if (!reaches(m.x, m.z, h.at.x, h.at.z, S.doors)) continue;
+    best = i;
+    bd = d;
+  }
+  return best;
+}
+// At a place he stopped: he may make for a locker nearby instead of wherever was next. Draws only when he may and
+// there is one.
+function thinkLurk(sim: Sim, S: NightState, m: Mascot, b: Brain) {
+  if (!mayLurk(S, m, b)) return;
+  const h = lurkSpot(S, m);
+  if (h < 0 || sim.rng() >= LURK.chance) return;
+  Object.assign(b, { lurk: h, dest: { ...hideAt(h).at }, path: [], repath: 0 });
+}
+function enterLocker(sim: Sim, S: NightState, m: Mascot, b: Brain, i: number) {
+  const h = hideAt(i);
+  // He stays where he walked up to: `at` is room for a guard, and a mascot standing on it may have no way out.
+  Object.assign(m, { st: 'lurk', hid: i, yaw: h.face });
+  Object.assign(b, { lurk: -1, itch: 0, timer: rnd(sim, ...LURK.time), path: [], dest: null, tgt: null, reach: null });
+  emit(S, 'lurk', { i: m.i, h: i, in: true, x: h.x, z: h.z });
+}
+// Out of the locker he was lurking in, onto the floor in front of its doors, wandering until something says otherwise.
+function leaveLocker(S: NightState, m: Mascot, b: Brain) {
+  const i = defined(m.hid, "Biggs's locker"),
+    h = hideAt(i);
+  m.st = 'roam';
+  delete m.hid;
+  Object.assign(b, { lurk: -1, lurkAt: S.t + LURK.gap, itch: 0, dest: null, path: [], repath: 0, home: false });
+  emit(S, 'lurk', { i: m.i, h: i, in: false, x: h.x, z: h.z });
+}
+// Biggs in a locker. A guard near its doors with the torch on or running he has at once. One creeping past he
+// notices after LURK.delay, and comes out after them. Otherwise he waits out LURK.time, or the lights.
+function lurk(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
+  const h = hideAt(defined(m.hid, "Biggs's locker"));
+  const near = outside(S).filter(p => S.t >= p.safe && dist(p, h.at) < LURK.reach && reaches(h.at.x, h.at.z, p.x, p.z, S.doors));
+  const loud = near.find(p => p.on || p.sp);
+  if (loud && S.t >= b.noCatch) {
+    leaveLocker(S, m, b);
+    catchOne(sim, S, loud, m, b);
+    return;
+  }
+  b.itch = near.length ? b.itch + dt : Math.max(0, b.itch - dt);
+  b.timer -= dt;
+  if (!S.out && b.itch < LURK.delay && b.timer > 0) return;
+  const felt = b.itch >= LURK.delay ? near.reduce<Guard | null>((a, p) => (!a || dist(p, h.at) < dist(a, h.at) ? p : a), null) : null;
+  leaveLocker(S, m, b);
+  if (!felt) return;
+  // The pack is full: he goes to look where they were, as for a noise.
+  if (onGuards(S) < pack(S)) return spot(S, m, b, felt);
+  m.st = 'search';
+  Object.assign(b, { last: { x: felt.x, z: felt.z }, timer: rnd(sim, 3, 6) });
 }
 
 // A guard stepped into a locker. Whatever could see them do it knows where they are, and nothing else does.
 function seenHiding(sim: Sim, S: NightState, p: Guard) {
   for (const [i, m] of S.m.entries()) {
     const b = brainOf(sim, i);
-    if (m.st === 'rest' || (b.spent && !S.out) || !b.woke || charmed(S, m, b)) continue;
+    if (m.st === 'rest' || m.st === 'lurk' || (b.spent && !S.out) || !b.woke || charmed(S, m, b)) continue;
     if (!canSee(S, m, p)) continue;
     b.knows = p.hid;
     if (m.st === 'roam' || m.st === 'search') {
@@ -1123,8 +1214,9 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   const up = outside(S);
   // The guard it knew was in a locker has come out (or been pulled out).
   if (b.knows >= 0 && !S.players.some(p => p.hid === b.knows)) b.knows = -1;
+  if (b.heard >= 0 && !S.players.some(p => p.hid === b.heard)) b.heard = -1;
   // One standing where it stands is switched off: a torch does nothing to it.
-  const lighter = m.st === 'rest' ? null : up.find(p => beamOn(S, p, m));
+  const lighter = m.st === 'rest' || m.st === 'lurk' ? null : up.find(p => beamOn(S, p, m));
   m.lit = !!lighter;
   if (lighter) m.ire += dt / GLARE_PER_IRE;
   b.cool -= dt;
@@ -1135,7 +1227,8 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   else if (b.puff >= TIRE.back) b.winded = false;
   if (m.st !== b.was) {
     // It has just lost the guard it was after: which lockers it will look in.
-    b.checks = m.st === 'search' && b.was === 'hunt' ? lockersNear(sim, b.last) : m.st === 'search' ? b.checks : [];
+    b.checks = m.st === 'search' && b.was === 'hunt' ? lockersNear(sim, b.last, b.heard) : m.st === 'search' ? b.checks : [];
+    if (m.st !== 'roam') b.lurk = -1; // anything but wandering ends Biggs's walk to a locker
     b.was = m.st;
     b.since = S.t;
     // Getting nowhere (STUCK) is timed from here: what it stood through banging on a door or winding up is not held
@@ -1155,6 +1248,10 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
       b.dest = null;
       b.home = false;
     }
+    return;
+  }
+  if (m.st === 'lurk') {
+    lurk(sim, S, m, b, dt);
     return;
   }
   // Knocked silly: it runs on a timer and ignores everything else.
@@ -1283,8 +1380,8 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   if (!seen && m.st === 'hunt') {
     const tp = S.players.find(p => p.id === b.tgt);
     b.lost += dt;
-    // It saw them get into a locker: straight to its doors.
-    if (tp && hidden(tp) && b.knows === tp.hid) {
+    // It saw them get into a locker, or heard them: straight to its doors.
+    if (tp && hidden(tp) && (b.knows === tp.hid || b.heard === tp.hid)) {
       b.last = { ...hideAt(tp.hid).at };
       b.lost = 0;
     } else if (tp && hidden(tp)) {
@@ -1361,6 +1458,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
       b.home = settle;
       b.dest = settle ? REST[m.i] : null;
       b.repath = 0;
+      b.lurk = -1;
     }
     if (b.home && dist(m, REST[m.i]) < 1.5) {
       m.st = 'rest';
@@ -1447,16 +1545,28 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
     else if (m.st === 'search') {
       m.st = 'roam';
       b.dest = null;
-    } else if (!b.home) b.dest = null;
+    } else if (!b.home) {
+      b.dest = null;
+      b.lurk = -1;
+    }
     return;
   }
   if (res === 'there') {
     if (m.st === 'roam') {
       b.away = null;
+      // Biggs at the doors of the locker he was making for: in, if nobody has taken it meanwhile.
+      if (b.lurk >= 0) {
+        const free = mayLurk(S, m, b) && dist(m, hideAt(b.lurk).at) < 1.5 && !S.players.some(p => p.hid === b.lurk);
+        if (free) return enterLocker(sim, S, m, b, b.lurk);
+        b.lurk = -1;
+        b.dest = null;
+        return;
+      }
       b.timer -= dt;
       if (b.timer <= 0) {
         b.dest = null;
         b.timer = rnd(sim, 2, 7);
+        thinkLurk(sim, S, m, b);
       }
     } else if (m.st === 'search') {
       m.yaw += dt * 1.5;
@@ -1465,6 +1575,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
         m.st = 'roam';
         b.dest = null;
         b.timer = rnd(sim, 1, 3);
+        thinkLurk(sim, S, m, b);
       }
     } else if (m.st === 'hunt' && !seen) {
       m.st = 'search';
@@ -1645,11 +1756,20 @@ export function actFloor(sim: Sim, state: State, pid: string, a: Action): void {
         emit(S, 'locker', { i, id: p.id, in: false, loud: false, x: h.x, z: h.z });
         noise(sim, S, h.at.x, h.at.z, ...LOCKER_NOISE);
       } else if (!hidden(p) && near(h.at) && !S.players.some(q => q.hid === i)) {
+        // Biggs is in there.
+        const lurker = S.m.find(q => q.st === 'lurk' && q.hid === i);
+        if (lurker) {
+          if (S.t < p.safe) return;
+          const b = brainOf(sim, lurker.i);
+          leaveLocker(S, lurker, b);
+          catchOne(sim, S, p, lurker, b);
+          return;
+        }
         const loud = S.t < p.shaky;
         Object.assign(p, { hid: i, x: h.at.x, z: h.at.z, on: false, sp: false, act: '', inAt: S.t });
         emit(S, 'locker', { i, id: p.id, in: true, loud, x: h.x, z: h.z });
         seenHiding(sim, S, p);
-        noise(sim, S, h.at.x, h.at.z, ...(loud ? LOCKER_DIN : LOCKER_NOISE));
+        noise(sim, S, h.at.x, h.at.z, ...(loud ? LOCKER_DIN : LOCKER_NOISE), i);
       }
       return;
     }

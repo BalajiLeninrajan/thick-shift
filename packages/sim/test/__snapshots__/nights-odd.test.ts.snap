@@ -62,7 +62,7 @@ exports[`odd nights > x4 sit in the ducts n1, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "94.684",
-  "stateDigest": "bd289cdda07e900a",
+  "stateDigest": "14bd1ecd4789c3b7",
   "t": "84.900",
   "ticks": 849,
 }

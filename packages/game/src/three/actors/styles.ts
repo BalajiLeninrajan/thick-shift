@@ -603,6 +603,7 @@ export function styleOf(key: MascotKey, stage: Stage, rig: Rig): Style {
       windup: pose('windup'),
       charge: pose('charge'),
       stun: pose('stun'),
+      lurk: pose('rest'), // in a locker, where nobody sees it
       scare: pose('scare'),
       lit: { roam: litPose('roam'), search: litPose('search'), hunt: litPose('hunt') },
     },
