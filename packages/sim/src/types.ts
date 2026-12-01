@@ -72,8 +72,9 @@ export type Player = Joined & Partial<Omit<Guard, keyof Joined>>;
 
 // What a mascot is doing. rest: standing on its mark, switched off. roam: walking somewhere. search: going to look at
 // something it heard or lost. hunt: after a guard. windup and charge: Greg's run. stun: Greg after hitting a wall,
-// or any of them hit by a thrown Mini Biggs. siege: banging on a shut booth door.
-export type MascotState = 'rest' | 'roam' | 'search' | 'hunt' | 'windup' | 'charge' | 'stun' | 'siege';
+// or any of them hit by a thrown Mini Biggs. siege: banging on a shut booth door. lurk: Big Biggs waiting in a
+// locker (LURK in sim.ts).
+export type MascotState = 'rest' | 'roam' | 'search' | 'hunt' | 'windup' | 'charge' | 'stun' | 'siege' | 'lurk';
 
 // The cast, by their place in MASC (config.ts): Big Biggs, Madame Flan, Squish, Greg. Every table kept per mascot
 // is a PerMascot, so reading one by a MascotIndex always finds an entry.
@@ -81,7 +82,8 @@ export type MascotIndex = 0 | 1 | 2 | 3;
 export type PerMascot<T> = readonly [T, T, T, T];
 
 // A mascot as every guard's browser sees it. i: its MASC index. rot: how far it has come apart, 0 to 2. lit: a torch is on it.
-// ire: what torchlight and slammed doors have added to its rot.
+// ire: what torchlight and slammed doors have added to its rot. hid: the locker (HIDES index) it is lurking in, while
+// st is 'lurk'. x and z stay where it stepped in, a metre or less in front of the doors.
 export interface Mascot {
   i: MascotIndex;
   x: number;
@@ -91,6 +93,7 @@ export interface Mascot {
   rot: number;
   lit: boolean;
   ire: number;
+  hid?: number;
 }
 
 // An open fault in a breaker box. k: its kind (an index into F.FIX). at: S.t when it broke out. burnt: it has started
@@ -167,6 +170,7 @@ export interface EventData {
   bat: { by: string };
   grab: { by: string; x: number; z: number };
   locker: { i: number; id: string; in: boolean; loud: boolean; x: number; z: number }; // loud: banged shut by shaking hands
+  lurk: { i: MascotIndex; h: number; in: boolean; x: number; z: number }; // Biggs into locker h, or out of it
   peel: { id: string; by: string; x: number; z: number };
 }
 export type EventType = keyof EventData;
@@ -245,6 +249,7 @@ export interface Brain {
   reach: Reach | null;
   saw: Point | null; // where it last saw the guard it is after, which is not always where it last knew they were
   knows: number; // the locker it saw a guard step into, or -1
+  heard: number; // the locker it heard a guard shut themselves into, or -1
   sniff: number;
   checks: number[]; // the lockers it means to look in
   since: number; // S.t when it took up what it is doing now
@@ -262,6 +267,9 @@ export interface Brain {
   puff: number; // its breath for running, 0 to 1 (TIRE in sim.ts)
   ran: boolean; // it ran on its last step, which costs breath on this one
   winded: boolean; // out of breath, and slow until enough of it is back
+  lurk: number; // the locker Biggs is walking to, to wait in, or -1 (LURK in sim.ts)
+  lurkAt: number; // S.t before which Biggs does not get into another
+  itch: number; // seconds a guard has been creeping past the locker he is in
 }
 
 /* ---------- the wire ---------- */

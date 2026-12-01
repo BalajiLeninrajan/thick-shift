@@ -96,7 +96,7 @@ export function createMinimap() {
     c.setLineDash([]);
     const ring = (t % 900) / 900;
     for (const m of S.m)
-      if (dist(m, me) < PHONE_NEAR) {
+      if (dist(m, me) < PHONE_NEAR && m.st !== 'lurk') {
         dot(m.x, m.z, 5 * px, INK.mascot);
         c.strokeStyle = INK.mascot;
         c.lineWidth = 1.5 * px;

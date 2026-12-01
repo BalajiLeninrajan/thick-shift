@@ -89,7 +89,11 @@ the test snapshots with it:
   `for (let i = spots.length - 1; i > 0; i--) { const j = (sim.rng() * (i + 1)) | 0; swap(i, j); }`
 - Fault kinds are `(sim.rng() * F.FIX.length) | 0`.
 - Some draws sit behind a short-circuit: `noise()` draws only after the state, home, charmed and distance
-  tests pass (`charmed()`: taken up with a Mini Biggs, power on); `sing()` (a Mini Biggs's song) draws once per
+  tests pass (`charmed()`: taken up with a Mini Biggs, power on), and a guard shutting a locker on themselves
+  passes the state test for a hunting mascot as well as a roaming or searching one; `thinkLurk()` draws once,
+  for Biggs only, after the roam pause or search timer it follows has drawn, and only when he may lurk and has a
+  locker to go to, and getting in draws how long he stays; `lurk()` draws a search timer only when he comes out
+  after a guard while the pack is full; `sing()` (a Mini Biggs's song) draws once per
   mascot, in `S.m` order, only after the state, home, `wise` and distance tests pass, and draws no timer;
   `flyToys()` (a direct hit) draws nothing; `lockersNear()` draws
   only for lockers within `CHECK.near`; `pickDest()` draws for Squish's booth

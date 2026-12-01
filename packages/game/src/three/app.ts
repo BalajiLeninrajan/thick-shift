@@ -15,6 +15,7 @@ import { createPhone } from './actors/phone';
 import { loadActor, loadJSON } from './assets';
 import { createCams } from './cams';
 import { createHud, where } from './hud';
+import { createLurk } from './lurk';
 import { createOutlines } from './outline';
 import { createPlayer, prefs, TORCH_FULL } from './player';
 import { createPost } from './post';
@@ -58,6 +59,7 @@ function create() {
   const phone = createPhone(camera); // in the left hand, with the minimap on its screen
   const cams = createCams(scene, root, player); // the booth's cameras, and the frame while a guard watches them
   const slats = createSlats(scene); // the locker doors, drawn behind the hands
+  const lurk = createLurk(scene); // the tell on the locker Biggs is in
   let last = performance.now(),
     lastT = 1e9,
     lastNight = 0,
@@ -166,6 +168,10 @@ function create() {
     fumble(e: EventOf<'fumble'>): void {
       if (isMe(e.x.by)) hud.say('Something is blocking the door.', 'info', 3);
     },
+    // Biggs coming out of a locker near enough to matter. One that flattens someone on the way says so with 'flat'.
+    lurk(e: EventOf<'lurk'>): void {
+      if (!e.x.in && dist(e.x, player.me) < 10 && !player.me.flat) hud.say(`${MASC[e.x.i].name} was in that locker.`, 'hide', 3);
+    },
     bonk(e: EventOf<'bonk'>): void {
       if (isMe(e.x.by)) hud.say(`Bonk! ${MASC[e.x.i].name} is stunned for a few seconds.`, 'toy', 3);
     },
@@ -233,6 +239,7 @@ function create() {
       if (actors.scare.active) client.holdUntil = Math.max(client.holdUntil, now + LINGER_S * 1000);
       phone.update(S, player.me, dt, now, actors.scare.active);
       slats.update(S, player.me, dt, actors.scare.active);
+      lurk.update(S, dt);
       sound.update(S, player.me, dt);
       hud.update(S, player.me, actors.scare.active);
       if (watching) cams.render(renderer, canvas, player.torch, now);

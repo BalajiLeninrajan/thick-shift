@@ -633,6 +633,13 @@ export function createSound() {
       if (mine(x.id)) clank();
       else at(r, S, x, clank);
     },
+    // Biggs pulling a locker shut on himself, or shoving his way out: the same clank, slower and heavier.
+    lurk(x: EventData['lurk'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        sample('sheet3', { rate: x.in ? 1.1 : 0.9, gain: x.in ? 0.35 : 0.7 }) || noise(0.25, 0.4, { band: 1600, q: 3 });
+        if (!x.in) sample('slam2', { rate: 0.9, gain: 0.6 }) || noise(0.3, 0.5, { band: 1200 });
+      });
+    },
     // A mascot yanking open a locker that turned out empty.
     check(x: EventData['check'], S: State, r: Rig): void {
       at(r, S, x, () => {
@@ -691,10 +698,11 @@ export function createSound() {
           if (m.rot) squelch(0.1 * m.rot, 0.03);
         });
     }
-    // Breath: faster when it is after someone, lower and louder as it rots.
-    const keen = COMING.includes(m.st) ? 1.7 : m.lit ? 1.4 : 1;
+    // Breath: faster when it is after someone, lower and louder as it rots, and slow and held behind a locker's doors.
+    const shut = m.st === 'lurk',
+      keen = COMING.includes(m.st) ? 1.7 : m.lit ? 1.4 : shut ? 0.6 : 1;
     v.phase += dt * b.rate * keen * Math.PI * 2;
-    aim(v.breath.gain, awake ? b.level * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
+    aim(v.breath.gain, awake ? b.level * (shut ? 0.5 : 1) * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
     aim(v.band.frequency, b.hz * (1 - m.rot * 0.15));
     // Held in a beam it strains against it: its own growl in short overlapping
     // pulls, louder and lower the less the light can hold it.
