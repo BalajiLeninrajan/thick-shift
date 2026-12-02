@@ -126,6 +126,28 @@ describe('sight lines', () => {
     expect(M.reaches(ax, z, bx, z)).toBe(true);
     expect(M.glimpses(ax, z, bx, z, M.MASCOT_R)).toBe(true);
   });
+
+  it('does not step over the end of a wall, out to a mascot reaching over furniture (F.GRAB)', () => {
+    // From where a guard can stand, every way and out to 2.6 m: the most wall any line reaches() lets through,
+    // walked a centimetre at a time. Looking every 0.35 m it let an arm through 30 cm of the wall between the ducts
+    // and the booth. Grazing a corner by a few centimetres is still allowed.
+    let worst = 0;
+    for (let x = 0.25; x < M.SIZE_X; x += 0.5)
+      for (let z = 0.25; z < M.SIZE_Z; z += 0.5) {
+        if (!M.walkable(x, z, M.PLAYER_R)) continue;
+        for (let a = 0; a < 24; a++)
+          for (const d of [1.2, 1.9, 2.6]) {
+            const bx = x + d * Math.cos((a * Math.PI) / 12),
+              bz = z + d * Math.sin((a * Math.PI) / 12);
+            if (!M.reaches(x, z, bx, bz)) continue;
+            let run = 0;
+            for (let i = 0; i <= d * 100; i++)
+              if (M.walkable(x + ((bx - x) * i) / (d * 100), z + ((bz - z) * i) / (d * 100), 0.04, null, true)) run = 0;
+              else worst = Math.max(worst, ++run / 100);
+          }
+      }
+    expect(worst).toBeLessThan(0.1);
+  });
 });
 
 describe('slide', () => {
