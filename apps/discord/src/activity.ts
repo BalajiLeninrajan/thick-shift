@@ -12,7 +12,8 @@ import { game, platform } from '@thick-shift/game/state';
 import type { Invite, OverlayScreen } from '@thick-shift/game/types';
 import { card, esc, guardName, INTRO, messageScreen } from '@thick-shift/game/ui';
 
-const discord = { room: '', name: '' }; // both '' until Discord answers
+// All '' until Discord answers. guard: this player's guard id in the room, or '' if they did not sign in.
+const discord = { room: '', name: '', guard: '' };
 
 async function connect(): Promise<void> {
   const { clientId } = await fetch('/api/discord/config').then(r => r.json() as Promise<{ clientId: string }>);
@@ -20,12 +21,24 @@ async function connect(): Promise<void> {
   const ds = new DiscordSDK(clientId);
   await ds.ready();
   const room = `d-${ds.instanceId.replace(/[^\w-]/g, '').slice(0, 80)}`;
-  discord.name = await signIn(ds, clientId);
+  const user = await signIn(ds, clientId);
+  discord.name = user?.name ?? '';
+  discord.guard = user ? await guardId(ds.instanceId, user.id) : '';
   discord.room = room;
 }
 
-// The player's Discord display name. If they turn down the sign-in, or it fails, they play as Guard.
-async function signIn(ds: DiscordSDK, clientId: string): Promise<string> {
+// The same Discord account gets the same guard id every time it opens this Activity in this channel, so closing it
+// and opening it again, or Discord reloading it, puts the player back in their own place in the night (the room keys
+// guards by id, worker/room.ts) instead of in a new guard's. The id is a hash, so the room and the other players never
+// see the Discord user id, and the instance id in it means the same account has a different id in every room.
+async function guardId(instanceId: string, userId: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${instanceId}:${userId}`));
+  return `g${[...new Uint8Array(hash, 0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+// Who is playing: their Discord display name and user id. If they turn down the sign-in, or it fails, null, and
+// they play as Guard.
+async function signIn(ds: DiscordSDK, clientId: string): Promise<{ name: string; id: string } | null> {
   try {
     const { code } = await ds.commands.authorize({ client_id: clientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify'] });
     const r = await fetch('/api/discord/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
@@ -33,10 +46,10 @@ async function signIn(ds: DiscordSDK, clientId: string): Promise<string> {
     const d = (await r.json()) as { access_token?: unknown; error?: unknown };
     if (!r.ok || typeof d.access_token !== 'string') throw new Error(`token exchange: ${String(d.error ?? r.status)}`);
     const { user } = await ds.commands.authenticate({ access_token: d.access_token });
-    return user.global_name || user.username || '';
+    return { name: user.global_name || user.username || '', id: user.id };
   } catch (e) {
     console.warn('Discord sign-in failed, playing as Guard:', e);
-    return '';
+    return null;
   }
 }
 
@@ -55,6 +68,7 @@ function titleScreen(): OverlayScreen {
       byId('hb').onclick = () => {
         unlockAudio();
         game.myName = guardName(name);
+        game.myId ||= discord.guard;
         host(discord.room);
       };
     },
