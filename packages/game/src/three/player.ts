@@ -432,7 +432,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     gpWas = g.buttons.map(b => b.pressed);
   }
 
-  // The nearest thing in reach and roughly in front. { what, label, hold, ... }
+  // The nearest thing in reach and roughly in front, except that a flat friend in reach always wins. { what, label, hold, ... }
   // hold: seconds to hold the use key, 0 for a tap, -1 for as long as you hold it.
   function findTarget(S: NightState, mine: Guard): Target | null {
     // In a locker the one thing in reach is the way out.
@@ -462,18 +462,26 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     HIDES.forEach((h, i) => {
       if (!S.players.some(p => p.hid === i)) list.push({ what: 'hide', i, at: h.at, label: 'Hide in the locker', hold: F.HIDE_HOLD });
     });
+    // A flat friend in reach beats anything else in reach, however close the other thing is.
     let best: Target | null = null,
-      bd = F.REACH - 0.2;
+      bd = F.REACH - 0.2,
+      peel: Target | null = null,
+      pd = bd;
     for (const t of list) {
       const dx = t.at.x - me.x,
         dz = t.at.z - me.z,
         d = Math.hypot(dx, dz);
-      if (d < bd && (d < 0.9 || (dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw)) / d > 0.45)) {
+      if (!(d < 0.9 || (dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw)) / d > 0.45)) continue;
+      if (t.what === 'peel' && d < pd) {
+        pd = d;
+        peel = t;
+      }
+      if (d < bd) {
         bd = d;
         best = t;
       }
     }
-    return best;
+    return peel || best;
   }
 
   function use(S: NightState, dt: number): void {
