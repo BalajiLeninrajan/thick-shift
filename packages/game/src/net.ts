@@ -65,6 +65,7 @@ function open(code: string, mode: Mode, back = false): void {
     if (e.code === CLOSE.CODE_TAKEN && mode === 'make') return open(newCode(), 'make');
     game.joining = false;
     if (e.code === CLOSE.OUTDATED) return fail('The game has been updated', 'Reload to play the new version.');
+    if (e.code === CLOSE.ELSEWHERE) return fail('You are playing somewhere else', 'This guard is now on another page or device.');
     if (e.code === CLOSE.NO_ROOM) return fail(`Could not join room ${code}`, 'Nobody is playing in a room with that code.');
     if (opened || back) return retry(code);
     if (mode === 'join') return fail(`Could not join room ${code}`, 'The connection failed.');

@@ -149,10 +149,12 @@ export class Room extends DurableObject<RoomEnv> {
       this.lost.clear();
     }
     // The same guard on an older socket the room has not seen close: the new one takes over, and they stay in the night.
+    // Usually the old one is a dead connection the page is replacing. If it is another page still open, such as a
+    // Discord account playing on a second device, ELSEWHERE tells it not to reconnect and take the place back.
     for (const old of mine) {
       old.serializeAttachment({ ...att(old), gone: true });
       try {
-        old.close(1000, 'reconnected');
+        old.close(CLOSE.ELSEWHERE, 'opened elsewhere');
       } catch {
         /* already closing */
       }

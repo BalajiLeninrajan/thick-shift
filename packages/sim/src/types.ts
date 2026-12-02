@@ -300,8 +300,9 @@ export type DevCommand = { t: 'dev'; set: Partial<Dev> } | { t: 'dev'; do: DevDo
 export type Command = Action | { t: 'go' } | { t: 'wait' } | DevCommand;
 
 // Why a room turned a socket away (worker/room.ts): an id or mode it will not use (1008, policy violation), nobody playing
-// under the code someone tried to join, a code taken when someone tried to start a room, or a page from an older build.
-export type CloseCode = 1008 | 4404 | 4409 | 4426;
+// under the code someone tried to join, a code taken when someone tried to start a room, a page from an older build,
+// or the same guard opening the room on another page, which takes their place from this one.
+export type CloseCode = 1008 | 4404 | 4409 | 4410 | 4426;
 
 // Room to every guard in it: the whole state, ten times a second during a night and whenever it changes between nights.
 export interface StateMessage {
