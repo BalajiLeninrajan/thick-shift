@@ -391,9 +391,13 @@ export function slide(p: Point, dx: number, dz: number, r: number, doors?: Doors
 
 // Is the straight line between two points clear for something of radius r?
 // With r near 0 this is line of sight: walls and shut doors block it.
+// It looks every 0.35 m along a body's line, where every wall is 0.5 m plus the body either side. A thin line looks
+// every THIN: at 0.35 one crossing the end of a wall or a doorway's jamb could step over 30 cm of it, and a mascot
+// reached a guard through the wall between the ducts and the booth.
+const THIN = 0.08;
 export function clear(ax: number, az: number, bx: number, bz: number, r: number, doors?: Doors | null, over?: boolean): boolean {
   const len = hypot(bx - ax, bz - az),
-    steps = Math.max(1, Math.ceil(len / 0.35));
+    steps = Math.max(1, Math.ceil(len / (r < 0.1 ? THIN : 0.35)));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     if (!walkable(ax + (bx - ax) * t, az + (bz - az) * t, r, doors, over)) return false;
