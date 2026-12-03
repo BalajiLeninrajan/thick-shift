@@ -42,10 +42,10 @@ const AIM_Y = 0.9; // the height each camera points at
 const BEEP_MS = 1200; // the duct sensor's beep, this often while something is in there
 const FEED_GAP = 12; // CSS pixels between the picture and the panel's column, on touch
 const BUTTON_IN = 3.5; // metres from a camera toward what it looks at, where its button goes on the plan
-// The headset's monitor: its width and shape, how far from the head it hangs and how far below the eye, and how far
-// (radians) the head may turn from it before it is hung again in front. It draws over the dark and under the
-// headset's HUD (vr/hud.ts), which says how to get up.
-const MON = { w: 1.3, aspect: 16 / 9, at: 1.25, drop: 0.08, turn: 1.2, dark: 150, screen: 151 };
+// The headset's monitor: its width and shape, how far from the head it hangs and how far above the eye (so that the
+// HUD's line about getting up, vr/hud.ts, falls under the picture), and how far (radians) the head may turn from it
+// before it is hung again in front. It draws over the dark and under the headset's HUD.
+const MON = { w: 1.3, aspect: 16 / 9, at: 1.25, rise: 0.14, turn: 1.2, dark: 150, screen: 151 };
 const STRIP = { w: 1024, h: 112 }; // the strip's canvas, in pixels
 const PLANE_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }';
 
@@ -248,7 +248,7 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
     const h = vr.head,
       dx = Math.sin(h.yaw),
       dz = Math.cos(h.yaw);
-    monitor.position.set(h.x + dx * MON.at, h.y - MON.drop, h.z + dz * MON.at);
+    monitor.position.set(h.x + dx * MON.at, h.y + MON.rise, h.z + dz * MON.at);
     monitor.rotation.set(0, h.yaw + Math.PI, 0);
   }
 
