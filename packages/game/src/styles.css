@@ -374,6 +374,8 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
 
 /* Touch: pause and fullscreen in the corner, the stick and three buttons under the thumbs. */
 .ts-f-menu { position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; gap: 6px; pointer-events: auto; text-shadow: none; }
+.ts-f-vr { position: absolute; left: 50%; top: 64px; z-index: 6; transform: translateX(-50%); }
+.ts-f-vr[hidden] { display: none; }
 .ts-f-menu .btn { background: var(--ts-plate); color: var(--subtext-1); }
 .ts-t-layer { position: absolute; inset: 0; z-index: 2; pointer-events: auto; touch-action: none; }
 .ts-fhud:not([data-touch="true"]) :is(.ts-f-menu, .ts-t-layer) { display: none; }

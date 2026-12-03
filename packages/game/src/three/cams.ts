@@ -16,6 +16,10 @@
 // of a camera: while anything is in them it beeps and lights them red on the
 // plan. Each camera is a small housing in its corner with a red light, so a
 // guard walking past can see it.
+//
+// In a headset the frame is still the guard's own eyes, and HTML is not drawn. The feed goes on a monitor hung in
+// front of them instead, in a dark that hides the building (which is drawn as the camera sees it, not as they do),
+// with the camera's name on a strip under it. The left stick moves round the plan (player.ts).
 
 import { angDiff, CAM_HALF, CAMS, DESK, DUCTS, dist, ROOMS3, roomAt, SIZE_X, SIZE_Z } from '@thick-shift/sim/map';
 import type { State } from '@thick-shift/sim/types';
@@ -24,6 +28,7 @@ import { noise, tone } from '../audio';
 import { query } from '../dom';
 import type { Me, PlayerHandle } from '../types';
 import { SCREEN_VERT, screenTri } from './post';
+import type { VR } from './vr';
 import { roomsSeenFrom } from './world/sight';
 
 const FEED_H = 240; // the picture's height in pixels: a camera from the nineties
@@ -37,6 +42,12 @@ const AIM_Y = 0.9; // the height each camera points at
 const BEEP_MS = 1200; // the duct sensor's beep, this often while something is in there
 const FEED_GAP = 12; // CSS pixels between the picture and the panel's column, on touch
 const BUTTON_IN = 3.5; // metres from a camera toward what it looks at, where its button goes on the plan
+// The headset's monitor: its width and shape, how far from the head it hangs and how far above the eye (so that the
+// HUD's line about getting up, vr/hud.ts, falls under the picture), and how far (radians) the head may turn from it
+// before it is hung again in front. It draws over the dark and under the headset's HUD.
+const MON = { w: 1.3, aspect: 16 / 9, at: 1.25, rise: 0.14, turn: 1.2, dark: 150, screen: 151 };
+const STRIP = { w: 1024, h: 112 }; // the strip's canvas, in pixels
+const PLANE_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }';
 
 const FRAG = `
 uniform sampler2D tFeed; uniform float uTime, uStatic, uDead, uExposure; varying vec2 vUv;
@@ -101,7 +112,7 @@ function housing(scene: THREE.Scene, led: THREE.MeshBasicMaterial): THREE.Group[
   });
 }
 
-export function createCams(scene: THREE.Scene, root: HTMLElement, player: PlayerHandle) {
+export function createCams(scene: THREE.Scene, root: HTMLElement, player: PlayerHandle, vr: VR) {
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 40); // fit() sets the height of the view from its width
   scene.add(camera);
   const feed = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -180,7 +191,69 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
     return at + THREE.MathUtils.clamp(angDiff(want, at), -c.pan, c.pan);
   }
 
+  // The headset's monitor. Everything on it is "transparent" so that it is drawn after the building, in this order.
+  const overlay = { transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false };
+  const monitor = new THREE.Group(),
+    dark = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0, side: THREE.BackSide, ...overlay })),
+    tube = new THREE.Mesh(
+      new THREE.PlaneGeometry(MON.w, MON.w / MON.aspect),
+      new THREE.ShaderMaterial({
+        uniforms: mat.uniforms,
+        vertexShader: PLANE_VERT,
+        fragmentShader: FRAG,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      })
+    ),
+    stripCanvas = document.createElement('canvas'),
+    stripTex = new THREE.CanvasTexture(stripCanvas),
+    strip = new THREE.Mesh(new THREE.PlaneGeometry(MON.w, (MON.w * STRIP.h) / STRIP.w), new THREE.MeshBasicMaterial({ map: stripTex, ...overlay }));
+  stripCanvas.width = STRIP.w;
+  stripCanvas.height = STRIP.h;
+  stripTex.colorSpace = THREE.SRGBColorSpace;
+  monitor.name = 'camera monitor';
+  dark.name = 'camera monitor dark';
+  dark.renderOrder = MON.dark;
+  tube.renderOrder = strip.renderOrder = MON.screen;
+  dark.frustumCulled = false;
+  strip.position.y = -(MON.w / MON.aspect + (MON.w * STRIP.h) / STRIP.w) / 2;
+  monitor.add(tube, strip);
+  // Not for a security camera's picture (shoot).
+  monitor.userData.headset = dark.userData.headset = true;
+  monitor.visible = dark.visible = false;
+  scene.add(monitor, dark);
+  let stripKey = '';
+  function drawStrip(i: number, name: string, motion: boolean): void {
+    const key = `${i}|${+motion}`;
+    if (key === stripKey) return;
+    stripKey = key;
+    const c = stripCanvas.getContext('2d');
+    if (!c) return;
+    c.fillStyle = '#0b0c10';
+    c.fillRect(0, 0, STRIP.w, STRIP.h);
+    c.textBaseline = 'middle';
+    c.font = '700 40px ui-monospace, Menlo, monospace';
+    c.fillStyle = '#ff5a4a';
+    c.fillText('●', 28, 38);
+    c.fillStyle = '#e6e9ef';
+    c.fillText(`${camNo(i)}  ${name}`, 72, 38);
+    c.font = '500 28px system-ui, sans-serif';
+    c.fillStyle = motion ? '#ff5a4a' : '#8a90a0';
+    c.fillText(motion ? 'Motion in the ducts' : 'Left stick: the camera of the next room that way', 28, 86);
+    stripTex.needsUpdate = true;
+  }
+  // Hang the monitor in front of where the head faces now.
+  function hang(): void {
+    const h = vr.head,
+      dx = Math.sin(h.yaw),
+      dz = Math.cos(h.yaw);
+    monitor.position.set(h.x + dx * MON.at, h.y + MON.rise, h.z + dz * MON.at);
+    monitor.rotation.set(0, h.yaw + Math.PI, 0);
+  }
+
   let beepAt = 0,
+    hung = false,
     shown = -1,
     drawn = 0,
     w = 0,
@@ -192,10 +265,9 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
     const left = box.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
     return Math.max(1, Math.min(canvas.clientWidth, Math.round(left - FEED_GAP)));
   }
-  // Fit the feed to the shape it is drawn in, fw by the canvas's height, FEED_H pixels tall.
-  function fit(fw0: number, canvas: HTMLCanvasElement): void {
-    const aspect = fw0 / Math.max(1, canvas.clientHeight),
-      fw = Math.round(FEED_H * aspect);
+  // Fit the feed to the shape it is drawn in, FEED_H pixels tall.
+  function fit(aspect: number): void {
+    const fw = Math.round(FEED_H * aspect);
     if (fw === w && FEED_H === h) return;
     w = fw;
     h = FEED_H;
@@ -217,7 +289,16 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
       led.color.setHex(power && t % 2 < 1.4 ? 0xff2a1a : 0x1a0505);
       const inView = roomsSeenFrom(eye.x, eye.z);
       for (const [i, g] of housings.entries()) g.visible = !on && inView.has(CAMS[i]?.room ?? -1);
-      panel.hidden = !on;
+      const worn = on && vr.active;
+      panel.hidden = !on || worn;
+      monitor.visible = dark.visible = worn;
+      if (!worn) hung = false;
+      else {
+        const h = vr.head;
+        dark.position.set(h.x, h.y, h.z);
+        if (!hung || Math.abs(angDiff(Math.atan2(monitor.position.x - h.x, monitor.position.z - h.z), h.yaw)) > MON.turn) hang();
+        hung = true;
+      }
       if (!on) {
         shown = -1;
         return;
@@ -250,6 +331,7 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
       // The ducts have no camera, only a motion sensor: the plan's ducts and a line over it go red, and it beeps.
       const motion = power && S.m.some(m => roomAt(m.x, m.z) === DUCTS);
       panel.classList.toggle('is-motion', motion);
+      if (worn) drawStrip(me.cam, c.name, motion);
       if (motion && now >= beepAt) {
         tone(1250, 0.07, 'square', 0.04);
         beepAt = now + BEEP_MS;
@@ -261,7 +343,7 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
     // Draw the frame: a new picture when one is due, then the picture through the tube.
     render(renderer: THREE.WebGLRenderer, canvas: HTMLCanvasElement, torch: THREE.SpotLight, now: number): void {
       const across = feedWidth(canvas);
-      fit(across, canvas);
+      fit(across / Math.max(1, canvas.clientHeight));
       renderer.info.reset();
       if (now - drawn >= FEED_MS && mat.uniforms.uDead.value < 1) {
         drawn = now;
@@ -274,6 +356,25 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
       renderer.setViewport(0, 0, across, canvas.clientHeight);
       renderer.render(screen, flat);
       renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+    },
+    // In a headset: a new picture for the monitor when one is due. The frame itself is post.ts's, as ever. The
+    // headset's own things (userData.headset) are left out of the picture, and three.js must be told that this once
+    // it is not drawing for the headset.
+    shoot(renderer: THREE.WebGLRenderer, torch: THREE.SpotLight, now: number): void {
+      fit(MON.aspect);
+      if (now - drawn < FEED_MS || mat.uniforms.uDead.value >= 1) return;
+      drawn = now;
+      torch.shadow.autoUpdate = false; // the guard's torch is off at the desk
+      const out = scene.children.filter(o => o.visible && o.userData.headset),
+        target = renderer.getRenderTarget(),
+        xr = renderer.xr.enabled;
+      for (const o of out) o.visible = false;
+      renderer.xr.enabled = false;
+      renderer.setRenderTarget(feed);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(target);
+      renderer.xr.enabled = xr;
+      for (const o of out) o.visible = true;
     },
   };
 }

@@ -4,12 +4,14 @@
 // lunges, then the camera is dropped to the floor and left looking up at it
 // as it sits down. After that player.ts has the camera back, where we left it.
 
-import { angDiff } from '@thick-shift/sim/map';
+import { angDiff, EYE } from '@thick-shift/sim/map';
 import type { PerMascot } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { context2d } from '../../dom';
 import { CATCH_S, FLAT_EYE } from '../../state';
 import type { Me } from '../../types';
+import type { VR } from '../vr';
+import { VR_FLAT_EYE } from '../vr';
 import type { Mascot } from './mascot';
 import type { PerStage } from './styles';
 
@@ -46,6 +48,7 @@ interface Catch {
   pz: number;
   yawEnd: number;
   pitchEnd: number;
+  cut: boolean; // in a headset: the player has been put in front of the face
 }
 
 export function createScare(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement) {
@@ -95,6 +98,7 @@ export function createScare(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasE
         pz: from.z,
         yawEnd: me.yaw,
         pitchEnd: me.pitch,
+        cut: false,
       };
       pos.copy(from);
       mascot.scareOn = mascot.seen = true;
@@ -102,7 +106,11 @@ export function createScare(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasE
     },
     stop,
     // Call after player.ts and the actors have run. Takes the camera (and the torch), and at the end hands me.yaw and me.pitch back where the camera is.
-    update(me: Me, dt: number, torch: THREE.SpotLight) {
+    //
+    // In a headset (vr) the camera is the player's head and cannot be dragged or shaken without making them ill.
+    // The catch is a cut instead: black for an instant, then they are standing in front of the face, turned to it,
+    // free to look away while it lunges; black again at the drop, and they come to on the floor under it.
+    update(me: Me, dt: number, torch: THREE.SpotLight, vr?: VR) {
       if (!on) return;
       const a = on,
         m = a.mascot,
@@ -111,8 +119,11 @@ export function createScare(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasE
       const t = a.t;
       // app.ts caps dt at 0.1 s, shorter than the drop to the end, so a frame in the drop has set yawEnd and pitchEnd.
       if (t >= CUES.end) {
-        me.yaw = a.yawEnd;
-        me.pitch = a.pitchEnd;
+        if (vr?.active) vr.black(0);
+        else {
+          me.yaw = a.yawEnd;
+          me.pitch = a.pitchEnd;
+        }
         return stop();
       }
       m.scareBite = smooth((t - CUES.bite) / 0.1) * (1 - smooth((t - CUES.drop) / 0.2));
@@ -124,6 +135,26 @@ export function createScare(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasE
       d.set(Math.sin(facing), 0, Math.cos(facing));
       hold.copy(face).addScaledVector(d, fill);
       hold.y -= 0.1;
+      if (vr?.active) {
+        const BLINK = 0.12; // seconds of black before the player wakes on the floor
+        if (t < CUES.drop + BLINK) {
+          const turn = a.cut ? 0 : angDiff(Math.atan2(face.x - hold.x, face.z - hold.z), vr.head.yaw);
+          if (!a.cut) vr.black(1, true);
+          a.cut = true;
+          vr.seat(hold.x, hold.z, { y: hold.y, turn });
+          vr.black(t < CUES.drop ? 0 : 1);
+          // The torch is in a hand that may be pointing anywhere. For the catch it is the head's.
+          camera.add(torch, torch.target);
+          torch.position.set(0.22, -0.18, 0);
+          torch.target.position.set(0.05, -0.05, -3);
+          const step8 = Math.floor(t * 24);
+          if (t < CUES.drop) torch.intensity = Math.max(torch.intensity, GLARE * (Math.sin(step8 * 91.7) > -0.6 ? 1 : 0.12));
+        } else {
+          vr.seat(me.x, me.z, { down: EYE - VR_FLAT_EYE });
+          vr.black(0);
+        }
+        return;
+      }
       let yaw: number,
         pitch: number,
         roll = 0;

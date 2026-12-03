@@ -12,6 +12,7 @@
 // edge over the finished picture, so it shows in the dark.
 import * as THREE from 'three';
 import type { OutlineMark } from '../types';
+import { createRims } from './rim';
 
 // width: the most pixels across the scene is drawn at. ratio: the most
 // device pixels per CSS pixel. shadow: the torch's shadow map size.
@@ -235,8 +236,21 @@ export function createPost(renderer: THREE.WebGLRenderer, torch: THREE.SpotLight
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.info.autoReset = false; // so renderer.info counts the scene, not just the last pass
 
+  // In a headset there is no second pass: three.js draws each eye straight into the headset's buffer. The tone
+  // mapping is the renderer's own, the outline is rim.ts's, and the grain, the fringing and the tearing are left
+  // out, as they are not a comfortable thing to have strapped to the face. The torch's shadow is the low quality's.
+  const rims = createRims();
+  let headset = false;
+  function setHeadset(on: boolean): void {
+    if (on === headset) return;
+    headset = on;
+    renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    if (!on) rims.show([]);
+    apply();
+  }
+
   function apply(): void {
-    const q = QUALITY[name];
+    const q = QUALITY[headset ? 'low' : name];
     mat.defines = q.fringe ? { FRINGE: 1 } : {};
     mat.needsUpdate = true;
     torch.shadow.mapSize.setScalar(q.shadow);
@@ -251,6 +265,7 @@ export function createPost(renderer: THREE.WebGLRenderer, torch: THREE.SpotLight
     },
     // Match the drawing buffer to the canvas, within what the quality allows.
     fit(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamera): void {
+      if (renderer.xr.isPresenting) return; // the headset has its own size
       const w = canvas.clientWidth,
         h = canvas.clientHeight,
         q = QUALITY[name],
@@ -271,6 +286,16 @@ export function createPost(renderer: THREE.WebGLRenderer, torch: THREE.SpotLight
     // threat, dread: 0 to 1. stop: exposure multiplier against torch glare. now: milliseconds, for timing frames.
     // marks: what to outline this frame (outline.ts), or nothing.
     render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, now: number, threat: number, dread: number, stop: number, marks: OutlineMark[] = []): void {
+      setHeadset(renderer.xr.isPresenting);
+      if (headset) {
+        last = 0;
+        renderer.toneMappingExposure = EXPOSURE * stop;
+        renderer.info.reset();
+        torch.shadow.autoUpdate = torch.intensity > 0;
+        rims.show(marks);
+        renderer.render(scene, camera);
+        return;
+      }
       if (!asked && name === 'high' && last) {
         if (++frames > WARMUP) spent += now - last;
         if (frames === WARMUP + SAMPLE) {

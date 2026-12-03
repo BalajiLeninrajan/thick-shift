@@ -24,6 +24,7 @@ import { createPlush } from './actors/plush';
 import { createScare } from './actors/scare';
 import { nightClock } from './actors/track';
 import { prefs } from './player';
+import type { VR } from './vr';
 
 // Other guards' torches are real lights, but every light costs every pixel, so
 // there are only this many: the nearest lit torches get them and the rest make do with a glowing lens.
@@ -112,7 +113,7 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     },
     // me, torch: player.ts's guard and its light. eye: what the frame is drawn from, the guard's camera or the security
     // camera they are watching (cams.ts). Call after player.update, which has put the camera where the guard is.
-    sync(S: State, dt: number, me: Me, torch: THREE.SpotLight, eye: THREE.PerspectiveCamera = camera): void {
+    sync(S: State, dt: number, me: Me, torch: THREE.SpotLight, vr: VR, eye: THREE.PerspectiveCamera = camera): void {
       nightClock.see(S.t, performance.now() / 1000);
       eye.updateMatrixWorld();
       view.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
@@ -149,12 +150,12 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       if (gone) relist();
       if (guards.size || lights) lendLights();
       plush.sync(S, view);
-      scare.update(me, dt, torch);
-      hands.update(me, dt, scare.active);
+      scare.update(me, dt, torch, vr);
+      hands.update(me, dt, scare.active, vr.active && vr.tracked('right') ? vr.right : null);
     },
     // After the frame is drawn.
     after(): void {
-      scare.after();
+      if (!renderer.xr.isPresenting) scare.after(); // the strobe is on the page, which a headset does not show
     },
   };
 }

@@ -12,11 +12,11 @@ import { clockF, F, faultLeft, TOY } from '@thick-shift/sim';
 import { defined, isNight, isNonEmpty, isPlaced } from '@thick-shift/sim/check';
 import { FINAL_NIGHT, MASC } from '@thick-shift/sim/config';
 import { angDiff, BOXES, CAMS, CHARGER, dist, GENERATOR, ROOMS3, roomAt, route } from '@thick-shift/sim/map';
-import type { Guard, NightState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
+import type { Guard, MascotIndex, NightState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
 import { getVolume, setVolume } from '../audio';
 import { query } from '../dom';
 import { game, myPlayer } from '../state';
-import type { Me, PlayerHandle } from '../types';
+import type { Me, PlayerHandle, Target } from '../types';
 import { esc } from '../ui';
 import { type IconName, icon } from './icons';
 import { prefs, savePrefs } from './player';
@@ -71,7 +71,9 @@ interface Toast {
 const HALF_SPAN = 1.3; // radians either side of straight ahead that fit on the compass
 const LABEL_GAP = 6; // pixels kept between two compass labels
 const NAV_MS = 150; // one compass mark has its walking route refreshed this often, in turn
-const LOW_BAT = 0.25,
+// Exported, with the small helpers further down, for the headset's HUD (vr/hud.ts), so the two say the same things at
+// the same levels.
+export const LOW_BAT = 0.25,
   LOW_POWER = 25,
   CRIT_POWER = 10;
 const GEN_MARK = 40; // power, in percent, under which the compass points to the generator
@@ -80,9 +82,9 @@ const MAX_TASKS = 6; // rows in the task list before the rest are counted, on a 
 const TASK_ROW = 28; // pixels a task row and its gap take
 const TASK_TOP = 76; // pixels above the task list: the hour and the power
 const TASK_FOOT = { touch: 160, keys: 100 }; // pixels kept clear under it: the stick, or the torch
-const CELLS = 5; // bars in the torch battery
+export const CELLS = 5; // bars in the torch battery
 // What each mascot did to you, by MASC index.
-const HOW: PerMascot<string> = ['sat on you', 'hugged you a bit too hard', 'landed on you', 'did not slow down'];
+export const HOW: PerMascot<string> = ['sat on you', 'hugged you a bit too hard', 'landed on you', 'did not slow down'];
 
 // Each kind of toast has its own icon and colour (in styles.css), so a low
 // torch, low power, a fault burning and a guard going down do not look alike.
@@ -256,12 +258,57 @@ const data = (e: HTMLElement, key: string, v: string | boolean): void => {
   v = String(v);
   if (e.dataset[key] !== v) e.dataset[key] = v;
 };
-const metres = (d: number): string => `${Math.max(1, Math.round(d))} m`;
-const roomName = (p: Point): string => ROOMS3[roomAt(p.x, p.z)]?.name || '';
+export const metres = (d: number): string => `${Math.max(1, Math.round(d))} m`;
+export const roomName = (p: Point): string => ROOMS3[roomAt(p.x, p.z)]?.name || '';
 // "in the Kitchen", for a sentence.
 export function where(p: Point): string {
   const name = roomName(p);
   return !name ? 'somewhere' : name === 'Backstage' ? 'backstage' : `in the ${name}`;
+}
+
+// The power readout's level, which sets its colour.
+export const powerLevel = (S: State): 'out' | 'crit' | 'low' | 'crank' | 'ok' =>
+  S.power <= 0 ? 'out' : S.power < CRIT_POWER ? 'crit' : S.power < LOW_POWER ? 'low' : S.crank ? 'crank' : 'ok';
+// The torch's state, from its battery (0 to 1), and the words beside its bars.
+export type TorchState = 'dead' | 'charging' | 'low' | 'ok';
+export const torchState = (bat: number, me: Me): TorchState => (bat <= 0 ? 'dead' : me.act === 'charge' ? 'charging' : bat < LOW_BAT ? 'low' : 'ok');
+export const torchWords = (state: TorchState, me: Me): string =>
+  state === 'dead'
+    ? 'Torch dead'
+    : state === 'charging'
+      ? 'Charging'
+      : me.ph
+        ? me.on
+          ? 'Torch and phone'
+          : 'Phone'
+        : state === 'low'
+          ? me.on
+            ? 'Torch low'
+            : 'Torch low, off'
+          : me.on
+            ? ''
+            : 'Off';
+// The use prompt's words for a target: a held one (hold above 0, or -1 for as long as it is held) says so.
+export const promptWords = (t: Target): string =>
+  (t.hold === 0 ? '' : 'Hold to ') + (t.hold === 0 ? t.label : t.label.charAt(0).toLowerCase() + t.label.slice(1));
+// What the flat panel says. mates: the other placed guards. by: the mascot that flattened this guard, or -1.
+// watched: the teammate being watched through; next: who the watch button would move to (undefined: back to the floor).
+export function flatWords(me: Me, mates: Guard[], by: MascotIndex | -1) {
+  const up = mates.filter(p => !p.flat),
+    near = up.reduce<Guard | null>((a, p) => (!a || dist(p, me) < dist(a, me) ? p : a), null);
+  // Watching nobody offers the first.
+  const watched = up.find(p => p.id === me.watch),
+    next = up[(watched ? up.indexOf(watched) : -1) + 1];
+  return {
+    how: by === -1 ? 'Something got you.' : `${MASC[by].name} ${HOW[by]}.`,
+    sub: watched
+      ? `Watching ${watched.name}, ${where(watched)}.`
+      : near
+        ? `You stay flat until someone peels you up. ${near.name} is ${metres(dist(near, me))} away.`
+        : 'Nobody is left standing.',
+    up: up.length,
+    next,
+  };
 }
 
 // root: the .ts-fhud element, which app.ts makes and the task panel (task.ts) is already in.
@@ -682,7 +729,7 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
       set(night, `Night ${S.night}`);
       powerBar.style.width = `${S.power}%`;
       set(powerText, S.power > 0 ? `${Math.ceil(S.power)}%` : 'Power out');
-      data(power, 'level', S.power <= 0 ? 'out' : S.power < CRIT_POWER ? 'crit' : S.power < LOW_POWER ? 'low' : S.crank ? 'crank' : 'ok');
+      data(power, 'level', powerLevel(S));
       if (S.power > 0 && S.power < LOW_POWER && was.power >= LOW_POWER) say(`Power below ${LOW_POWER}%.`, 'power', 7);
       was.power = S.power;
 
@@ -706,7 +753,7 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
 
       // The torch: lit bars for charge, yellow while it is on, red and blinking when nearly out.
       const lit = Math.ceil(bat * CELLS - 0.001),
-        state = bat <= 0 ? 'dead' : me.act === 'charge' ? 'charging' : bat < LOW_BAT ? 'low' : 'ok';
+        state = torchState(bat, me);
       torch.hidden = me.flat;
       cells.forEach((c, i) => {
         c.classList.toggle('is-full', i < lit);
@@ -714,24 +761,7 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
       // The phone draws on the same battery, four times as fast, so the bars count as on while it is up.
       data(torch, 'state', state);
       data(torch, 'on', me.on || me.ph);
-      set(
-        torchText,
-        state === 'dead'
-          ? 'Torch dead'
-          : state === 'charging'
-            ? 'Charging'
-            : me.ph
-              ? me.on
-                ? 'Torch and phone'
-                : 'Phone'
-              : state === 'low'
-                ? me.on
-                  ? 'Torch low'
-                  : 'Torch low, off'
-                : me.on
-                  ? ''
-                  : 'Off'
-      );
+      set(torchText, torchWords(state, me));
       if (bat < LOW_BAT && was.bat >= LOW_BAT) say('Torch low.', 'torch', 7);
       if (bat <= 0 && was.bat > 0) say('Torch dead.', 'torch', 6);
       was.bat = bat;
@@ -752,7 +782,7 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
       prompt.hidden = !t || !!me.task;
       if (t) {
         set(promptKey, me.touch ? 'Use' : me.pad ? 'A' : 'E');
-        set(promptText, (t.hold === 0 ? '' : 'Hold to ') + (t.hold === 0 ? t.label : t.label.charAt(0).toLowerCase() + t.label.slice(1)));
+        set(promptText, promptWords(t));
         hold.hidden = !(t.hold > 0);
         holdBar.style.width = `${Math.min(1, me.hold / t.hold) * 100}%`;
         prompt.classList.toggle('is-busy', me.hold > 0 || !!me.act);
@@ -760,24 +790,12 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
 
       flat.hidden = !me.flat || me.paused;
       if (me.flat) {
-        const up = mates.filter(p => !p.flat),
-          near = up.reduce<Guard | null>((a, p) => (!a || dist(p, me) < dist(a, me) ? p : a), null);
-        // Watching nobody offers the first.
-        const watched = up.find(p => p.id === me.watch),
-          next = up[(watched ? up.indexOf(watched) : -1) + 1];
         // A flat guard has flatBy. One without it, or with -1, reads as flattened by something unnamed.
-        const by = mine?.flatBy ?? -1;
-        set(flatHow, by === -1 ? 'Something got you.' : `${MASC[by].name} ${HOW[by]}.`);
-        set(
-          flatSub,
-          watched
-            ? `Watching ${watched.name}, ${where(watched)}.`
-            : near
-              ? `You stay flat until someone peels you up. ${near.name} is ${metres(dist(near, me))} away.`
-              : 'Nobody is left standing.'
-        );
+        const { how, sub, up, next } = flatWords(me, mates, mine?.flatBy ?? -1);
+        set(flatHow, how);
+        set(flatSub, sub);
         set(callText, now - calledAt < F.CALL_GAP * 1000 ? 'Called' : 'Call out');
-        watchBtn.hidden = !up.length;
+        watchBtn.hidden = !up;
         set(watchText, next ? `Watch ${next.name}` : 'Back to the floor');
       }
 
