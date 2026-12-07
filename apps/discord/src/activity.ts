@@ -24,6 +24,7 @@ async function connect(): Promise<void> {
   const user = await signIn(ds, clientId);
   discord.name = user?.name ?? '';
   discord.guard = user ? await guardId(ds.instanceId, user.id) : '';
+  platform.ticket = user?.ticket ?? '';
   discord.room = room;
 }
 
@@ -36,17 +37,17 @@ async function guardId(instanceId: string, userId: string): Promise<string> {
   return `g${[...new Uint8Array(hash, 0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Who is playing: their Discord display name and user id. If they turn down the sign-in, or it fails, null, and
-// they play as Guard.
-async function signIn(ds: DiscordSDK, clientId: string): Promise<{ name: string; id: string } | null> {
+// Who is playing: their Discord display name and user id, and the room's ticket for them ('' if the Worker gave
+// none). If they turn down the sign-in, or it fails, null, and they play as Guard.
+async function signIn(ds: DiscordSDK, clientId: string): Promise<{ name: string; id: string; ticket: string } | null> {
   try {
     const { code } = await ds.commands.authorize({ client_id: clientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify'] });
     const r = await fetch('/api/discord/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
-    // The Worker answers { access_token } or, with an error status, { error }.
-    const d = (await r.json()) as { access_token?: unknown; error?: unknown };
+    // The Worker answers { access_token, ticket } or, with an error status, { error }.
+    const d = (await r.json()) as { access_token?: unknown; ticket?: unknown; error?: unknown };
     if (!r.ok || typeof d.access_token !== 'string') throw new Error(`token exchange: ${String(d.error ?? r.status)}`);
     const { user } = await ds.commands.authenticate({ access_token: d.access_token });
-    return { name: user.global_name || user.username || '', id: user.id };
+    return { name: user.global_name || user.username || '', id: user.id, ticket: typeof d.ticket === 'string' ? d.ticket : '' };
   } catch (e) {
     console.warn('Discord sign-in failed, playing as Guard:', e);
     return null;

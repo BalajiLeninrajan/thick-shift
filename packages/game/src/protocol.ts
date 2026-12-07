@@ -13,6 +13,15 @@ export const CLOSE = { BAD: 1008, NO_ROOM: 4404, CODE_TAKEN: 4409, ELSEWHERE: 44
 // losing their connection.
 export type Mode = 'make' | 'join' | 'either';
 
+// A page's first message, when its app signed the player in (platform.ticket): the ticket for their player id
+// (worker/ticket.ts). It is for the room, and never reaches the sim.
+export interface TicketMessage {
+  t: 'ticket';
+  k: string;
+}
+export const isTicket = (m: unknown): m is TicketMessage =>
+  typeof m === 'object' && m !== null && 't' in m && m.t === 'ticket' && 'k' in m && typeof m.k === 'string';
+
 export const parse = (text: string): unknown => {
   try {
     return JSON.parse(text);

@@ -5,8 +5,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import { adoptFloor, commandFloor, joinFloor, leaveFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { CloseCode, Phase, Player, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
+import { CLOSE, isTicket, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
 import { capture, captureException, type PostHogEnv } from './posthog';
+import { readTicket } from './ticket';
 
 const SAVE_TICKS = 20; // how often a night in play is saved, in ticks: every 2 s
 const FORGET_MS = 5 * 60_000; // how long a room with nobody in it keeps its night, for guards who lost their connection
@@ -19,9 +20,11 @@ const MAX_MESSAGE = 2000; // characters. A guard's commands are tiny.
 // platform, such as d- and a Discord Activity's instance id (apps/discord).
 const ROOM = /^\/room\/([A-Z]{4}|[a-z]-[\w-]{1,80})$/;
 
-// The bindings toRoom() needs from an app's Worker (its wrangler.jsonc). The PostHog ones are optional.
+// The bindings toRoom() needs from an app's Worker (its wrangler.jsonc). The PostHog ones are optional, and so is
+// PLAYER_SECRET, a secret that only an app that signs players in sets (worker/ticket.ts).
 export interface RoomEnv extends PostHogEnv {
   ROOMS: DurableObjectNamespace;
+  PLAYER_SECRET?: string;
 }
 
 export function toRoom(req: Request, env: RoomEnv): Promise<Response> | Response {
@@ -33,10 +36,12 @@ export function toRoom(req: Request, env: RoomEnv): Promise<Response> | Response
 const isMode = (m: string | null): m is Mode => m === 'make' || m === 'join' || m === 'either';
 
 // Each socket's guard, kept on the socket so it outlasts the object sleeping between nights (hibernation). gone: its
-// leaving has been handled, or the same guard came back on a new socket before the room saw this one close.
+// leaving has been handled, or the same guard came back on a new socket before the room saw this one close. pid: the
+// player id from the page's ticket, once the room has checked it.
 interface Attachment {
   id: string;
   gone?: boolean;
+  pid?: string;
 }
 function att(ws: WebSocket): Attachment {
   const a: Attachment | null = ws.deserializeAttachment(); // typed any
@@ -179,6 +184,10 @@ export class Room extends DurableObject<RoomEnv> {
     if (typeof msg !== 'string' || msg.length > MAX_MESSAGE || !this.night) return;
     const { sim, S } = this.night,
       c = parse(msg);
+    if (isTicket(c)) {
+      void this.admit(ws, c.k);
+      return;
+    }
     if (this.caught('message', () => commandFloor(sim, S, att(ws).id, c))) {
       this.away.clear();
       this.notice();
@@ -187,6 +196,11 @@ export class Room extends DurableObject<RoomEnv> {
     // A night in play goes out on the next tick. Between nights, anything but a position goes out now.
     if (S.phase === 'play') this.run();
     else if (!isPosition(c)) this.changed();
+  }
+
+  async admit(ws: WebSocket, ticket: string): Promise<void> {
+    const pid = this.env.PLAYER_SECRET && (await readTicket(this.env.PLAYER_SECRET, ticket));
+    if (pid && ws.readyState === WebSocket.READY_STATE_OPEN) ws.serializeAttachment({ ...att(ws), pid } satisfies Attachment);
   }
 
   webSocketClose(ws: WebSocket): void {
