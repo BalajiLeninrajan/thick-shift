@@ -28,6 +28,38 @@ async function connect(): Promise<void> {
   platform.guild = ds.guildId ?? '';
   platform.channel = ds.channelId ?? '';
   discord.room = room;
+  if (user) presence(ds);
+}
+
+// Rich Presence: what the player is doing, on their Discord profile while the Activity is open. Discord limits how
+// often it can change (about five times in 20 seconds), so it is checked every 2 seconds and set only when it changes.
+// It needs the rpc.activities.write permission from the sign-in; without it Discord refuses, and nothing else changes.
+type Phase = NonNullable<typeof game.S>['phase'];
+const DOING: Record<Phase, (night: number) => string> = {
+  lobby: () => 'In the lobby',
+  play: n => `Night ${n}`,
+  win: n => `Survived night ${n}`,
+  dead: n => `Flattened on night ${n}`,
+  won: () => 'Finished the run',
+};
+function presence(ds: DiscordSDK): void {
+  let details = '',
+    state = '',
+    since = 0;
+  setInterval(() => {
+    const S = game.S;
+    if (!S) return;
+    const now = DOING[S.phase](S.night),
+      crew = S.players.length > 1 ? `Crew of ${S.players.length}` : 'Alone';
+    if (now === details && crew === state) return;
+    // The clock counts from when this page saw the night start, which is close enough.
+    if (now !== details) since = Date.now();
+    details = now;
+    state = crew;
+    ds.commands
+      .setActivity({ activity: { type: 0, details, state, ...(S.phase === 'play' && { timestamps: { start: since } }) } })
+      .catch((e: unknown) => console.warn('Discord Rich Presence failed:', e));
+  }, 2000);
 }
 
 // The same Discord account gets the same guard id every time it opens this Activity in this channel, so closing it
@@ -43,7 +75,13 @@ async function guardId(instanceId: string, userId: string): Promise<string> {
 // none). If they turn down the sign-in, or it fails, null, and they play as Guard.
 async function signIn(ds: DiscordSDK, clientId: string): Promise<{ name: string; id: string; ticket: string } | null> {
   try {
-    const { code } = await ds.commands.authorize({ client_id: clientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify'] });
+    const { code } = await ds.commands.authorize({
+      client_id: clientId,
+      response_type: 'code',
+      state: '',
+      prompt: 'none',
+      scope: ['identify', 'rpc.activities.write'],
+    });
     const r = await fetch('/api/discord/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
     // The Worker answers { access_token, ticket } or, with an error status, { error }.
     const d = (await r.json()) as { access_token?: unknown; ticket?: unknown; error?: unknown };
