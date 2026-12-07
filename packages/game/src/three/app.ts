@@ -211,7 +211,6 @@ function create() {
     squeak(e: EventOf<'squeak'>): void {
       if (dist(e.x, player.me) < SQUEAK.heard) hud.say(`Something stepped on a Mini Biggs ${where(e.x)}.`, 'toy', 4);
     },
-    fire: (): void => hud.say('The boxes are going, one after another.', 'burnt', 8),
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
   // with a plain EventType could not.

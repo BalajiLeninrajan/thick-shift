@@ -3,7 +3,7 @@
 
 import { clockF, GRADES, runResult } from '@thick-shift/sim';
 import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/config';
-import type { Ending, Player, State } from '@thick-shift/sim/types';
+import type { Player, State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
 import { forgetMe, host, join, pickRun, send } from './net';
@@ -220,7 +220,7 @@ function nightScreen(S: State): OverlayScreen {
       wire,
       html: card(
         `
-      ${ENDS[S.ending ?? 'fire'](S.night)}
+      <h1 class="ts-logo">Shift over</h1>
       <p class="cn-meta cn-m-0">Guards: ${who}</p>
       ${run ? runStub(run) : lastStub(S)}
       <p class="cn-meta cn-m-0">${S.deaths ? `The whole crew went down ${S.deaths === 1 ? 'once' : `${S.deaths} times`} along the way.` : 'The whole crew never went down at once.'}</p>
@@ -242,14 +242,6 @@ function nightScreen(S: State): OverlayScreen {
     };
   return { key, html: '' };
 }
-
-// The end card's heading and first line for each way a run ends (the sim's ending.ts).
-const ENDS: Record<Ending, (night: number) => string> = {
-  fire: night =>
-    `<h1 class="ts-logo ts-logo-bad">Burned down</h1><p class="lede cn-m-0">At 6 AM on night ${night} the breaker boxes went one after another. The Mascot Depot burned down with the night team inside.</p>`,
-  flowers: () =>
-    `<h1 class="ts-logo">Shift over</h1><p class="lede cn-m-0">You walked all ${FINAL_NIGHT} nights at the Mascot Depot and put Wes's log back together. In the morning you took flowers to his grave, beside Amy's.</p>`,
-};
 
 /* ---------- the timecard ---------- */
 // A signed-in player's record and their server's board, opened from the lobby (worker/records.ts keeps them).
