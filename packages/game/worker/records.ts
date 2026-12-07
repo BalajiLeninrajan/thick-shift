@@ -1,17 +1,16 @@
 // Signed-in players' records, in the app's D1 database (apps/discord/migrations). The room adds to them when a night
 // starts or ends and when a guard leaves, a statement a guard each time, and never per tick. Only an app that signs
 // players in binds DB; without it, or for a guard with no checked ticket, nothing is kept.
-import { GRADES, type GuardCounts, gradeRank, type NightResult, perMascot, runResult } from '@thick-shift/sim';
-import type { BoardRow, CardMessage, Timecard } from '../src/protocol';
+import { type BoardRow, type CardMessage, type NightCredit, NO_CREDIT, type Timecard } from '../src/protocol';
 
-// What one guard adds to their record. Seconds are real seconds, not the night's. night: the night that just ended,
-// their counts in it and the whole run so far, for a guard who played it.
+// What one guard adds to their record. Seconds are real seconds, not the night's. night: what the night that just
+// ended adds, for a guard who played it (nightCredit).
 export interface Credit {
   pid: string;
   name: string;
   shift: number;
   lobby: number;
-  night?: { r: NightResult; g: GuardCounts; run: readonly NightResult[] };
+  night?: NightCredit;
 }
 
 const UPSERT = `INSERT INTO players (pid, name, shift, lobby, nights, survived, flat0, flat1, flat2, flat3, best_night, best_rank, runs, best_run)
@@ -30,27 +29,10 @@ export function addCredits(db: D1Database, guild: string, credits: Credit[]): Pr
     upsertGuild = db.prepare(GUILD_UPSERT);
   return db.batch(
     credits.flatMap(({ pid, name, shift, lobby, night }) => {
-      // A dev night counts only as time. A guard who left before the end played it but did not survive it, so the
-      // crew's grade and run are not theirs.
-      const played = night && !night.r.dev ? night : undefined,
-        stayed = played?.g.end === 'left' ? undefined : played,
-        run = stayed && !stayed.run.some(r => r.dev) ? runResult(stayed.run) : undefined,
-        survived = stayed?.r.outcome === 'win' ? stayed.r.night : 0;
-      const mine = upsert.bind(
-        pid,
-        name,
-        shift,
-        lobby,
-        played ? 1 : 0,
-        survived ? 1 : 0,
-        ...(played?.g.flats ?? perMascot(() => 0)),
-        survived,
-        stayed ? gradeRank(stayed.r.grade) : GRADES.length,
-        run ? 1 : 0,
-        run?.net ?? null
-      );
+      const n = night ?? NO_CREDIT;
+      const mine = upsert.bind(pid, name, shift, lobby, n.nights, n.survived, ...n.flats, n.bestNight, n.bestRank, n.runs, n.bestRun);
       // Only time on shift puts a player on a server's board: one who only sat in its lobby has not played there.
-      return guild && shift ? [mine, upsertGuild.bind(guild, pid, shift, survived ? 1 : 0)] : [mine];
+      return guild && shift ? [mine, upsertGuild.bind(guild, pid, shift, n.survived)] : [mine];
     })
   );
 }

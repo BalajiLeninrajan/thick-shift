@@ -7,7 +7,7 @@ import type { Ending, State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
 import { forgetMe, host, join, send } from './net';
-import type { CardMessage } from './protocol';
+import type { BoardRow, CardMessage } from './protocol';
 import { client, game, myPlayer, platform } from './state';
 import { money, nightStub, runStub } from './stub';
 import type { OverlayScreen } from './types';
@@ -221,7 +221,7 @@ function yourCard(c: CardMessage): string {
   const stat = (label: string, value: string | number, note = ''): string =>
     `<div class="stat"><span>${label}</span><strong class="cn-tabular">${value}</strong>${note && `<p>${note}</p>`}</div>`;
   return `<div class="cn-grid-3">
-    ${stat('On shift', hours(me.shift), `And ${hours(me.lobby)} in the lobby`)}
+    ${stat('On shift', hours(me.shift), me.lobby ? `And ${hours(me.lobby)} in the lobby` : '')}
     ${stat('Nights survived', me.survived, `Of ${me.nights} played`)}
     ${stat('Best grade', GRADES[me.bestRank] ?? '–')}
     ${stat('Furthest night', me.bestNight || '–')}
@@ -231,8 +231,7 @@ function yourCard(c: CardMessage): string {
   <dl class="kv cn-m-0">${MASC.map((m, i) => `<dt>Flattened by ${esc(m.name)}</dt><dd class="cn-tabular">${me.flats[i]}</dd>`).join('')}</dl>`;
 }
 
-function serverBoard(board: CardMessage['board']): string {
-  if (!board) return '<p class="cn-meta cn-m-0">This game is outside a server, so there is no board.</p>';
+function serverBoard(board: BoardRow[]): string {
   if (!board.length) return '<p class="cn-meta cn-m-0">Nobody has a record on this server yet.</p>';
   const rows = board.map(
     (b, i) =>
@@ -244,13 +243,17 @@ function serverBoard(board: CardMessage['board']): string {
 // The screen's key changes with each card the room sends, which replaces game.card.
 let cardSeen: CardMessage | null = null,
   cardN = 0;
-function timecardScreen(c: CardMessage, tab: 'you' | 'server'): OverlayScreen {
+function timecardScreen(c: CardMessage, picked: 'you' | 'server'): OverlayScreen {
   if (c !== cardSeen) {
     cardSeen = c;
     cardN++;
   }
-  const clearing = tab === 'you' && !!c.me && client.clearing;
-  const tabs = TABS.map(([v, label]) => `<button data-v="${v}" aria-pressed="${v === tab}"><b>${label}</b></button>`).join('');
+  // A card with no board (a browser's own, or a game outside a server) has only the one tab.
+  const tab = c.board ? picked : 'you',
+    clearing = tab === 'you' && !!c.me && client.clearing;
+  const tabs = c.board
+    ? `<div class="segmented" id="tc-tabs">${TABS.map(([v, label]) => `<button data-v="${v}" aria-pressed="${v === tab}"><b>${label}</b></button>`).join('')}</div>`
+    : '';
   const clear = clearing
     ? '<button class="btn btn-ghost is-danger" id="tc-yes">Clear it for good</button><button class="btn btn-secondary" id="tc-no">Keep it</button>'
     : tab === 'you' && c.me
@@ -259,15 +262,16 @@ function timecardScreen(c: CardMessage, tab: 'you' | 'server'): OverlayScreen {
   return {
     key: `timecard|${tab}|${clearing}|${cardN}`,
     html: card(
-      `<h2 class="cn-title cn-m-0">Timecard</h2><div class="segmented" id="tc-tabs">${tabs}</div>${tab === 'server' ? serverBoard(c.board) : yourCard(c)}`,
+      `<h2 class="cn-title cn-m-0">Timecard</h2>${tabs}${tab === 'server' && c.board ? serverBoard(c.board) : yourCard(c)}`,
       `<button class="btn btn-secondary" id="tc-back">Back</button>${clear}`
     ),
     wire() {
-      byId('tc-tabs').onclick = e => {
-        const v = (e.target as Element).closest('button')?.dataset.v;
-        if (v === 'you' || v === 'server') client.timecard = v;
-        client.clearing = false;
-      };
+      if (tabs)
+        byId('tc-tabs').onclick = e => {
+          const v = (e.target as Element).closest('button')?.dataset.v;
+          if (v === 'you' || v === 'server') client.timecard = v;
+          client.clearing = false;
+        };
       byId('tc-back').onclick = () => {
         client.timecard = null;
         client.clearing = false;

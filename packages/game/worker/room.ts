@@ -5,7 +5,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { adoptFloor, commandFloor, DEFAULT_NAME, joinFloor, leaveFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { CloseCode, Phase, Player, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, isForget, isTicket, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
+import { CLOSE, isForget, isTicket, type Mode, nightCredit, PROTOCOL, parse, TICK_MS } from '../src/protocol';
 import { capture, captureException, type PostHogEnv } from './posthog';
 import { addCredits, type Credit, forget, readCard } from './records';
 import { readTicket } from './ticket';
@@ -232,9 +232,9 @@ export class Room extends DurableObject<RoomEnv> {
     await this.card(ws, pid);
   }
 
-  // Sends a guard their timecard and their server's board.
-  async card(ws: WebSocket, pid: string): Promise<void> {
-    if (!this.env.DB) return;
+  // Sends a guard their timecard and their server's board, if they are signed in.
+  async card(ws: WebSocket, pid: string | undefined): Promise<void> {
+    if (!this.env.DB || !pid) return;
     try {
       const msg = JSON.stringify(await readCard(this.env.DB, pid, this.guild));
       if (ws.readyState === WebSocket.READY_STATE_OPEN) ws.send(msg);
@@ -406,9 +406,13 @@ export class Room extends DurableObject<RoomEnv> {
     if (r)
       for (const [id, g] of Object.entries(r.counts.guards)) {
         const pid = this.pids.get(id);
-        if (pid) credits.set(pid, { ...(credits.get(pid) ?? { pid, shift: 0, lobby: 0 }), name: g.name, night: { r, g, run } });
+        if (pid) credits.set(pid, { ...(credits.get(pid) ?? { pid, shift: 0, lobby: 0 }), name: g.name, night: nightCredit(r, g, run) });
       }
-    if (credits.size) this.ctx.waitUntil(addCredits(db, this.guild, [...credits.values()]).catch(e => this.report('records', e)));
+    if (!credits.size) return;
+    // Once a night's credits are in, its guards' timecards are out of date: send them again.
+    const write = addCredits(db, this.guild, [...credits.values()]),
+      done = r ? write.then(() => Promise.all(this.open().map(ws => this.card(ws, att(ws).pid)))) : write;
+    this.ctx.waitUntil(done.catch(e => this.report('records', e)));
   }
 
   // Runs f, and tells PostHog if it throws before letting the error go on as before.
