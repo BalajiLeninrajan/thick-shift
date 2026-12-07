@@ -212,7 +212,7 @@ function nightScreen(S: State): OverlayScreen {
       ),
     };
   }
-  if (S.phase === 'won') {
+  if (S.phase === 'won' && !scaring) {
     // A run that started at night 1 adds up; one that did not shows its last night.
     const run = runResult(S.run ?? []);
     return {

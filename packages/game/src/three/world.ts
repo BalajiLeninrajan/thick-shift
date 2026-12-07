@@ -20,6 +20,7 @@ import { roomsSeenFrom } from './world/sight';
 import { surfaces } from './world/surfaces';
 import { createUsables } from './world/usable';
 
+export type World = ReturnType<typeof buildWorld>;
 export function buildWorld(scene: Scene) {
   const mats = surfaces(),
     pics = art(),
@@ -38,6 +39,7 @@ export function buildWorld(scene: Scene) {
 
   return {
     torchCookie,
+    mats, // each room's floor, wall and ceiling, for the fire film's falling roof
     parts: usables.parts, // what outline.ts can put a gold edge round
     // How far to stop the picture down against torch glare this frame (light.ts).
     get stop(): number {

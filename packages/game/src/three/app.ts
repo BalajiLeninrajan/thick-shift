@@ -15,6 +15,7 @@ import { createActors } from './actors';
 import { createPhone } from './actors/phone';
 import { loadActor, loadJSON } from './assets';
 import { createCams } from './cams';
+import { createFilm } from './film';
 import { createHud, where } from './hud';
 import { createLurk } from './lurk';
 import { createOutlines } from './outline';
@@ -64,6 +65,7 @@ function create() {
   const cams = createCams(scene, root, player); // the booth's cameras, and the frame while a guard watches them
   const slats = createSlats(scene); // the locker doors, drawn behind the hands
   const lurk = createLurk(scene); // the tell on the locker Biggs is in
+  const film = createFilm(post, root); // the run's ending, which takes over the picture
   let last = performance.now(),
     lastT = 1e9,
     lastNight = 0,
@@ -237,6 +239,10 @@ function create() {
       last = now;
       show(true);
       post.fit(canvas, camera);
+      if (film.active) {
+        film.tick(now);
+        return;
+      }
       const mine = myPlayer(S);
       // A night began: another night, or this one from the start. A room brought back from storage can rewind the
       // clock by the two seconds since its last save, which is not a new night.
@@ -257,6 +263,11 @@ function create() {
           say(e.type, e);
           actors.event(e, S, player.me);
           if (e.type === 'party') cams.party();
+          if (e.type === 'end') {
+            sound.quiet();
+            film.play(e.x.how, { scene, camera, world, actors, player, S });
+            return;
+          }
         }
       player.update(S, dt, now);
       spectate(S, dt);
