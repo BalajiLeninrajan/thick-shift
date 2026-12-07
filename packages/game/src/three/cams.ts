@@ -359,7 +359,7 @@ function partyPicture(): THREE.CanvasTexture {
   figure(310, 98, 22, 1.9, false);
   // Bunting across the top.
   for (let x = 46; x < W - 46; x += 18) {
-    g.fillStyle = cycle(['#e8c85a', '#d86a6a', '#6a9ad8', '#7ac87a'], x / 18);
+    g.fillStyle = cycle(['#e8c85a', '#d86a6a', '#6a9ad8', '#7ac87a'], (x - 46) / 18);
     const y = 14 + Math.sin((x / W) * Math.PI) * 10;
     g.beginPath();
     g.moveTo(x, y);
