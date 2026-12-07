@@ -11,9 +11,9 @@ const LOG_PAGE =
 
 // The memo head office faxes at the start of each night, from night 1. Nights past the last get the last.
 const MEMOS = [
-  'Welcome to the night team. Faults in the wiring will appear on your task list. Please fix them. The mascots are in storage and do not need supervision. Your predecessor is no longer with the company. Please do not use his mug.',
-  'The booth doors are electric, and electricity is not free. Staff who keep them shut will be asked to account for it. A new resident arrived this week. His name is Greg. Please do not stand in front of him.',
-  'Mini Biggs keyrings are company merchandise. Please stop throwing them. Night staff are reminded that the ducts are not a break room.',
+  'Welcome to the night team. Faults in the wiring will appear on your task list. Please fix them. The mascots are in storage and do not need supervision. The booth phone is loud, and head office rings it when the whole team is hiding. Your predecessor is no longer with the company. Please do not use his mug.',
+  'The booth doors are electric, and electricity is not free. Staff who keep them shut will be asked to account for it. Do not crank the generator with every door shut. A new resident arrived this week. His name is Greg. Please do not stand in front of him. The breaker boxes cannot get out of his way.',
+  'Mini Biggs keyrings are company merchandise. Please stop throwing them. Ones left lying about squeak. Night staff are reminded that the ducts are not a break room.',
   'Lockers are for personal belongings. Staff found inside a locker will be marked as on break. The company does not provide medical cover for night staff. Please stay upright.',
   'Head office will inspect the costume rack in the morning. Please make sure everything is accounted for.',
 ] as const;
