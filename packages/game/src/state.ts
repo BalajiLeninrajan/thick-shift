@@ -1,6 +1,6 @@
 // The mutable objects every module shares.
 import type { Player, State } from '@thick-shift/sim/types';
-import type { CardMessage } from './protocol';
+import type { CardMessage, SavedMessage } from './protocol';
 import type { GameError, Invite, OverlayScreen } from './types';
 
 export interface Game {
@@ -12,6 +12,7 @@ export interface Game {
   joining: boolean;
   error: GameError | null;
   card: CardMessage | null;
+  saved: SavedMessage | null;
 }
 
 // game: the session. S is the state the room runs and sends (net.ts), or that this page runs itself in a night
@@ -25,6 +26,7 @@ export const game: Game = {
   joining: false,
   error: null, // { title, detail } when the session cannot continue
   card: null, // a signed-in player's timecard and their server's board, as the room last sent them
+  saved: null, // the channel's saved run, as the room said when the page came in, or null for none
 };
 
 // game.S, for code that runs only once a room exists: the floor's frame and the guard's own controls. Code that
@@ -62,6 +64,7 @@ export interface Platform {
   invite: (() => Invite) | null;
   ticket: string;
   guild: string;
+  channel: string;
 }
 
 // platform: what changes when an app runs the game inside something else, such as a Discord Activity
@@ -72,4 +75,5 @@ export const platform: Platform = {
   invite: null, // () => { html, wire }, shown in the lobby in place of the room code and link (ui.ts)
   ticket: '', // the signed player id the room keeps records under (worker/ticket.ts), or '' for none
   guild: '', // the Discord server the game is played in, for the timecard's board, or '' for none
+  channel: '', // the Discord channel the game is played in, whose saved run the lobby offers, or '' for none
 };

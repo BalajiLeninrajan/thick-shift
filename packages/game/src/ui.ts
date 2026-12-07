@@ -6,7 +6,7 @@ import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/conf
 import type { Ending, State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
-import { forgetMe, host, join, send } from './net';
+import { forgetMe, host, join, pickRun, send } from './net';
 import type { BoardRow, CardMessage } from './protocol';
 import { client, game, myPlayer, platform } from './state';
 import { money, nightStub, runStub } from './stub';
@@ -42,6 +42,12 @@ export const INTRO = `
       <h1 class="ts-logo">Thick Shift 3D</h1>
       <p class="lede cn-m-0">Midnight at the Mascot Depot</p>
       <p class="cn-meta cn-m-0">Keep the power on until 6 AM. The retired mascots are enormous, and at night they wander.</p>`;
+
+// Wires a button the screen may or may not have.
+function on(id: string, f: () => void): void {
+  const el = document.getElementById(id);
+  if (el) el.onclick = f;
+}
 
 /* ---------- screens ---------- */
 // Each returns { key, html, wire }. The overlay only re-renders when key changes. An app can swap in its own title
@@ -112,16 +118,13 @@ function nightScreen(S: State): OverlayScreen {
   // The catch has the screen until client.holdUntil (see main.ts).
   const scaring = performance.now() < client.holdUntil;
   const ready = S.players.map(p => (p.ready ? 1 : 0)).join('');
-  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length, !!game.card].join('|');
+  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length, !!game.card, game.saved?.night].join('|');
   const wire = (): void => {
-    const go = document.getElementById('go'),
-      wait = document.getElementById('wait');
-    if (go)
-      go.onclick = () => {
-        unlockAudio();
-        send({ t: 'go' });
-      };
-    if (wait) wait.onclick = () => send({ t: 'wait' });
+    on('go', () => {
+      unlockAudio();
+      send({ t: 'go' });
+    });
+    on('wait', () => send({ t: 'wait' }));
   };
   if (S.phase === 'lobby') {
     if (client.timecard && game.card) return timecardScreen(game.card, client.timecard);
@@ -132,11 +135,23 @@ function nightScreen(S: State): OverlayScreen {
       ? invite.html
       : `<div class="stat is-lg"><span>Room code</span><strong>${esc(S.code)}</strong></div>
         <p class="cn-meta cn-m-0">Friends join at<br><span class="cn-code ts-selectable">${esc(link)}</span></p>`;
+    // The channel's saved run (game.saved), offered until someone takes it up. Once they have, the lobby carries it on
+    // (pickupFloor), and anyone can go back to a new run.
+    const saved = game.saved,
+      [save, saveButton] = S.run?.length
+        ? [`Carrying on this channel's saved run at night ${S.night}.`, '<button class="btn btn-secondary" id="fresh">New run instead</button>']
+        : saved
+          ? [
+              `This channel has a run saved at night ${saved.night}, from ${new Date(saved.at).toLocaleDateString()}.`,
+              `<button class="btn btn-secondary" id="resume">Continue at night ${saved.night}</button>`,
+            ]
+          : ['', ''];
     const wireLobby = (): void => {
       wire();
       invite?.wire?.();
-      const tc = document.getElementById('tc');
-      if (tc) tc.onclick = () => (client.timecard = 'you');
+      on('tc', () => (client.timecard = 'you'));
+      on('resume', () => pickRun(true));
+      on('fresh', () => pickRun(false));
     };
     return {
       key,
@@ -147,10 +162,13 @@ function nightScreen(S: State): OverlayScreen {
         <div class="cn-cluster">${S.players
           .map(p => (p.ready ? `<span class="chip cn-text-green">${CHECK}${esc(p.name)}, ready</span>` : `<span class="chip">${esc(p.name)}</span>`))
           .join('')}</div>
+        ${save && `<p class="cn-meta cn-m-0">${save}</p>`}
         ${waiting(S)}
         <ul class="cn-meta cn-m-0 ts-rules">${RULES.map(r => `<li>${r}</li>`).join('')}</ul>
         ${netBanner()}`,
-        goButton(S, 'Start night 1', 'Ready for night 1') + (game.card ? '<button class="btn btn-secondary" id="tc">Timecard</button>' : '')
+        goButton(S, `Start night ${S.night}`, `Ready for night ${S.night}`) +
+          saveButton +
+          (game.card ? '<button class="btn btn-secondary" id="tc">Timecard</button>' : '')
       ),
     };
   }

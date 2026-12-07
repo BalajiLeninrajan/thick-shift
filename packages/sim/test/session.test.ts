@@ -7,7 +7,7 @@ import { ENCOUNTERS } from '../src/encounters.ts';
 import { PAPERS } from '../src/log.ts';
 import { REST } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
-import { commandFloor, DEV_OFF, joinFloor, leaveFloor } from '../src/session.ts';
+import { commandFloor, DEV_OFF, joinFloor, leaveFloor, pickupFloor, runSave } from '../src/session.ts';
 import { F, newSim, newState, type Sim, stepFloor } from '../src/sim.ts';
 import type { NightState, State } from '../src/types.ts';
 
@@ -102,6 +102,38 @@ describe("commandFloor's go", () => {
     S.t = 50;
     commandFloor(sim, S, 'a', { t: 'go' });
     expect([S.phase, S.night, S.t]).toEqual(['play', 1, 50]);
+  });
+});
+
+describe('pickupFloor', () => {
+  it('starts a saved run at its night from the lobby, carrying what the run had, and a new run at night 1', () => {
+    const { sim, S } = room('a', 'b');
+    allGo(sim, S);
+    night(S);
+    S.deaths = 2;
+    S.pinned = [4];
+    const save = structuredClone(runSave(S));
+    const lobby = room('a', 'b');
+    commandFloor(lobby.sim, lobby.S, 'a', { t: 'go' });
+    expect(pickupFloor(lobby.sim, lobby.S, 3, save)).toBe(true);
+    expect(lobby.sim.players.a?.ready).toBeUndefined(); // the press before the pick no longer counts
+    allGo(lobby.sim, lobby.S);
+    night(lobby.S);
+    expect([lobby.S.night, lobby.S.deaths, lobby.S.pinned]).toEqual([3, 2, [4]]);
+    const fresh = room('a');
+    pickupFloor(fresh.sim, fresh.S, 3, save);
+    pickupFloor(fresh.sim, fresh.S, 1);
+    allGo(fresh.sim, fresh.S);
+    night(fresh.S);
+    expect([fresh.S.night, fresh.S.deaths, fresh.S.pinned]).toEqual([1, 0, []]);
+  });
+
+  it('only from the lobby, and only to a night there is', () => {
+    const { sim, S } = room('a');
+    for (const n of [0, FINAL_NIGHT + 1, 2.5]) expect(pickupFloor(sim, S, n)).toBe(false);
+    allGo(sim, S);
+    expect(pickupFloor(sim, S, 2)).toBe(false);
+    expect(S.night).toBe(1);
   });
 });
 

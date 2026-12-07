@@ -14,17 +14,38 @@ export const CLOSE = { BAD: 1008, NO_ROOM: 4404, CODE_TAKEN: 4409, ELSEWHERE: 44
 // losing their connection.
 export type Mode = 'make' | 'join' | 'either';
 
-// A page's first message, when its app signed the player in (platform.ticket): the ticket for their player id
-// (worker/ticket.ts), and the Discord server it is played in (platform.guild), which the room takes on trust for its
-// board. It is for the room, and never reaches the sim.
+// Where a Discord Activity is played (platform.guild and platform.channel), which the room takes on trust: the server,
+// for its board, or '' in a DM, and the channel, whose saved run it offers. Discord's ids are digits. Sent first.
+export interface WhereMessage {
+  t: 'where';
+  g: string;
+  c: string;
+}
+// A page's message when its app signed the player in (platform.ticket): the ticket for their player id
+// (worker/ticket.ts). Like where, it is for the room, and never reaches the sim.
 export interface TicketMessage {
   t: 'ticket';
   k: string;
-  g: string;
 }
 const isT = (m: unknown, t: string): m is { t: string } => typeof m === 'object' && m !== null && 't' in m && m.t === t;
 export const isState = (m: unknown): m is StateMessage => isT(m, 's') && 's' in m;
-export const isTicket = (m: unknown): m is TicketMessage => isT(m, 'ticket') && 'k' in m && typeof m.k === 'string' && 'g' in m && typeof m.g === 'string';
+export const isTicket = (m: unknown): m is TicketMessage => isT(m, 'ticket') && 'k' in m && typeof m.k === 'string';
+const SNOWFLAKE = /^\d{1,24}$/;
+export const isWhere = (m: unknown): m is WhereMessage =>
+  isT(m, 'where') && 'g' in m && typeof m.g === 'string' && (m.g === '' || SNOWFLAKE.test(m.g)) && 'c' in m && typeof m.c === 'string' && SNOWFLAKE.test(m.c);
+// From the lobby: carry on the channel's saved run (saved), or start a new one.
+export interface PickMessage {
+  t: 'pick';
+  saved: boolean;
+}
+export const isPick = (m: unknown): m is PickMessage => isT(m, 'pick') && 'saved' in m && typeof m.saved === 'boolean';
+// The room's answer to where: the night the channel's saved run is at, and when it was saved (ms), or night 0 for none.
+export interface SavedMessage {
+  t: 'saved';
+  night: number;
+  at: number;
+}
+export const isSaved = (m: unknown): m is SavedMessage => isT(m, 'saved');
 // Clear my record, from the timecard: the room deletes the sender's record.
 export const isForget = (m: unknown): m is { t: 'forget' } => isT(m, 'forget');
 
