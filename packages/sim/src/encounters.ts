@@ -13,6 +13,8 @@
 //   phone      Every standing guard in the booth for PHONE.wait while a fault burns. The desk phone rings, once short
 //              and then every PHONE.gap seconds as a noise of PHONE.heard metres, until someone sits at the desk,
 //              which is answering it, or the crew leaves.
+//   squeak     A mascot hunting a guard stepping on the Mini Biggs that guard left lying for SQUEAK.left. A squeak the
+//              guards hear, and nothing for the mascots: a tripwire.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
@@ -20,10 +22,10 @@
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
 import { DOORS, GREG } from './config.ts';
 import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, roomAt, walkable } from './map.ts';
-import { atDesk, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
+import { atDesk, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
 import type { Encounter, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
@@ -39,9 +41,10 @@ export interface EncounterMemory {
   answered: boolean; // someone picked up the phone, and it stays quiet until the crew stops hiding
   rings: number; // how many times it has rung since it started
   since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
+  stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
 }
 const memory = (sim: Sim): EncounterMemory => {
-  sim.encounters ??= { answered: false, rings: 0, since: -1 };
+  sim.encounters ??= { answered: false, rings: 0, since: -1, stepped: new Set() };
   return sim.encounters;
 };
 
@@ -49,6 +52,7 @@ const memory = (sim: Sim): EncounterMemory => {
 export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
   overheat(sim, S, dt);
   phone(sim, S);
+  squeak(sim, S);
 }
 
 /* ---------- overheat ---------- */
@@ -141,4 +145,31 @@ function phone(sim: Sim, S: NightState) {
   // The first ring is short and quiet: the tell. The rest carry.
   if (mem.rings > 1) noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
   S.ring = S.t + PHONE.gap;
+}
+
+/* ---------- squeak ---------- */
+
+// A mascot whose middle comes this close to a toy has stepped on it. It has to get this far off it again before
+// stepping on it counts again. heard: metres off the guards hear the squeak (the clients' toast); the mascots pay it no
+// mind. left: seconds a toy has to have lain there, forgotten, before stepping on it counts.
+export const SQUEAK = { on: 0.5, off: 1.5, heard: 14, left: 90 };
+
+// A mascot hunting a guard walks onto the Mini Biggs that guard threw and left lying. (A song turns a mascot from the
+// hunt, so one going to a toy never squeaks it.) Any mascot standing on one counts as on it, so one that stood there before it
+// started hunting does not squeak it.
+function squeak(sim: Sim, S: NightState) {
+  const mem = memory(sim),
+    was = mem.stepped;
+  mem.stepped = new Set();
+  if (!live(S, 'squeak')) return;
+  for (const t of S.toys) {
+    if (!t.heard || S.t - t.land < SQUEAK.left) continue;
+    for (const m of S.m) {
+      const key = `${t.id} ${m.i}`,
+        d = dist(m, t);
+      if (was.has(key) ? d > SQUEAK.off : d >= SQUEAK.on) continue;
+      mem.stepped.add(key);
+      if (!was.has(key) && m.st === 'hunt' && brainOf(sim, m.i).tgt === t.by) emit(S, 'squeak', { i: m.i, x: t.x, z: t.z });
+    }
+  }
 }

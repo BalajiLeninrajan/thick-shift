@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, GREG, SQUISH } from '../src/config.ts';
-import { OVERHEAT, PHONE } from '../src/encounters.ts';
+import { OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
 import { BOXES, DESK, GENERATOR, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
@@ -198,5 +198,48 @@ describe('the booth phone', () => {
     const c = hiding();
     off(c.S, 'phone');
     expect(step(c.sim, c.S, c.now, 50, 'phone')).toBe(0);
+  });
+});
+
+describe('squeaky step', () => {
+  // A Mini Biggs g0 threw lying in the Main Hall since `land`, and Biggs, in state st and after g0, standing on it.
+  function onToy(st: 'hunt' | 'search' | 'roam', land = -SQUEAK.left - 1) {
+    const night = start();
+    const { sim, S } = night;
+    S.toys = [{ id: 1, by: 'g0', x0: 18, z0: 18, x: 20, z: 18, at: land - 1, land, heard: true }];
+    const m = defined(S.m[BIGGS], 'Big Biggs');
+    Object.assign(m, { x: 20.2, z: 18, st });
+    Object.assign(brainOf(sim, BIGGS), { woke: true, tgt: 'g0', last: { x: 30, z: 18 } });
+    S.dev = { ...DEV_OFF, freeze: true };
+    return { ...night, m };
+  }
+
+  it('squeaks once when a hunting mascot steps on it, and again only after it has stepped off', () => {
+    const { sim, S, now, m } = onToy('hunt');
+    expect(step(sim, S, now, 10, 'squeak')).toBe(1);
+    m.x = 23;
+    step(sim, S, now, 1, 'squeak');
+    m.x = 20;
+    expect(step(sim, S, now, 1, 'squeak')).toBe(1);
+  });
+
+  it('stays quiet for a wandering mascot, and one that wanders on and then starts hunting where it stands', () => {
+    const { sim, S, now, m } = onToy('roam');
+    expect(step(sim, S, now, 10, 'squeak')).toBe(0);
+    m.st = 'hunt';
+    expect(step(sim, S, now, 10, 'squeak')).toBe(0);
+  });
+
+  it('stays quiet for a searching mascot, one after another guard, a toy only just down, or switched off', () => {
+    const d = onToy('hunt');
+    brainOf(d.sim, BIGGS).tgt = 'g1';
+    expect(step(d.sim, d.S, d.now, 10, 'squeak')).toBe(0);
+    const a = onToy('search');
+    expect(step(a.sim, a.S, a.now, 10, 'squeak')).toBe(0);
+    const b = onToy('hunt', 0);
+    expect(step(b.sim, b.S, b.now, 10, 'squeak')).toBe(0);
+    const c = onToy('hunt');
+    off(c.S, 'squeak');
+    expect(step(c.sim, c.S, c.now, 10, 'squeak')).toBe(0);
   });
 });

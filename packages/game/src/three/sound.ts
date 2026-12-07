@@ -696,6 +696,13 @@ export function createSound() {
         tone(900, 0.03, 'square', 0.05, { at: 0.08 });
       });
     },
+    // A mascot stepping on a Mini Biggs: a squashed squeak and a line of the song cut off.
+    squeak(x: EventData['squeak'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        squeeze(3);
+        for (let k = 0; k < 4; k++) tone([523, 523, 587, 523][k] ?? 523, 0.14, 'square', 0.03, { at: 0.35 + k * 0.16 });
+      });
+    },
     peel(x: EventData['peel'], S: State, r: Rig): void {
       const rip = () => {
         noise(0.5, 0.6, { band: 600, band2: 3600, q: 2.5, attack: 0.3 });

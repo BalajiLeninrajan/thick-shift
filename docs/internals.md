@@ -161,6 +161,7 @@ Six rare things happen when the players do two ordinary things at once (`encount
 - `overheat`: cranking with all three booth doors shut. Steam rises from 15 seconds (`S.boil`), and at 20 the handle locks for 15 (`S.locked`) with a bang that any mascot wandering within 24 metres comes to look at. Opening a door or letting go starts it again.
 - `short`: Greg's charge ending in a wall within 1.5 metres of a breaker box. A fault breaks out there already old enough to have put the room's lights out, or one already open starts burning. The box buzzes and sparks from the moment the charge starts (`shortAhead`), so a guard can see which.
 - `phone`: every standing guard in the booth for 20 seconds while a fault burns. The desk phone rings, once quietly and then every 4 seconds loud enough to bring a mascot 20 metres off (`S.ring`), until someone sits at the desk, which answers it (`answer`), or the crew leaves.
+- `squeak`: a mascot hunting a guard steps on a Mini Biggs that guard threw and left on the floor for 90 seconds. Guards within 14 metres are told; the mascots pay it no mind.
 
 ## Balance
 
