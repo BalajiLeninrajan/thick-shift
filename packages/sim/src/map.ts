@@ -206,6 +206,8 @@ export const TOY_BOX: Fixture = { room: 9, x: 25.6, z: 43.45, face: Math.PI };
 export const WALL_MAP: Fixture = { room: 9, x: 18.5, z: 36.55, face: 0 };
 // The front edge of the booth's desk, under its monitors. A guard stands here to watch the cameras.
 export const DESK: Fixture = { room: 9, x: 20.35, z: 37.7, face: 0 };
+// The two sheets a guard can read on that desk: the page on its open logbook, and the fax on the pile at its left end.
+export const PAPER_AT = { log: { x: 20.86, z: 37.42 }, fax: { x: 19.6, z: 37.42 } } as const satisfies Record<string, Point>;
 // A security camera, high in a corner of its room and aimed at look. name: the label on its feed. pan: a camera in an
 // L-shaped hall cannot take in both arms at once, so it turns up to this many radians either way of look to follow a
 // mascot (cams.ts), and sweeps between the arms while there is none.

@@ -52,6 +52,8 @@ export function createOutlines(parts: WorldParts, actors: Actors) {
         return actors.plush.group(aim.id);
       case 'carton':
         return actors.plush.carton;
+      case 'read':
+        return parts.papers[aim.id];
       case 'hide':
         return null;
     }

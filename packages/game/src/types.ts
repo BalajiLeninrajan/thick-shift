@@ -6,6 +6,7 @@
 // A handle (what a create...() function returns) is typed from the function itself, so it follows the code as it
 // changes. The data shapes are written out, because two modules have to agree on them.
 
+import type { PAPER_AT } from '@thick-shift/sim/map';
 import type { DoorKey, EventType, GuardAct, Point, SimEvent } from '@thick-shift/sim/types';
 import type { Object3D } from 'three';
 import type { createActors } from './three/actors';
@@ -43,8 +44,8 @@ export interface Prefs {
 }
 
 // What a guard's use key would act on (player.ts findTarget): the field names follow the 'use' action it sends.
-// what: also 'crank' and 'charge', which are held (hold -1) and so set Me.act instead of sending a 'use', and 'cams',
-// the camera desk, which only this browser knows about.
+// what: also 'crank' and 'charge', which are held (hold -1) and so set Me.act instead of sending a 'use', and 'cams'
+// and 'read', the camera desk and the paper on it, which only this browser knows about.
 // at: where it is, for distance and facing. hold: seconds to hold the use key, 0 for a tap, -1 for as long as it is
 // held. Each kind carries the one handle it needs: i, a box, battery spot or locker; k, a door; id, a toy (number)
 // or a flat guard (string). The others read as undefined, so the 'use' action can copy all three.
@@ -54,7 +55,10 @@ export type Target = { at: Point; label: string; hold: number } & (
   | { what: 'toy'; id: number; i?: never; k?: never }
   | { what: 'peel'; id: string; i?: never; k?: never }
   | { what: 'crank' | 'charge' | 'carton' | 'cams'; i?: never; k?: never; id?: never }
+  | { what: 'read'; id: Readable; i?: never; k?: never }
 );
+// The paper on the camera desk a guard can read (desk.ts): the logbook's last page, and tonight's fax.
+export type Readable = keyof typeof PAPER_AT;
 
 // This guard as their own browser has them (player.me), ahead of what the room sends back. yaw 0 faces south (+z).
 // Read by the HUD, touch, sound, outline, the actors, the phone and the slats; only player.ts writes it, apart from
@@ -87,6 +91,7 @@ export interface Me {
   hid: number; // the locker (HIDES index) this guard is in, as the room has it, or -1
   cam: number; // the camera (CAMS index) this guard is watching at the desk, or -1
   camAt: number; // performance.now() when they last sat down or changed camera, for the static
+  read: Readable | null; // the paper this guard is reading, held up until they walk off or press use again
 }
 
 /* ---------- the frame (three/app.ts and what it puts together) ---------- */
@@ -98,6 +103,7 @@ export interface WorldParts {
   gen: Object3D;
   dock: Object3D;
   panels: Record<DoorKey, Object3D>;
+  papers: Record<Readable, Object3D>;
 }
 
 // One thing to outline this frame (outline.ts to post.ts). col: linear RGB, 0 to 1. a: how strongly, 0 to 1.

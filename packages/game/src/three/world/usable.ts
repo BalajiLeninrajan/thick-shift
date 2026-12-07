@@ -11,6 +11,7 @@ import { BATTERY_SPOTS, BOOTH, BOXES, CHARGER, DOOR_H, DOORWAYS, DUCTS, doorwayO
 import type { DoorKey, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import type { WorldParts } from '../../types';
+import { buildDesk } from './desk';
 import { prop } from './props';
 import { floorY } from './shell';
 import { roomData } from './sight';
@@ -298,6 +299,7 @@ export function createUsables(scene: THREE.Scene): {
       gen,
       dock,
       panels: { L: panels.L.g, V: panels.V.g, R: panels.R.g },
+      papers: buildDesk(scene),
     },
     // inView: the rooms that might be seen from the camera (sight.ts).
     update(S: State, t: number, dt: number, camera: THREE.Camera, inView: Set<number>): void {

@@ -15,6 +15,7 @@ import { angDiff, BOXES, CAMS, CHARGER, dist, GENERATOR, ROOMS3, roomAt, route }
 import type { Guard, NightState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
 import { getVolume, setVolume } from '../audio';
 import { query } from '../dom';
+import { PAPERS } from '../lore';
 import { game, myPlayer } from '../state';
 import type { Me, PlayerHandle } from '../types';
 import { esc } from '../ui';
@@ -281,6 +282,7 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
     </div>
     <div class="ts-f-crew"></div>
     <div class="ts-f-dot"></div>
+    <div class="ts-f-paper" hidden><b></b><p></p></div>
     <div class="ts-f-prompt">
       <div class="ts-f-prompt-row"><kbd class="ts-key"></kbd><span></span></div>
       <div class="ts-f-hold"><i></i></div>
@@ -352,6 +354,9 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
     toasts = $('.ts-f-toasts');
   const crew = $('.ts-f-crew'),
     dot = $('.ts-f-dot');
+  const paper = $('.ts-f-paper'),
+    paperHead = $('.ts-f-paper > b'),
+    paperText = $('.ts-f-paper > p');
   const prompt = $('.ts-f-prompt'),
     promptKey = $('.ts-f-prompt-row > kbd'),
     promptText = $('.ts-f-prompt-row > span'),
@@ -749,6 +754,11 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
 
       const t = me.target;
       dot.hidden = me.flat || me.paused;
+      paper.hidden = !me.read;
+      if (me.read) {
+        set(paperHead, PAPERS[me.read].head(S.night));
+        set(paperText, PAPERS[me.read].text(S.night));
+      }
       prompt.hidden = !t || !!me.task;
       if (t) {
         set(promptKey, me.touch ? 'Use' : me.pad ? 'A' : 'E');

@@ -21,6 +21,7 @@ import {
   GENERATOR,
   HIDES,
   PANELS,
+  PAPER_AT,
   PLAYER_R,
   slide,
   TOY_BOX,
@@ -30,6 +31,7 @@ import type { DoorKey, Guard, NightState, Player, State } from '@thick-shift/sim
 import * as THREE from 'three';
 import { unlockAudio } from '../audio';
 import { typing } from '../dom';
+import { PAPERS } from '../lore';
 import { send } from '../net';
 import { currentState, FLAT_EYE, game, myPlayer } from '../state';
 import type { Me, Prefs, Target, Task } from '../types';
@@ -134,6 +136,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     hid: -1,
     cam: -1,
     camAt: 0,
+    read: null,
   };
   const keys = new Set<string>();
   // Keys a breaker box took, each until it comes up. Their repeats never reach keys, even once the box has shut.
@@ -455,6 +458,8 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     list.push({ what: 'crank', at: GENERATOR, label: S.power >= 100 ? 'The generator is full' : 'Crank the generator', hold: S.power >= 100 ? 0 : -1 });
     if (S.power > 0 && mine.bat < 1) list.push({ what: 'charge', at: CHARGER, label: 'Charge the torch', hold: -1 });
     if (S.power > 0) list.push({ what: 'cams', at: DESK, label: 'Watch the cameras', hold: 0 });
+    for (const id of ['log', 'fax'] as const)
+      list.push({ what: 'read', id, at: PAPER_AT[id], label: me.read === id ? `Put ${PAPERS[id].name} down` : `Read ${PAPERS[id].name}`, hold: 0 });
     // Any Mini Biggs on the floor, into empty hands.
     if (!mine.toy) for (const t of S.toys) if (S.t >= t.land) list.push({ what: 'toy', id: t.id, at: t, label: 'Pick up the Mini Biggs', hold: 0 });
     // The booth's carton, while it has any left.
@@ -537,7 +542,8 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       if (t.what === 'cams') {
         if (me.cam >= 0) stand();
         else sit();
-      } else if (t.what !== 'crank' && t.what !== 'charge') send({ t: 'use', what: t.what, i: t.i, k: t.k, id: t.id });
+      } else if (t.what === 'read') me.read = me.read === t.id ? null : t.id;
+      else if (t.what !== 'crank' && t.what !== 'charge') send({ t: 'use', what: t.what, i: t.i, k: t.k, id: t.id });
       me.hold = 0;
       usedTap = true;
     }
@@ -627,6 +633,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       if (S.phase !== 'play') {
         me.paused = false;
         me.cam = -1;
+        me.read = null;
         letGo();
         if (mouseLocked) document.exitPointerLock();
       }
@@ -665,6 +672,8 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
           if (me.task) task.tick(dt);
           if (mine.bat <= 0) me.on = me.ph = false;
         }
+        // Walked off, or looking at something else: the paper goes down.
+        if (me.target?.what !== 'read' || me.target.id !== me.read) me.read = null;
         if (now - lastSend > SEND_MS) {
           lastSend = now;
           send({ t: 'p', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, on: me.on, ph: me.ph, sp: me.sp, act: me.act });
