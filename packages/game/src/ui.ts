@@ -3,7 +3,7 @@
 
 import { clockF, GRADES, runResult } from '@thick-shift/sim';
 import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/config';
-import type { Ending, State } from '@thick-shift/sim/types';
+import type { Ending, Player, State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
 import { forgetMe, host, join, pickRun, send } from './net';
@@ -23,7 +23,14 @@ const netBanner = (): string => (game.netNote ? `<div class="banner cn-tone-warn
 // Alone, the one press starts it, so the button says so. In a crew it says ready, and once pressed it takes that back.
 function goButton(S: State, alone: string, crew: string): string {
   if (S.players.length < 2) return `<button class="btn btn-primary" id="go">${alone}</button>`;
-  return myPlayer(S)?.ready ? '<button class="btn btn-secondary" id="wait">Not ready</button>' : `<button class="btn btn-primary" id="go">${crew}</button>`;
+  const mine = myPlayer(S)?.ready;
+  if (mine) return `<button class="btn btn-secondary" id="wait">${mine === 'abandon' ? 'Take back my vote' : 'Not ready'}</button>`;
+  return `<button class="btn btn-primary" id="go">${crew}</button>`;
+}
+// Giving up a run partway, from the 6 AM and flattened cards. Like the next night, it takes the whole room.
+function abandonButton(S: State): string {
+  if (S.players.length > 1 && myPlayer(S)?.ready) return '';
+  return `<button class="btn btn-ghost is-danger" id="abandon">${S.players.length < 2 ? 'Abandon run' : 'Vote to abandon run'}</button>`;
 }
 // The mark on a ready guard's chip in the lobby.
 const CHECK =
@@ -31,7 +38,11 @@ const CHECK =
 // Who a crew is still waiting on, for the cards between nights.
 function waiting(S: State): string {
   if (S.players.length < 2) return '';
-  const names = S.players.filter(p => !p.ready).map(p => (p.id === game.myId ? 'you' : esc(p.name)));
+  const name = (p: Player): string => (p.id === game.myId ? 'you' : esc(p.name));
+  const quit = S.players.filter(p => p.ready === 'abandon');
+  if (quit.length)
+    return `<p class="cn-meta cn-m-0">${quit.map(name).join(', ')} voted to abandon the run and go back to the lobby. That happens when everyone does.</p>`;
+  const names = S.players.filter(p => !p.ready).map(name);
   return `<p class="cn-meta cn-m-0">The night starts when everyone is ready. Waiting on ${names.join(', ')}.</p>`;
 }
 
@@ -117,7 +128,7 @@ function nightScreen(S: State): OverlayScreen {
     who = names.map(esc).join(', ') || esc(game.myName);
   // The catch has the screen until client.holdUntil (see main.ts).
   const scaring = performance.now() < client.holdUntil;
-  const ready = S.players.map(p => (p.ready ? 1 : 0)).join('');
+  const ready = S.players.map(p => p.ready ?? '').join(',');
   const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length, !!game.card, game.saved?.night, game.unlocked].join('|');
   const wire = (): void => {
     on('go', () => {
@@ -125,6 +136,7 @@ function nightScreen(S: State): OverlayScreen {
       send({ t: 'go' });
     });
     on('wait', () => send({ t: 'wait' }));
+    on('abandon', () => send({ t: 'abandon' }));
   };
   if (S.phase === 'lobby') {
     if (client.timecard && game.card) return timecardScreen(game.card, client.timecard);
@@ -196,7 +208,7 @@ function nightScreen(S: State): OverlayScreen {
       wire,
       html: card(
         `<h1 class="ts-logo">6 AM</h1><p class="lede cn-m-0">Night ${S.night} of ${FINAL_NIGHT} survived</p><p class="cn-meta cn-m-0">${note} Guards: ${who}</p>${lastStub(S)}${waiting(S)}${netBanner()}`,
-        goButton(S, `Start night ${S.night + 1}`, `Ready for night ${S.night + 1}`)
+        goButton(S, `Start night ${S.night + 1}`, `Ready for night ${S.night + 1}`) + abandonButton(S)
       ),
     };
   }
@@ -224,7 +236,7 @@ function nightScreen(S: State): OverlayScreen {
       wire,
       html: card(
         `<h1 class="ts-logo ts-logo-bad">Flattened</h1><p class="lede cn-m-0">Everyone is on the floor. ${esc(S.killer === -1 ? 'Something' : MASC[S.killer].name)} got the last of you.</p><p class="cn-meta cn-m-0">Night ${S.night}, ${clockF(S)}. The stub is docked, and the night starts again.</p>${lastStub(S)}${waiting(S)}${netBanner()}`,
-        goButton(S, `Retry night ${S.night}`, `Ready to retry night ${S.night}`),
+        goButton(S, `Retry night ${S.night}`, `Ready to retry night ${S.night}`) + abandonButton(S),
         'ts-card-slow'
       ),
     };

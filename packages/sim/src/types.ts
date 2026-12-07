@@ -40,8 +40,9 @@ export type GuardAct = '' | 'crank' | 'charge' | 'fix' | 'cams';
 export interface Joined {
   id: string; // made up by the guard's own page (newId in packages/game/src/net.ts)
   name: string;
-  // Between nights: pressed for the next one. The night starts once everyone in the room has (readyFloor in session.ts).
-  ready?: boolean;
+  // Between nights: pressed for the next one (true), or to abandon the run ('abandon'). Either happens once everyone in
+  // the room has pressed the same (readyFloor in session.ts).
+  ready?: boolean | 'abandon';
 }
 // A guard on the floor. The same object sits in S.players and in Sim.players, so a change to one is a change to the
 // other.
@@ -328,8 +329,9 @@ export type DevCommand =
   | { t: 'dev'; do: 'near' | 'home' | 'night'; i: number }
   | { t: 'dev'; fire: Encounter };
 // Anything a guard's browser sends whoever runs the night (commandFloor): an action, 'go' from the card between
-// nights to say they are ready for the next one, 'wait' to take that back, or a dev cheat.
-export type Command = Action | { t: 'go' } | { t: 'wait' } | DevCommand;
+// nights to say they are ready for the next one, 'abandon' from the 6 AM or flattened card to give up the run, 'wait' to
+// take either back, or a dev cheat.
+export type Command = Action | { t: 'go' } | { t: 'abandon' } | { t: 'wait' } | DevCommand;
 
 // Why a room turned a socket away (worker/room.ts): an id or mode it will not use (1008, policy violation), nobody playing
 // under the code someone tried to join, a code taken when someone tried to start a room, a page from an older build,
