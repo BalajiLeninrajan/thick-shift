@@ -8,6 +8,7 @@
 //   node tools/balance/floor.ts --only turtle,solo   scenarios whose name contains one of these
 //   node tools/balance/floor.ts --workers 2     fewer worker threads, to spare memory
 //   node tools/balance/floor.ts --deaths        also list how each guard was flattened
+//   node tools/balance/floor.ts --off phone,squeak   with these encounters switched off (packages/sim/src/encounters.ts), or --off all
 //   node tools/balance/floor.ts --trace "solo competent n1" --seed 3   one night's events (--steps adds where everyone is each second, --brains what each mascot is thinking)
 //
 // It exits non-zero if an assertion fails: a softlock (a mascot wedged on
@@ -20,12 +21,13 @@
 import { cpus } from 'node:os';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import { defined, MASCOTS } from '../../packages/sim/src/index.ts';
+import { defined, ENCOUNTERS, isEncounter, MASCOTS } from '../../packages/sim/src/index.ts';
+import type { Encounter } from '../../packages/sim/src/types.ts';
 import { checkBuilding, type Outcome, play, type Scenario, scenarios } from './harness.ts';
 
 function usage(why: string): never {
   console.error(`${why}
-usage: node tools/balance/floor.ts [--seeds N] [--only NAME,...] [--workers N] [--deaths]
+usage: node tools/balance/floor.ts [--seeds N] [--only NAME,...] [--workers N] [--deaths] [--off ENCOUNTER,...|all]
        node tools/balance/floor.ts --trace NAME [--seed N] [--steps] [--brains]`);
   process.exit(2);
 }
@@ -38,6 +40,7 @@ function flags() {
         only: { type: 'string', default: '' },
         workers: { type: 'string' },
         deaths: { type: 'boolean', default: false },
+        off: { type: 'string', default: '' },
         trace: { type: 'string' },
         seed: { type: 'string' },
         steps: { type: 'boolean', default: false },
@@ -61,6 +64,14 @@ const SEEDS = whole('seeds', opts.seeds, 40, 1),
   WORKERS = whole('workers', opts.workers, 12, 1),
   SEED = whole('seed', opts.seed, 1, 0);
 if (TRACE === '') usage('--trace takes the name of a scenario, or part of one');
+// The encounters to switch off for every night.
+const OFF: Encounter[] =
+  opts.off === 'all'
+    ? [...ENCOUNTERS]
+    : opts.off
+        .split(',')
+        .filter(Boolean)
+        .map(e => (isEncounter(e) ? e : usage(`--off: no encounter is called "${e}"`)));
 
 const CHUNK = 4; // seeds a worker plays before it reports back
 // A worker's job: scenario i, seeds from to to. What it sends back: the nights, each with its own failures.
@@ -80,7 +91,7 @@ if (!isMainThread) {
   port.on('message', ({ i, from, to }: Job) => {
     const sc = defined(scenarios[i], `scenario ${i}`), // jobs name scenarios by index
       runs = [];
-    for (let seed = from; seed <= to; seed++) runs.push(play(sc, seed));
+    for (let seed = from; seed <= to; seed++) runs.push(play(sc, seed, { off: OFF }));
     port.postMessage({ i, runs } satisfies Done);
   });
 } else if (TRACE !== undefined) {
@@ -90,7 +101,7 @@ if (!isMainThread) {
     process.exit(2);
   }
   console.log(sc.name, 'seed', SEED);
-  const { failures, ...out } = play(sc, SEED, { trace: opts.steps ? 2 : 1, brains: opts.brains });
+  const { failures, ...out } = play(sc, SEED, { trace: opts.steps ? 2 : 1, brains: opts.brains, off: OFF });
   console.log(out);
   console.log(failures.join('\n'));
 } else {
@@ -193,6 +204,8 @@ if (!isMainThread) {
           sum(runs, r => r.toys)
         )
       ).toFixed(2),
+      // The share of nights each encounter happened in at least once.
+      ...Object.fromEntries(ENCOUNTERS.map(e => [`${e}%`, share(r => +(r.encounters[e] > 0), n)])),
     };
   };
   const table = todo.map(({ sc, runs }) => ({ sc, runs, cells: row(sc, runs) }));
@@ -223,7 +236,7 @@ if (!isMainThread) {
         return c ? String(v).padStart(w) : String(v).padEnd(w);
       })
       .join('  ');
-  console.log(`${SEEDS} seeds per scenario. n1 to n5 is the night.\n`);
+  console.log(`${SEEDS} seeds per scenario. n1 to n5 is the night.${OFF.length ? ` Switched off: ${OFF.join(', ')}.` : ''}\n`);
   console.log(line(head));
   for (const r of rows) console.log(line(r));
   console.log(`
@@ -236,7 +249,8 @@ torch   share of standing time with the torch on           low, dead   share wit
 dry>flat  share of torches running out that ended in a flattening within 20 s    flat dark  share of flattenings with the torch dead
 burnt   share of faults left to burn    power   mean power at the end    out%    nights the power went out    crank s  seconds cranked    door s  seconds of shut door (two doors for ten seconds is 20)
 bangs   bangs on shut doors    dock s  guard-seconds spent charging at the dock    toys/g  Mini Biggses thrown per guard per night
-lured   mascots that went to look, per one thrown    hit     mascots stunned by a direct hit, per one thrown`);
+lured   mascots that went to look, per one thrown    hit     mascots stunned by a direct hit, per one thrown
+overheat% lastlight% party% short% phone% squeak%   share of nights each encounter happened in (packages/sim/src/encounters.ts)`);
   if (opts.deaths)
     for (const { sc, runs } of todo)
       console.log(

@@ -15,8 +15,10 @@ import {
   darkRoom,
   defined,
   dist,
+  ENCOUNTERS,
   F,
   faultLeft,
+  isEncounter,
   isPlaced,
   KEEP,
   LURK,
@@ -35,7 +37,7 @@ import {
 } from '../../packages/sim/src/index.ts';
 import type { NavLink, NavNode } from '../../packages/sim/src/map.ts';
 import * as M from '../../packages/sim/src/map.ts';
-import type { Dev, DoorKey, Fault, Guard, GuardAct, MascotIndex, MascotState, NightState, Point, UseWhat } from '../../packages/sim/src/types.ts';
+import type { Dev, DoorKey, Encounter, Fault, Guard, GuardAct, MascotIndex, MascotState, NightState, Point, UseWhat } from '../../packages/sim/src/types.ts';
 
 // The sim's clock, in milliseconds: each tick moves it on by DT. It runs on from one night to the next.
 let now = 0;
@@ -1419,6 +1421,7 @@ export interface Outcome {
   toys: number;
   lured: number;
   hits: number;
+  encounters: Record<Encounter, number>; // how many times each encounter's event (encounters.ts) came up; the phone's once a ring
 }
 // How play() reports: trace 1 prints the night's events, 2 also where everyone is each second (brains: and what each
 // mascot is thinking). onStep is called with the state after every step, for the tests.
@@ -1426,6 +1429,7 @@ export interface PlayOptions {
   trace?: 0 | 1 | 2;
   brains?: boolean;
   onStep?: (S: NightState) => void;
+  off?: Encounter[]; // encounters switched off for the night, on top of the scenario's own cheats
 }
 
 // One guard's tick: a flat one calls for help, the rest look, think and act.
@@ -1467,7 +1471,7 @@ function traceLine(S: NightState, team: Team, brains: boolean): string {
   return `${S.t.toFixed(0).padStart(6)}  ${guards.join(' ')}  |  ${mascots.join(' ')}${S.stir ? '  STIR' : ''}`;
 }
 
-export function play(sc: Scenario, seed: number, { trace = 0, brains = false, onStep }: PlayOptions = {}): Outcome {
+export function play(sc: Scenario, seed: number, { trace = 0, brains = false, onStep, off = [] }: PlayOptions = {}): Outcome {
   seedRandom(seed);
   const S = newState('TEST');
   sim.players = {};
@@ -1479,6 +1483,7 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
   }
   startFloorNight(sim, S, sc.night);
   if (sc.dev) S.dev = sc.dev; // the sim reads only the cheats that are there
+  if (off.length) S.dev = { ...sc.dev, off };
   for (const b of team.bots) {
     const { x, z } = guardOf(b);
     Object.assign(b, { x, z });
@@ -1513,6 +1518,7 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
     toys: 0,
     lured: 0,
     hits: 0,
+    encounters: Object.fromEntries(ENCOUNTERS.map(e => [e, 0])) as Record<Encounter, number>,
   };
   const fail = (what: string) => {
     if (out.failures.length < 60) out.failures.push(`${sc.name}: seed ${seed}: ${what}`);
@@ -1609,6 +1615,7 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
           out.lured += S.m.filter(m => m.st === 'search' && brainOf(sim, m.i).last?.x === e.x.x && brainOf(sim, m.i).last?.z === e.x.z).length;
         } else if (e.type === 'bonk') out.hits++;
         else if (e.type === 'out') out.outs++;
+        else if (isEncounter(e.type)) out.encounters[e.type]++;
       }
 
     // Softlocks.

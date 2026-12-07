@@ -38,6 +38,7 @@
 // win 68 to 90% of night 1s and 3 to 33% of night 3s (see "Balance" in docs/internals.md).
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
+import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, lastLight, onCrash, onHour, stepEncounters } from './encounters.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
   angDiff,
@@ -141,7 +142,19 @@ const CRANK = 0.7,
 // to have on its hands (see drainPower). With the power out the open faults eat outLeak times their leak out of
 // what the crank puts back. A bang on a booth door breaks one in the room outside it `bang` of the time.
 // Tuned against the harness so that ignoring them, or leaving them to one guard while the rest stay in, loses.
-const FAULT = { every: 50, crew: 0.5, first: 18, leak: [0.01, 0.06] as const, ripen: 50, scar: 65, cap: 0.2, dark: 25, bang: 0.35, outLeak: 3, pile: 0.4 };
+export const FAULT = {
+  every: 50,
+  crew: 0.5,
+  first: 18,
+  leak: [0.01, 0.06] as const,
+  ripen: 50,
+  scar: 65,
+  cap: 0.2,
+  dark: 25,
+  bang: 0.35,
+  outLeak: 3,
+  pile: 0.4,
+};
 // How many points of ceiling count as an hour's worth of neglect, for the night's heat and the mascots' speed.
 const CAP_SCALE = 25;
 // The box nearest each booth door from outside, for the bang that breaks one.
@@ -161,7 +174,9 @@ const BANG_BOX: Record<DoorKey, number> = { L: 5, R: 7, V: 6 };
 // dark rooms and burnt ceiling included. At 4.2 she outran a walk from night 1 and nearly matched a sprint late on.
 // Squish was 3.6, 1.4 times that in the ducts: 3.9 m/s there on night 1 against a guard's 3 m/s walk. At 3.2 and 1.25
 // it is under a walk in the open on night 1 and about a walk in the ducts.
+const CHARGE_TIME = 2.4; // seconds a charge lasts
 const SPEED = { roam: 1.5, search: 2.3, hunt: [2.7, 2.4, 3.2, 2.6] satisfies PerMascot<number>, unwatched: 3.5, ducts: 1.25, charge: 7, dark: 1.15, out: 2 };
+export const CHARGE_RUN = SPEED.charge * CHARGE_TIME; // metres: the farthest a charge goes
 const KEEN: [number, number] = [0.78, 0.025]; // the share of those speeds they manage on night 1, and what each later night adds (with ROT and heat, the night-5 targets)
 // How much of its speed a mascot keeps in a torch beam, by rot stage.
 const LIT_SPEED = [0, 0.2, 0.4] as const;
@@ -374,7 +389,7 @@ const isActive = (S: NightState, m: Mascot) =>
 
 // Events with nothing to say take no x, and the rest must give theirs. The entry always has the key x, as it always
 // has, even when it is undefined.
-function emit<K extends EventType>(S: LobbyState, type: K, ...[x]: EventData[K] extends undefined ? [] : [x: EventData[K]]): void {
+export function emit<K extends EventType>(S: LobbyState, type: K, ...[x]: EventData[K] extends undefined ? [] : [x: EventData[K]]): void {
   S.evs.push({ id: ++S.evId, type, x } as SimEvent);
   if (S.evs.length > 10) S.evs.shift();
 }
@@ -397,6 +412,7 @@ export interface Sim {
   crankNoise: number; // seconds until the turning crank is heard again
   nextFault: number; // seconds until the next fault breaks out
   lastStep: number; // the `now` of the last stepFloor or adoptFloor, or of newSim
+  encounters?: EncounterMemory; // made by encounters.ts when it first needs it
 }
 
 export function newSim(opts: SimOptions): Sim {
@@ -422,7 +438,7 @@ const recordPeel = (S: NightState, name: string) => {
 };
 
 const guards = (sim: Sim) => Object.values(sim.players);
-const standing = (S: NightState) => S.players.filter(p => !p.flat);
+export const standing = (S: NightState) => S.players.filter(p => !p.flat);
 // The guards a mascot could see, light, hear or walk into: standing and not in a locker.
 const outside = (S: NightState) => S.players.filter(p => !p.flat && !hidden(p));
 
@@ -513,6 +529,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
     killer: -1,
     crank: false,
     round: -1,
+    ...ENCOUNTER_STATE,
   });
   S.m = MASCOTS.map(i => ({ i, x: REST[i].x, z: REST[i].z, yaw: REST[i].yaw, st: 'rest', rot: 0, lit: false, ire: 0 }));
   // Nothing moves for the first half minute of night 1, and a quarter minute after that.
@@ -546,6 +563,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
   S.toyBox = TOY.box;
   sim.batTimers = [];
   sim.crankNoise = 0;
+  delete sim.encounters;
 }
 
 // A night picked up from S alone has none of the mascots' thinking, so make it up from S. That happens when a room's
@@ -566,6 +584,7 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
   // A night saved before the log has none of it.
   S.papers ||= [];
   S.pinned ||= [];
+  adoptEncounters(S);
   sim.brains = S.m.map(m => {
     const b: Brain = { ...newBrain(sim), last: { x: m.x, z: m.z }, cool: m.i === GREG ? CHARGE_GAP : 0, noCatch: S.t + CATCH_GAP, woke: m.st !== 'rest' };
     if (m.st === 'rest') b.timer = rnd(sim, ...SPENT) * (1 - 0.5 * h);
@@ -616,7 +635,7 @@ const crewRate = (S: NightState) => 1 + FAULT.crew * (Math.max(1, S.players.leng
 const leakOf = (S: NightState, f: { at: number }) => (FAULT.leak[0] + (FAULT.leak[1] - FAULT.leak[0]) * Math.min(1, (S.t - f.at) / FAULT.ripen)) * crewShare(S);
 
 // A fault breaks out in a box nobody is standing at; or, from a bang, in the box by that door.
-function breakOut(sim: Sim, S: NightState, at?: number) {
+export function breakOut(sim: Sim, S: NightState, at?: number) {
   let i = at;
   if (i == null || S.faults[i]) {
     const free = BOXES.map((_, j) => j).filter(j => !S.faults[j]);
@@ -649,7 +668,7 @@ function drainPower(S: NightState, dt: number) {
   const near = (p: Guard, thing: Point) => !p.flat && dist(p, thing) < F.REACH;
   const charging = S.out ? [] : S.players.filter(p => p.act === 'charge' && near(p, CHARGER) && p.bat < 1);
   // One handle: a second guard at the generator adds nothing.
-  S.crank = S.players.some(p => p.act === 'crank' && near(p, GENERATOR));
+  S.crank = crankFree(S) && S.players.some(p => p.act === 'crank' && near(p, GENERATOR));
   for (const p of charging) p.bat = Math.min(1, p.bat + F.CHARGE * dt);
   // Shorts compound: each open fault past one makes all of them leak and burn FAULT.pile more, so a crew that keeps
   // on top of them pays little and one that lets them pile up (one guard doing the rounds for three who stay in, say)
@@ -697,7 +716,10 @@ function drainPower(S: NightState, dt: number) {
     const draw = (p.on ? 1 : 0) + (p.ph ? F.PHONE : 0);
     if (draw) {
       p.bat = Math.max(0, p.bat - (draw * dt) / F.BAT_LIFE);
-      if (p.bat <= 0) p.on = p.ph = false;
+      if (p.bat <= 0) {
+        lastLight(S, p);
+        p.on = p.ph = false;
+      }
     }
   }
 }
@@ -732,7 +754,7 @@ function turnWave(sim: Sim, S: NightState) {
 /* ---------- mascots ---------- */
 
 // Is this guard's torch on this mascot?
-function beamOn(S: NightState, p: Guard, m: Mascot) {
+export function beamOn(S: NightState, p: Guard, m: Mascot) {
   if (!p.on || p.bat <= 0 || p.flat || p.ph || p.act === 'fix' || Math.abs(p.pitch) > 0.7) return false;
   const d = dist(p, m);
   if (d > F.BEAM_RANGE) return false;
@@ -765,7 +787,7 @@ const charmed = (S: NightState, m: Mascot, b: Brain) => lured(m, b) && !S.out;
 // Something made a sound here. Mascots that are out, not on their way home, not already after someone and not taken
 // up with a Mini Biggs (charmed) may come and look. shut: the locker whose doors a guard has just shut behind them,
 // or -1. One that hears that knows the locker (b.heard), and so does one hunting, though it does not stop to look.
-function noise(sim: Sim, S: NightState, x: number, z: number, radius: number, chance: number, shut = -1) {
+export function noise(sim: Sim, S: NightState, x: number, z: number, radius: number, chance: number, shut = -1) {
   for (const [i, m] of S.m.entries()) {
     const b = brainOf(sim, i);
     const looks = m.st === 'roam' || m.st === 'search';
@@ -1028,8 +1050,8 @@ function catchOne(sim: Sim, S: NightState, p: Guard, m: Mascot, b: Brain) {
 }
 // Hands in a breaker box, with an open fault in reach to have them in, or sitting at the camera desk, with it in reach.
 // The client says which.
-const busy = (S: NightState, p: Guard) =>
-  (p.act === 'fix' && BOXES.some((box, i) => S.faults[i] && dist(p, box) < F.REACH)) || (p.act === 'cams' && dist(p, DESK) < F.REACH);
+const busy = (S: NightState, p: Guard) => (p.act === 'fix' && BOXES.some((box, i) => S.faults[i] && dist(p, box) < F.REACH)) || atDesk(p);
+export const atDesk = (p: Guard) => p.act === 'cams' && dist(p, DESK) < F.REACH;
 // A split second's start on the mascot that has just reached them, as openLockers gives a guard it pulls out.
 function headStart(S: NightState, p: Guard, m: Mascot, b: Brain) {
   p.safe = Math.max(p.safe, S.t + ESCAPE.head);
@@ -1277,7 +1299,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
     b.timer -= dt;
     if (b.timer <= 0) {
       m.st = 'charge';
-      b.timer = 2.4;
+      b.timer = CHARGE_TIME;
       b.dir = { x: Math.sin(m.yaw), z: Math.cos(m.yaw) };
     }
     return;
@@ -1299,6 +1321,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
       b.timer = 4;
       b.cool = CHARGE_GAP;
       emit(S, 'crash', { x: m.x, z: m.z });
+      onCrash(sim, S, m);
     } else if (b.timer <= 0) {
       m.st = 'hunt';
       b.cool = CHARGE_GAP;
@@ -1620,8 +1643,10 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
       emit(S, 'win');
       return;
     }
+    onHour(S, hour);
   }
   stepFaults(sim, S, dt);
+  stepEncounters(sim, S, dt);
   drainPower(S, dt);
   respawnBatteries(sim, S, dt);
   turnWave(sim, S);

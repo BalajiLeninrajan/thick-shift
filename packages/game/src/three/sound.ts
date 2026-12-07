@@ -8,12 +8,12 @@
 // into(). Nothing here runs until the audio context is running, and events
 // that happen before then are dropped, not queued.
 
-import { COMING, lightsF } from '@thick-shift/sim';
+import { COMING, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, GREG, perMascot } from '@thick-shift/sim/config';
-import { angDiff, BOXES, CHARGER, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
+import { angDiff, BOXES, CHARGER, DESK, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
 import type { DoorKey, Doors, EventData, EventType, Mascot, MascotState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
-import { bang, boom, type Engine, into, live, muffle, noise, oneOf, pick, roomFor, sample, shriek, song, tone, voices, whiteFor } from '../audio';
+import { bang, bell, boom, type Engine, into, live, muffle, noise, oneOf, pick, roomFor, sample, shriek, song, tone, voices, whiteFor } from '../audio';
 import { game, myPlayer } from '../state';
 import type { EventOf, Me } from '../types';
 import { CUES } from './actors/scare';
@@ -184,6 +184,7 @@ interface MascotVoice {
   far: number; // metres from this guard the last frame, to tell it closing in from going past
   passed: boolean; // Greg's charge has gone past this guard
   grunt: number; // seconds to Greg's next grunt in a charge
+  held: number; // seconds its breath stays held, after a torch died on it (lastlight)
 }
 // Another guard's emitter and footstep count.
 interface GuardVoice {
@@ -353,6 +354,7 @@ export function createSound() {
         far: FAR,
         passed: false,
         grunt: 0,
+        held: 0,
       };
     });
     // Greg's bellow, from the wind-up to the end of a charge. Two saws 3.5 Hz apart beat against each other through
@@ -368,6 +370,9 @@ export function createSound() {
     sub.connect(throat);
     const gen = emitter(0.25),
       charger = emitter(0.15);
+    // The generator's whistle as it overheats, and the steam off it (OVERHEAT).
+    const whistle = osc('sine', 1500),
+      steam = filter('highpass', 2600);
     const whine = osc('sawtooth', 45),
       buzz = osc('triangle', 100),
       mains = osc('sine', 100),
@@ -396,6 +401,9 @@ export function createSound() {
       next: 0,
       guards: new Map<string, GuardVoice>(),
       whineG: loop(gen.in, whine, filter('lowpass', 420)),
+      whistle,
+      whistleG: loop(gen.in, whistle),
+      steamG: loop(gen.in, hiss, steam),
       buzzG: loop(charger.in, buzz),
       roomTone: loop(out, hiss, air),
       // Mains hum from the lights: two notes a hair apart, so it beats slowly.
@@ -661,6 +669,47 @@ export function createSound() {
       if (mine(x.by)) squeak(1);
       else at(r, S, x, () => squeak(1));
     },
+    // The encounters (the sim's encounters.ts).
+    // The generator overheating: a bang through the casing and a burst of steam.
+    overheat(_x: EventData['overheat'], S: State, r: Rig): void {
+      at(r, S, GENERATOR, () => {
+        boom({ from: 80, to: 30, level: 0.9 });
+        sample('slam2', { rate: 0.6, gain: 0.9 }) || noise(0.3, 0.6, { band: 900 });
+        noise(1.6, 0.5, { band: 4200, q: 0.7, attack: 0.02 });
+      });
+    },
+    // Greg shorting a box: the crash already sounded, so this is the box going, loud.
+    short(x: EventData['short'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        noise(0.12, 0.7, { band: 3000, q: 0.8 });
+        noise(0.5, 0.35, { band: 6000, q: 1.5, at: 0.05 });
+        tone(50, 0.7, 'sawtooth', 0.12, { to: 30 });
+        fizz();
+      });
+    },
+    // The booth phone's bell. The first ring is a short one.
+    phone(x: EventData['phone'], S: State, r: Rig): void {
+      at(r, S, DESK, () => bell(1180, x.n === 1 ? 0.3 : 1.2, 0.09));
+    },
+    // Someone picking up: the handset off its cradle.
+    answer(_x: EventData['answer'], S: State, r: Rig): void {
+      at(r, S, DESK, () => {
+        sample('knock1', { rate: 1.6, gain: 0.5 }) || tone(300, 0.04, 'square', 0.1);
+        tone(900, 0.03, 'square', 0.05, { at: 0.08 });
+      });
+    },
+    // A mascot stepping on a Mini Biggs: a squashed squeak and a line of the song cut off.
+    squeak(x: EventData['squeak'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        squeeze(3);
+        for (let k = 0; k < 4; k++) tone([523, 523, 587, 523][k] ?? 523, 0.14, 'square', 0.03, { at: 0.35 + k * 0.16 });
+      });
+    },
+    // A torch dying on a mascot. Its breath stops dead, and the guard whose torch it was gets a hit.
+    lastlight(x: EventData['lastlight'], _S: State, r: Rig): void {
+      r.mascots[x.i].held = 1.2;
+      if (mine(x.id)) sample('hit_long', { gain: 0.4, rate: 0.8 });
+    },
     peel(x: EventData['peel'], S: State, r: Rig): void {
       const rip = () => {
         noise(0.5, 0.6, { band: 600, band2: 3600, q: 2.5, attack: 0.3 });
@@ -702,7 +751,8 @@ export function createSound() {
     const shut = m.st === 'lurk',
       keen = COMING.includes(m.st) ? 1.7 : m.lit ? 1.4 : shut ? 0.6 : 1;
     v.phase += dt * b.rate * keen * Math.PI * 2;
-    aim(v.breath.gain, awake ? b.level * (shut ? 0.5 : 1) * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
+    v.held = Math.max(0, v.held - dt);
+    aim(v.breath.gain, awake && !v.held ? b.level * (shut ? 0.5 : 1) * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
     aim(v.band.frequency, b.hz * (1 - m.rot * 0.15));
     // Held in a beam it strains against it: its own growl in short overlapping
     // pulls, louder and lower the less the light can hold it.
@@ -925,6 +975,13 @@ export function createSound() {
     place(r.charger, S, CHARGER.x, CHARGER.z);
     aim(r.whineG.gain, S.crank ? 0.14 : 0, 0.3);
     aim(r.whine.frequency, S.crank ? 95 : 45, 0.8);
+    // Cranked with every door shut: a whistle from the first second, rising, and steam from OVERHEAT.steam. A locked
+    // handle goes on hissing.
+    const boil = S.boil ?? 0,
+      locked = !crankFree(S);
+    aim(r.whistleG.gain, boil > 0 ? 0.012 + (0.035 * boil) / OVERHEAT.boil : 0, 0.15);
+    aim(r.whistle.frequency, 1400 + 70 * boil, 0.3);
+    aim(r.steamG.gain, boil >= OVERHEAT.steam ? 0.1 : locked ? 0.05 : 0, 0.3);
     if (S.crank) {
       crank -= dt;
       if (crank <= 0) {

@@ -1,0 +1,206 @@
+// Encounters: rare things the players set off themselves. Each needs two things at once, each common on its own and
+// rare together, so a crew playing normally meets one now and then and a crew that knows the trigger can set it up.
+// The target is about one competent night in five to ten for each, a little more for big crews (the balance harness
+// counts them per night). There is a tell in the building before each, never a HUD tip, and a way out of it. Some
+// change the night and some only change the picture, but the room decides all of them here, so every screen agrees
+// and the harness can count them.
+//
+//   overheat   Cranking with all three booth doors shut. The whistle starts at once and the steam at OVERHEAT.steam;
+//              at OVERHEAT.boil seconds the handle locks for OVERHEAT.lock with a bang that wanderers come to look at.
+//              Opening a door or letting go resets it.
+//   short      Greg's charge ending in a wall within SHORT metres of a breaker box: a fault breaks out there with its
+//              room already dark, or one already there starts burning.
+//   phone      Every standing guard in the booth for PHONE.wait while a fault burns. The desk phone rings, once short
+//              and then every PHONE.gap seconds as a noise of PHONE.heard metres, until someone sits at the desk,
+//              which is answering it, or the crew leaves.
+//   squeak     A mascot hunting a guard stepping on the Mini Biggs that guard left lying for SQUEAK.left. A squeak the
+//              guards hear, and nothing for the mascots: a tripwire.
+//   lastlight  A torch running dry while it alone holds a hunting mascot within LAST_LIGHT metres. The rules do not
+//              change: the clients draw its eyes flaring and it standing still a second before it catches up.
+//   party      3 AM striking with a guard at the camera desk and Biggs and Flan both off their marks on the stage.
+//              The Stage feed shows a birthday party for a second, to whoever is watching it.
+//
+// S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
+// Their numbers are tuned against the harness.
+//
+// sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
+import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
+import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
+import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
+import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
+
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party'];
+export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
+const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
+
+// What a night starts with, and a night saved before the encounters is given (adoptEncounters).
+export const ENCOUNTER_STATE = { boil: 0, locked: 0, ring: -1 };
+export function adoptEncounters(S: NightState): void {
+  for (const k of Object.keys(ENCOUNTER_STATE) as (keyof typeof ENCOUNTER_STATE)[]) S[k] ??= ENCOUNTER_STATE[k];
+}
+
+// What the encounters keep between steps that nobody else needs. It lives on the Sim, made the first time it is
+// wanted, so a night picked up from S alone (adoptFloor) starts it afresh.
+export interface EncounterMemory {
+  answered: boolean; // someone picked up the phone, and it stays quiet until the crew stops hiding
+  rings: number; // how many times it has rung since it started
+  since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
+  stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
+}
+const memory = (sim: Sim): EncounterMemory => {
+  sim.encounters ??= { answered: false, rings: 0, since: -1, stepped: new Set() };
+  return sim.encounters;
+};
+
+// Every step, before the power is drawn (stepFloor).
+export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
+  overheat(sim, S, dt);
+  phone(sim, S);
+  squeak(sim, S);
+}
+
+/* ---------- overheat ---------- */
+
+export const OVERHEAT = { boil: 20, steam: 15, lock: 15, heard: 24 };
+
+// S.crank is the last step's, which is near enough for a timer of seconds. While the handle is locked S.crank is
+// false (drainPower), so the timer stays at 0 until the lock is over.
+function overheat(sim: Sim, S: NightState, dt: number) {
+  if (!live(S, 'overheat') || !S.crank || !DOORS.every(k => S.doors[k])) {
+    S.boil = 0;
+    return;
+  }
+  S.boil += dt;
+  if (S.boil < OVERHEAT.boil) return;
+  S.boil = 0;
+  S.locked = S.t + OVERHEAT.lock;
+  emit(S, 'overheat');
+  noise(sim, S, GENERATOR.x, GENERATOR.z, OVERHEAT.heard, 1);
+}
+// Can the crank turn? Not while it is locked after an overheat. The clients ask too, for the prompt, steam and sound.
+export const crankFree = (S: State): boolean => S.t >= (S.locked ?? 0);
+
+/* ---------- short ---------- */
+
+const SHORT = 1.5; // metres from where Greg stops, which is MASCOT_R off the wall, to the box
+const boxNear = (at: Point) => BOXES.findIndex(box => dist(box, at) < SHORT);
+
+// The box Greg's charge is heading for: its index in BOXES, or -1. For the tell, which the clients draw from the moment
+// the charge starts: the run ends where a body Greg's width stops fitting, at most a charge's length off, and a box
+// within SHORT of there buzzes. A guard in the line can still end the charge sooner.
+export function shortAhead(S: State, m: Mascot): number {
+  if (m.i !== GREG || m.st !== 'charge') return -1;
+  const sx = Math.sin(m.yaw),
+    sz = Math.cos(m.yaw);
+  let k = 0;
+  while (k < CHARGE_RUN && walkable(m.x + sx * (k + 0.25), m.z + sz * (k + 0.25), MASCOT_R, S.doors)) k += 0.25;
+  return k < CHARGE_RUN ? boxNear({ x: m.x + sx * k, z: m.z + sz * k }) : -1;
+}
+
+// Greg has just hit a wall (the charge in runMascot). A box within SHORT of him shorts: a fault breaks out there
+// already old enough to have put its room's lights out, or one already open starts burning.
+export function onCrash(sim: Sim, S: NightState, m: Mascot): void {
+  if (!live(S, 'short') || m.i !== GREG) return;
+  const i = boxNear(m),
+    box = BOXES[i];
+  if (!box) return;
+  const was = S.faults[i];
+  if (was) was.at = Math.min(was.at, S.t - FAULT.scar);
+  else {
+    breakOut(sim, S, i);
+    const f = S.faults[i];
+    if (f) f.at = S.t - FAULT.dark - 0.1;
+  }
+  emit(S, 'short', { i, x: box.x, z: box.z });
+}
+
+/* ---------- phone ---------- */
+
+// wait: seconds the whole crew has been in the booth before it rings.
+export const PHONE = { wait: 20, gap: 4, heard: 20 };
+
+// The booth phone. It rings once every standing guard has been in the booth for PHONE.wait while a fault is burning,
+// until someone sits at the desk, which is answering it. One already sitting there picks up straight after the short
+// first ring. Answered, it stays quiet until the crew stops hiding.
+function phone(sim: Sim, S: NightState) {
+  const mem = memory(sim),
+    up = standing(S);
+  const inside = live(S, 'phone') && !S.out && up.length > 0 && up.every(p => p.hid < 0 && roomAt(p.x, p.z) === BOOTH);
+  if (!inside) mem.since = -1;
+  else if (mem.since < 0) mem.since = S.t;
+  if (!inside || S.t - mem.since < PHONE.wait || !S.faults.some(f => f?.burnt)) {
+    mem.answered = false;
+    mem.rings = 0;
+    S.ring = -1;
+    return;
+  }
+  if (mem.answered) return;
+  const sitter = mem.rings > 0 && up.find(atDesk);
+  if (sitter) {
+    mem.answered = true;
+    S.ring = -1;
+    emit(S, 'answer', { by: sitter.id });
+    return;
+  }
+  if (S.ring < 0) S.ring = S.t; // starts now, with the short first ring
+  if (S.t < S.ring) return;
+  mem.rings++;
+  emit(S, 'phone', { n: mem.rings });
+  // The first ring is short and quiet: the tell. The rest carry.
+  if (mem.rings > 1) noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
+  S.ring = S.t + PHONE.gap;
+}
+
+/* ---------- squeak ---------- */
+
+// A mascot whose middle comes this close to a toy has stepped on it. It has to get this far off it again before
+// stepping on it counts again. heard: metres off the guards hear the squeak (the clients' toast); the mascots pay it no
+// mind. left: seconds a toy has to have lain there, forgotten, before stepping on it counts.
+export const SQUEAK = { on: 0.5, off: 1.5, heard: 14, left: 90 };
+
+// A mascot hunting a guard walks onto the Mini Biggs that guard threw and left lying. (A song turns a mascot from the
+// hunt, so one going to a toy never squeaks it.) Any mascot standing on one counts as on it, so one that stood there before it
+// started hunting does not squeak it.
+function squeak(sim: Sim, S: NightState) {
+  const mem = memory(sim),
+    was = mem.stepped;
+  mem.stepped = new Set();
+  if (!live(S, 'squeak')) return;
+  for (const t of S.toys) {
+    if (!t.heard || S.t - t.land < SQUEAK.left) continue;
+    for (const m of S.m) {
+      const key = `${t.id} ${m.i}`,
+        d = dist(m, t);
+      if (was.has(key) ? d > SQUEAK.off : d >= SQUEAK.on) continue;
+      mem.stepped.add(key);
+      if (!was.has(key) && m.st === 'hunt' && brainOf(sim, m.i).tgt === t.by) emit(S, 'squeak', { i: m.i, x: t.x, z: t.z });
+    }
+  }
+}
+
+/* ---------- lastlight ---------- */
+
+const LAST_LIGHT = 3;
+
+// A torch has just run dry (drainPower). Its battery already reads 0, so beamOn is asked about it as it was a moment
+// before: a mascot it alone held, hunting and close, gets the last of the light.
+export function lastLight(S: NightState, p: Guard): void {
+  if (!live(S, 'lastlight') || !p.on) return;
+  const was = { ...p, bat: 1 },
+    m = S.m.find(m => m.st === 'hunt' && dist(p, m) < LAST_LIGHT && beamOn(S, was, m) && !S.players.some(o => o !== p && beamOn(S, o, m)));
+  if (m) emit(S, 'lastlight', { id: p.id, i: m.i, x: m.x, z: m.z });
+}
+
+/* ---------- party ---------- */
+
+const PARTY_HOUR = 3; // 3 AM, the one hour the party shows
+
+// The hour has struck (stepFloor).
+export function onHour(S: NightState, hour: number): void {
+  if (hour !== PARTY_HOUR || !live(S, 'party') || S.out) return;
+  const offStage = (i: typeof BIGGS | typeof FLAN) => {
+    const m = S.m[i];
+    return !!m && (m.st !== 'rest' || dist(m, REST[i]) > 1.5);
+  };
+  if (standing(S).some(atDesk) && offStage(BIGGS) && offStage(FLAN)) emit(S, 'party');
+}

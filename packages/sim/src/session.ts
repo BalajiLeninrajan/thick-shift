@@ -4,13 +4,14 @@
 
 import { isPlaced } from './check.ts';
 import { DEFAULT_NAME, FINAL_NIGHT } from './config.ts';
+import { isEncounter } from './encounters.ts';
 import { dropPage } from './log.ts';
 import { REST } from './map.ts';
 import { actFloor, F, hourF, restartFloor, type Sim, startFloorNight } from './sim.ts';
 import type { Command, Dev, DevCommand, DevDo, Player, State } from './types.ts';
 
 // Every cheat off. A missing field in S.dev reads as this.
-export const DEV_OFF: Dev = { god: false, power: false, freeze: false, wake: false, speed: 1, rot: -1, dread: -1 };
+export const DEV_OFF: Dev = { god: false, off: [], power: false, freeze: false, wake: false, speed: 1, rot: -1, dread: -1 };
 
 // A guard comes into the room. One coming back keeps their record, and with it their place on the floor: was, or the
 // one S still has. Anyone else gets placed by the next step (stepFloor). Whoever comes in has yet to say they are
@@ -109,6 +110,7 @@ function devFloor(sim: Sim, S: State, pid: string, d: DevCommand): boolean {
     dev.power = flag(set.power, dev.power);
     dev.freeze = flag(set.freeze, dev.freeze);
     dev.wake = flag(set.wake, dev.wake);
+    if (Array.isArray(set.off)) dev.off = set.off.filter(isEncounter);
     if (within(set.speed, 1, 12)) dev.speed = Math.round(set.speed);
     if (set.rot === -1 || set.rot === 0 || set.rot === 1 || set.rot === 2) dev.rot = set.rot;
     if (set.dread === -1 || within(set.dread, 0, 1)) dev.dread = set.dread;

@@ -108,6 +108,8 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       } else if (e.type === 'bonk')
         mascots[e.x.i].crash(); // a Mini Biggs in the face: the same recoil
       else if (e.type === 'spot') mascots[e.x.i].spotted();
+      else if (e.type === 'lastlight')
+        mascots[e.x.i].lastLight(); // a torch died on it: it stares, then comes
       else if (e.type === 'check' || e.type === 'found') mascots[e.x.i].bang(); // the yank on the locker door
     },
     // me, torch: player.ts's guard and its light. eye: what the frame is drawn from, the guard's camera or the security

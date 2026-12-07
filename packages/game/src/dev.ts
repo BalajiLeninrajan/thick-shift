@@ -4,9 +4,9 @@
 // Every control sends a dev command (devFloor in packages/sim/src/session.ts) to whoever runs the night, so anyone in
 // the room can use it and everyone sees the effect. Switches live in S.dev, where the sim reads them.
 
-import { clockF, DEV_OFF, dreadF, F } from '@thick-shift/sim';
+import { clockF, DEV_OFF, dreadF, ENCOUNTERS, F } from '@thick-shift/sim';
 import { MASC } from '@thick-shift/sim/config';
-import type { Dev, DevCommand, DevDo } from '@thick-shift/sim/types';
+import type { Dev, DevCommand, DevDo, Encounter } from '@thick-shift/sim/types';
 import { byId } from './dom';
 import { send } from './net';
 import { game } from './state';
@@ -19,6 +19,15 @@ const SWITCHES = [
   ['freeze', 'Freeze mascots'],
   ['wake', 'Wake every mascot now'],
 ] as const;
+// The encounters (the sim's encounters.ts), each on unless switched off in S.dev.off.
+const ENCOUNTER_NAME: Record<Encounter, string> = {
+  overheat: 'Generator overheats',
+  short: 'Greg shorts a box',
+  phone: 'Booth phone',
+  squeak: 'Squeaky step',
+  lastlight: 'Last light',
+  party: 'Party on the Stage feed',
+};
 // The buttons: the dev command each sends, and its label. Each does nothing outside a night.
 const ACTIONS: [DevDo, string][] = [
   ['hour', '+1 hour'],
@@ -54,6 +63,10 @@ const HTML = `
     ${SWITCHES.map(([key, label]) => toggle(`dv-${key}`, label)).join('')}
   </div>
   <div class="cn-stack">
+    <span class="cn-label">Encounters</span>
+    ${ENCOUNTERS.map(e => toggle(`dv-e-${e}`, ENCOUNTER_NAME[e])).join('')}
+  </div>
+  <div class="cn-stack">
     <span class="cn-label">Rot stage</span>
     <div class="segmented" id="dv-rot">${STAGES.map(([v, l]) => `<button data-v="${v}" aria-pressed="false"><b>${l}</b></button>`).join('')}</div>
   </div>
@@ -76,6 +89,7 @@ function bind(el: HTMLDialogElement): void {
     const box = input(`dv-${key}`);
     box.onchange = () => set({ [key]: box.checked });
   }
+  for (const e of ENCOUNTERS) input(`dv-e-${e}`).onchange = () => set({ off: ENCOUNTERS.filter(o => !input(`dv-e-${o}`).checked) });
   byId('dv-rot').onclick = e => {
     const b = e.target instanceof Element && e.target.closest('button');
     if (b) set({ rot: Number(b.dataset.v) });
@@ -107,6 +121,7 @@ function sync(el: HTMLDialogElement): void {
   if (!S) return;
   const dv = cheats();
   for (const [key] of SWITCHES) input(`dv-${key}`).checked = dv[key];
+  for (const e of ENCOUNTERS) input(`dv-e-${e}`).checked = !dv.off.includes(e);
   for (const b of byId('dv-rot').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === dv.rot));
   input('dv-speed').value = String(dv.speed);
   byId('dv-speed-out').textContent = String(dv.speed);

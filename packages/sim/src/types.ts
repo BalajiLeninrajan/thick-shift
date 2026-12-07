@@ -134,6 +134,7 @@ export interface Tally {
 // (`{ freeze: true }`), so S.dev is a Partial<Dev>, and a missing field reads as off everywhere the sim looks at it.
 export interface Dev {
   god: boolean;
+  off: Encounter[]; // the encounters switched off (ENCOUNTERS in encounters.ts); empty for all of them on
   power: boolean;
   freeze: boolean;
   wake: boolean;
@@ -141,6 +142,10 @@ export interface Dev {
   rot: number;
   dread: number;
 }
+
+// The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
+// that marks it, and the lore memos name them, so they stay as they are.
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -175,6 +180,14 @@ export interface EventData {
   peel: { id: string; by: string; x: number; z: number };
   page: { id: number; by: string }; // a page of the log picked up
   pin: { id: number; by: string }; // and pinned to the board
+  // The encounters (encounters.ts).
+  overheat: undefined; // the generator overheated, and its handle is locked until S.locked
+  short: { i: number; x: number; z: number }; // Greg's charge ended at box i, and shorted it
+  phone: { n: number }; // the booth phone's nth ring since it started: 1 is the short first one
+  answer: { by: string }; // a guard sat at the desk and so picked up the booth phone
+  squeak: { i: MascotIndex; x: number; z: number }; // mascot i stepped on the Mini Biggs lying at x, z
+  lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
+  party: undefined; // the Stage feed shows the party, for whoever is watching it
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.
@@ -218,6 +231,10 @@ export interface NightState extends LobbyState {
   toyBox: number; // Mini Biggses left in the booth's carton (TOY_BOX)
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
+  // The encounters (encounters.ts).
+  boil: number; // seconds the generator has been cranked with every booth door shut
+  locked: number; // S.t until which its handle will not turn, after it overheated
+  ring: number; // S.t of the booth phone's next ring while it rings, or -1
 }
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.

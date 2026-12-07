@@ -11,7 +11,7 @@ exports[`odd nights > empty building x2 n1, seed 1 1`] = `
   "outcome": "win",
   "peels": 0,
   "power": "63.214",
-  "stateDigest": "e73b44d6db387b5a",
+  "stateDigest": "b62ae7131abb7c92",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -28,7 +28,7 @@ exports[`odd nights > x1 sit in a locker all night n1, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "e70eec4ae33a6219",
+  "stateDigest": "78a8c0fcb9085d1f",
   "t": "239.700",
   "ticks": 2397,
 }
@@ -45,7 +45,7 @@ exports[`odd nights > x4 camp the charger n3, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "51.722",
-  "stateDigest": "c0b3825542a6149c",
+  "stateDigest": "451e903ffa227453",
   "t": "53.700",
   "ticks": 537,
 }
@@ -62,7 +62,7 @@ exports[`odd nights > x4 sit in the ducts n1, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "94.684",
-  "stateDigest": "0f09987c6610a8e6",
+  "stateDigest": "0e6ab48605cf6835",
   "t": "84.900",
   "ticks": 849,
 }
@@ -70,34 +70,34 @@ exports[`odd nights > x4 sit in the ducts n1, seed 3 1`] = `
 
 exports[`odd nights > x4 turtle, toys at the doors n1, seed 2 1`] = `
 {
-  "burnt": 12,
-  "events": "arrive 4, bang 12, burn 12, call 3, calm 2, door 3, fault 12, flat 4, hour 3, out 1, roar 1, scare 1, spot 6, stir 3",
-  "eventsDigest": "38534fd0d51ef526",
+  "burnt": 11,
+  "events": "arrive 5, bang 15, burn 11, call 5, calm 2, door 3, fault 12, flat 4, hour 2, out 1, phone 21, scare 1, spot 6, stir 3",
+  "eventsDigest": "af15023d6a4275b9",
   "failures": [],
   "fixed": 0,
   "flats": 4,
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "1bec419a173b0204",
-  "t": "216.700",
-  "ticks": 2167,
+  "stateDigest": "34eb61104489d7ed",
+  "t": "190.800",
+  "ticks": 1908,
 }
 `;
 
 exports[`odd nights > x4 turtle: doors shut, nobody moves n3, seed 1 1`] = `
 {
   "burnt": 11,
-  "events": "arrive 4, bang 16, burn 11, call 5, calm 2, door 3, fault 12, flat 4, hour 2, lurk 2, out 1, roar 1, scare 1, spot 7, stir 3",
-  "eventsDigest": "30c85de34f1e04d6",
+  "events": "arrive 5, bang 20, burn 11, call 3, calm 2, door 3, fault 12, flat 4, hour 2, lurk 2, out 1, phone 15, scare 1, spot 6, stir 3",
+  "eventsDigest": "7f3c3192e48707d9",
   "failures": [],
   "fixed": 0,
   "flats": 4,
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "c449a5c9841a0dc0",
-  "t": "171.400",
-  "ticks": 1714,
+  "stateDigest": "f553ad4840de0075",
+  "t": "166.200",
+  "ticks": 1662,
 }
 `;

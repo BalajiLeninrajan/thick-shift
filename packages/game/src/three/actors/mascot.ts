@@ -222,6 +222,9 @@ export class Mascot {
   kLunge = 0;
   kSlam = 0;
   kFlare = 0;
+  // Seconds left of standing stock still with its eyes lit up, after a torch died on it (lastlight in the sim's
+  // encounters.ts). The room has it moving all the while, so when this runs out it catches up all at once.
+  stare = 0;
   kRecoil = 0;
   kSpot = 0;
   // The catch: where it stood and which way it turned to the guard, and how far it is held to each (0 to 1).
@@ -320,11 +323,11 @@ export class Mascot {
   // The guard it caught is at (x, z), and is the one watching: for the catch (scareOn) it turns to them and is
   // drawn where it stands now. The room already has it walking off.
   catchAt(x: number, z: number): void {
-    const h = this.hold,
-      tr = this.track;
-    h.x = tr.x;
-    h.z = tr.z;
-    h.yaw = Math.atan2(x - tr.x, z - tr.z);
+    this.pin(Math.atan2(x - this.track.x, z - this.track.z));
+  }
+  // Drawn where the room has it now, facing yaw, until the hold lets go.
+  private pin(yaw: number): void {
+    Object.assign(this.hold, { x: this.track.x, z: this.track.z, yaw });
   }
   bang(): void {
     this.kSlam = 1;
@@ -335,12 +338,19 @@ export class Mascot {
   spotted(): void {
     this.kSpot = 1;
   }
+  lastLight(): void {
+    this.pin(this.track.yaw);
+    this.hold.w = 1; // at once: the catch eases in, a stare does not
+    this.hold.v = 0;
+    this.stare = 1;
+  }
   // lookT = 0: it may have jumped home, so ask again next frame whether it can be seen.
   reset(): void {
     this.track.n = 0;
     this.lookT = 0;
     this.hold.w = this.hold.v = this.hold.turn = 0;
     this.scareOn = false;
+    this.stare = 0;
     this.scareW = 0;
     this.scareBite = 0;
     this.slump = 0;
@@ -403,7 +413,7 @@ export class Mascot {
       cv = this.cv;
 
     // What changed since the last frame.
-    if (this.lit && !lit && st === 'hunt') {
+    if (this.lit && !lit && st === 'hunt' && this.stare <= 0) {
       this.kLunge = 1;
       this.kFlare = 1;
     } // the light went off it
@@ -424,6 +434,11 @@ export class Mascot {
     this.kLunge *= Math.exp(-dt * 3);
     this.kSlam *= decay;
     this.kFlare *= Math.exp(-dt * 2);
+    if (this.stare > 0) {
+      this.stare -= dt;
+      if (this.stare > 0) this.kFlare = Math.max(this.kFlare, 1.5);
+      else this.kLunge = 1;
+    }
     this.kRecoil *= Math.exp(-dt * 2.5);
     this.kSpot *= decay;
 
@@ -440,7 +455,7 @@ export class Mascot {
     // It turns to the guard it caught at once and stays put for the catch. When the catch lets go it is eased back to
     // where the room has it.
     const hold = this.hold,
-      sw = this.scareOn ? 1 : 0;
+      sw = this.scareOn || this.stare > 0 ? 1 : 0;
     hold.turn += (sw - hold.turn) * Math.min(1, dt * 10);
     {
       const w = 9,
@@ -786,7 +801,7 @@ export class Mascot {
     const size = Math.max(HALO_SIZE[style.stage], this.dist * HALO_FLOOR) * (1 + this.kFlare * 0.8);
     // Under a torch or the room lights the model's own eyes are enough; the points are for the dark.
     // And for a distance: close up, a soft point hanging in front of an eyeball looks like what it is.
-    const far = clamp((this.dist - HALO_NEAR) / HALO_NEAR, 0, 1);
+    const far = this.stare > 0 ? 1 : clamp((this.dist - HALO_NEAR) / HALO_NEAR, 0, 1);
     fit.haloMat.opacity += (((lit ? 0.2 : lightsF(S) ? 0.5 : 1) + this.kFlare) * far - fit.haloMat.opacity) * Math.min(1, dt * 8);
     for (const s of fit.halos) s.scale.set(size, size, 1);
     fit.carrier.o.localToWorld(this.face.copy(fit.facePoint));

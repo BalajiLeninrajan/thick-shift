@@ -1,9 +1,9 @@
 // The renderer and the frame. main.ts imports this file while the lobby is up,
 // or the first time a night is drawn, so the title screen never waits on three.js.
 
-import { dreadF } from '@thick-shift/sim';
+import { dreadF, SQUEAK } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
-import { MASC } from '@thick-shift/sim/config';
+import { GREG, MASC } from '@thick-shift/sim/config';
 import { angDiff, BOXES, dist, EYE, ROOMS3, reaches, roomAt } from '@thick-shift/sim/map';
 import type { EventType, Player, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
@@ -127,7 +127,10 @@ function create() {
   const SAY = {
     // A fault broke out, and where.
     fault(e: EventOf<'fault'>): void {
-      if (!currentState().faults?.[e.x.i]) return;
+      const S = currentState();
+      if (!S.faults?.[e.x.i]) return;
+      // Greg shorted it: the short says so.
+      if (S.evs.some(o => o.type === 'short' && o.id > e.id && o.x.i === e.x.i)) return;
       hud.say(`Fault in the ${roomOfBox(e.x.i)}.`, 'fault', 4);
     },
     fix(e: EventOf<'fix'>): void {
@@ -189,6 +192,21 @@ function create() {
     grab(e: EventOf<'grab'>): void {
       if (isMe(e.x.by)) hud.say('Mini Biggs in hand.', 'toy', 2.5);
     },
+    // The encounters (the sim's encounters.ts). Last light and the party have no toast: the picture says it.
+    overheat: (): void => hud.say('The generator overheated.', 'power', 4),
+    short(e: EventOf<'short'>): void {
+      hud.say(`${MASC[GREG].name} hit the box in the ${roomOfBox(e.x.i)}.`, 'fault', 5);
+    },
+    phone(e: EventOf<'phone'>): void {
+      if (e.x.n === 1) hud.say('The phone on the desk is ringing.', 'info', 4);
+    },
+    answer(e: EventOf<'answer'>): void {
+      if (!isMe(e.x.by)) hud.say(`${guard(e.x.by)?.name || 'Someone'} answered the phone.`, 'info', 3);
+    },
+    // Only for whoever is near enough to hear it.
+    squeak(e: EventOf<'squeak'>): void {
+      if (dist(e.x, player.me) < SQUEAK.heard) hud.say(`Something stepped on a Mini Biggs ${where(e.x)}.`, 'toy', 4);
+    },
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
   // with a plain EventType could not.
@@ -234,6 +252,7 @@ function create() {
           lastEv = e.id;
           say(e.type, e);
           actors.event(e, S, player.me);
+          if (e.type === 'party') cams.party();
         }
       player.update(S, dt, now);
       spectate(S, dt);
