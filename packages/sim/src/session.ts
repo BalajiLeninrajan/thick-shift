@@ -9,7 +9,7 @@ import { fireEncounter, isEncounter } from './encounters.ts';
 import { burn, endRun } from './ending.ts';
 import { dropPage, PAPERS } from './log.ts';
 import { REST } from './map.ts';
-import { actFloor, emit, F, hourF, restartFloor, type Sim, startFloorNight } from './sim.ts';
+import { actFloor, emit, F, hourF, newRun, type RunSave, restartFloor, type Sim, startFloorNight } from './sim.ts';
 import type { Command, Dev, DevCommand, DevDo, Player, State } from './types.ts';
 
 // Every cheat off. A missing field in S.dev reads as this.
@@ -43,14 +43,31 @@ const allReady = (sim: Sim): boolean => {
   return all.length > 0 && all.every(p => p.ready);
 };
 
-// The next night, once everyone is ready: night 1 from the lobby, the next one after a win, the same one again after
+// A night there is, from a message that could say anything.
+const isNightNo = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= FINAL_NIGHT;
+const unready = (sim: Sim): void => {
+  for (const p of Object.values(sim.players)) delete p.ready;
+};
+
+// S's RunSave (sim.ts), for a channel's save.
+export const runSave = (S: State): RunSave => ({ run: S.run ?? [], deaths: S.deaths, papers: S.papers ?? [], pinned: S.pinned ?? [] });
+
+// In the lobby, the night the crew starts at and the run it carries on: a saved run at the night after its last win,
+// or a new run at night 1. Anyone who had pressed to start has to again. True if it changed anything.
+export function pickupFloor(sim: Sim, S: State, night: number, save?: RunSave): boolean {
+  if (S.phase !== 'lobby' || !isNightNo(night)) return false;
+  unready(sim);
+  Object.assign(S, { night, ...(save ?? newRun()) });
+  return true;
+}
+
+// The next night, once everyone is ready: the lobby's night (pickupFloor) from the lobby, the next one after a win, the same one again after
 // everyone went flat, and night 1 of a new run after the last. True if it started one.
 function nextFloor(sim: Sim, S: State): boolean {
   if (S.phase === 'play') return false;
-  for (const p of Object.values(sim.players)) delete p.ready;
-  if (S.phase === 'lobby') startFloorNight(sim, S, 1);
-  else if (S.phase === 'win') startFloorNight(sim, S, S.night + 1);
-  else if (S.phase === 'dead') startFloorNight(sim, S, S.night);
+  unready(sim);
+  if (S.phase === 'win') startFloorNight(sim, S, S.night + 1);
+  else if (S.phase === 'lobby' || S.phase === 'dead') startFloorNight(sim, S, S.night);
   else restartFloor(sim, S);
   return true;
 }
@@ -142,7 +159,7 @@ function devFloor(sim: Sim, S: State, pid: string, d: DevCommand): boolean {
     return false;
   }
   if ('do' in d && d.do === 'night') {
-    if (!Number.isInteger(d.i) || d.i < 1 || d.i > FINAL_NIGHT) return false;
+    if (!isNightNo(d.i)) return false;
     startFloorNight(sim, S, d.i);
     countCheat(S); // a night jumped to is a dev night, and so is the run it ends
     return true;

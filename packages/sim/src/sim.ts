@@ -603,8 +603,11 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
 }
 
 // Back to night 1 with the run's counts and stubs cleared.
+// What a run carries from night to night, as a new run starts it. A channel's save keeps the same (packages/game/worker).
+export type RunSave = Pick<NightState, 'run' | 'deaths' | 'papers' | 'pinned'>;
+export const newRun = (): RunSave => ({ run: [], deaths: 0, papers: [], pinned: [] });
 export function restartFloor(sim: Sim, S: State): void {
-  Object.assign(S, { deaths: 0, run: [], papers: [], pinned: [] });
+  Object.assign(S, newRun());
   startFloorNight(sim, S, 1);
 }
 

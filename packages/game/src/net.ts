@@ -7,7 +7,7 @@
 import { adoptFloor, commandFloor, joinFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { Command, State } from '@thick-shift/sim/types';
 import { forgetLocalCard } from './localcard';
-import { CLOSE, isCard, isState, type Mode, PROTOCOL, parse, TICK_MS, type TicketMessage } from './protocol';
+import { CLOSE, isCard, isSaved, isState, type Mode, type PickMessage, PROTOCOL, parse, TICK_MS, type TicketMessage, type WhereMessage } from './protocol';
 import { game, myPlayer, platform } from './state';
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // waits between tries to get back into a room we lost, 15 s in all
@@ -48,13 +48,15 @@ function open(code: string, mode: Mode, back = false): void {
     retries = 0;
     heard = performance.now();
     game.netNote = '';
-    if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket, g: platform.guild } satisfies TicketMessage));
+    if (platform.channel) sock.send(JSON.stringify({ t: 'where', g: platform.guild, c: platform.channel } satisfies WhereMessage));
+    if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket } satisfies TicketMessage));
     send({ t: 'name', n: game.myName });
   };
   // The room sends JSON text: states, and a signed-in player's timecard.
   sock.onmessage = (e: MessageEvent<string>) => {
     const m = parse(e.data);
     if (isCard(m)) game.card = m;
+    if (isSaved(m)) game.saved = m.night ? m : null;
     if (!isState(m)) return;
     heard = performance.now();
     game.S = m.s;
@@ -123,6 +125,11 @@ function playSolo(code: string, note: string): void {
   game.netNote = note;
   solo = { sim, S };
   setInterval(() => stepFloor(sim, S, performance.now()), TICK_MS);
+}
+
+// From the lobby: carry on the channel's saved run, or start a new one.
+export function pickRun(saved: boolean): void {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'pick', saved } satisfies PickMessage));
 }
 
 // Clear my record (the timecard): the room's, for a signed-in player, or this browser's.

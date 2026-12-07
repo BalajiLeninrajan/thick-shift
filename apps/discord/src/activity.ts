@@ -26,6 +26,7 @@ async function connect(): Promise<void> {
   discord.guard = user ? await guardId(ds.instanceId, user.id) : '';
   platform.ticket = user?.ticket ?? '';
   platform.guild = ds.guildId ?? '';
+  platform.channel = ds.channelId ?? '';
   discord.room = room;
 }
 
