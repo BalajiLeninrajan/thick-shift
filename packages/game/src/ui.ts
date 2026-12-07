@@ -3,7 +3,7 @@
 
 import { clockF, runResult } from '@thick-shift/sim';
 import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/config';
-import type { State } from '@thick-shift/sim/types';
+import type { Ending, State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
 import { host, join, send } from './net';
@@ -171,9 +171,8 @@ function nightScreen(S: State): OverlayScreen {
       wire,
       html: card(
         `
-      <h1 class="ts-logo">Shift over</h1>
-      <p class="lede cn-m-0">You walked all ${FINAL_NIGHT} nights at the Mascot Depot.</p>
-      <p class="cn-meta cn-m-0">The sun is up and the mascots are back on their stage. Guards: ${who}</p>
+      ${ENDS[S.ending ?? 'fire'](S.night)}
+      <p class="cn-meta cn-m-0">Guards: ${who}</p>
       ${run ? runStub(run) : lastStub(S)}
       <p class="cn-meta cn-m-0">${S.deaths ? `The whole crew went down ${S.deaths === 1 ? 'once' : `${S.deaths} times`} along the way.` : 'The whole crew never went down at once.'}</p>
       ${waiting(S)}
@@ -194,6 +193,14 @@ function nightScreen(S: State): OverlayScreen {
     };
   return { key, html: '' };
 }
+
+// The end card's heading and first line for each way a run ends (the sim's ending.ts).
+const ENDS: Record<Ending, (night: number) => string> = {
+  fire: night =>
+    `<h1 class="ts-logo ts-logo-bad">Burned down</h1><p class="lede cn-m-0">At 6 AM on night ${night} the breaker boxes went one after another. The Mascot Depot burned down with the night team inside.</p>`,
+  flowers: () =>
+    `<h1 class="ts-logo">Shift over</h1><p class="lede cn-m-0">You walked all ${FINAL_NIGHT} nights at the Mascot Depot and put Wes's log back together. In the morning you took flowers to his grave, beside Amy's.</p>`,
+};
 
 function currentScreen(): OverlayScreen {
   if (game.error) return messageScreen(`error:${game.error.title}`, game.error.title, game.error.detail, true);
