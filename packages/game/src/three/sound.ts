@@ -11,9 +11,9 @@
 import { COMING, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, GREG, perMascot } from '@thick-shift/sim/config';
-import { angDiff, BOXES, CHARGER, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
+import { angDiff, BOXES, CHARGER, DESK, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
 import type { DoorKey, Doors, EventData, EventType, Mascot, MascotState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
-import { bang, boom, type Engine, into, live, muffle, noise, oneOf, pick, roomFor, sample, shriek, song, tone, voices, whiteFor } from '../audio';
+import { bang, bell, boom, type Engine, into, live, muffle, noise, oneOf, pick, roomFor, sample, shriek, song, tone, voices, whiteFor } from '../audio';
 import { game, myPlayer } from '../state';
 import type { EventOf, Me } from '../types';
 import { CUES } from './actors/scare';
@@ -683,6 +683,17 @@ export function createSound() {
         noise(0.5, 0.35, { band: 6000, q: 1.5, at: 0.05 });
         tone(50, 0.7, 'sawtooth', 0.12, { to: 30 });
         fizz();
+      });
+    },
+    // The booth phone's bell. The first ring is a short one.
+    phone(x: EventData['phone'], S: State, r: Rig): void {
+      at(r, S, DESK, () => bell(1180, x.n === 1 ? 0.3 : 1.2, 0.09));
+    },
+    // Someone picking up: the handset off its cradle.
+    answer(_x: EventData['answer'], S: State, r: Rig): void {
+      at(r, S, DESK, () => {
+        sample('knock1', { rate: 1.6, gain: 0.5 }) || tone(300, 0.04, 'square', 0.1);
+        tone(900, 0.03, 'square', 0.05, { at: 0.08 });
       });
     },
     peel(x: EventData['peel'], S: State, r: Rig): void {

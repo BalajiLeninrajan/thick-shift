@@ -10,29 +10,45 @@
 //              Opening a door or letting go resets it.
 //   short      Greg's charge ending in a wall within SHORT metres of a breaker box: a fault breaks out there with its
 //              room already dark, or one already there starts burning.
+//   phone      Every standing guard in the booth for PHONE.wait while a fault burns. The desk phone rings, once short
+//              and then every PHONE.gap seconds as a noise of PHONE.heard metres, until someone sits at the desk,
+//              which is answering it, or the crew leaves.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
 //
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
 import { DOORS, GREG } from './config.ts';
-import { BOXES, dist, GENERATOR, MASCOT_R, walkable } from './map.ts';
-import { breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim } from './sim.ts';
+import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, roomAt, walkable } from './map.ts';
+import { atDesk, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
 import type { Encounter, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
 // What a night starts with, and a night saved before the encounters is given (adoptEncounters).
-export const ENCOUNTER_STATE = { boil: 0, locked: 0 };
+export const ENCOUNTER_STATE = { boil: 0, locked: 0, ring: -1 };
 export function adoptEncounters(S: NightState): void {
   for (const k of Object.keys(ENCOUNTER_STATE) as (keyof typeof ENCOUNTER_STATE)[]) S[k] ??= ENCOUNTER_STATE[k];
 }
 
+// What the encounters keep between steps that nobody else needs. It lives on the Sim, made the first time it is
+// wanted, so a night picked up from S alone (adoptFloor) starts it afresh.
+export interface EncounterMemory {
+  answered: boolean; // someone picked up the phone, and it stays quiet until the crew stops hiding
+  rings: number; // how many times it has rung since it started
+  since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
+}
+const memory = (sim: Sim): EncounterMemory => {
+  sim.encounters ??= { answered: false, rings: 0, since: -1 };
+  return sim.encounters;
+};
+
 // Every step, before the power is drawn (stepFloor).
 export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
   overheat(sim, S, dt);
+  phone(sim, S);
 }
 
 /* ---------- overheat ---------- */
@@ -88,4 +104,41 @@ export function onCrash(sim: Sim, S: NightState, m: Mascot): void {
     if (f) f.at = S.t - FAULT.dark - 0.1;
   }
   emit(S, 'short', { i, x: box.x, z: box.z });
+}
+
+/* ---------- phone ---------- */
+
+// wait: seconds the whole crew has been in the booth before it rings.
+export const PHONE = { wait: 20, gap: 4, heard: 20 };
+
+// The booth phone. It rings once every standing guard has been in the booth for PHONE.wait while a fault is burning,
+// until someone sits at the desk, which is answering it. One already sitting there picks up straight after the short
+// first ring. Answered, it stays quiet until the crew stops hiding.
+function phone(sim: Sim, S: NightState) {
+  const mem = memory(sim),
+    up = standing(S);
+  const inside = live(S, 'phone') && !S.out && up.length > 0 && up.every(p => p.hid < 0 && roomAt(p.x, p.z) === BOOTH);
+  if (!inside) mem.since = -1;
+  else if (mem.since < 0) mem.since = S.t;
+  if (!inside || S.t - mem.since < PHONE.wait || !S.faults.some(f => f?.burnt)) {
+    mem.answered = false;
+    mem.rings = 0;
+    S.ring = -1;
+    return;
+  }
+  if (mem.answered) return;
+  const sitter = mem.rings > 0 && up.find(atDesk);
+  if (sitter) {
+    mem.answered = true;
+    S.ring = -1;
+    emit(S, 'answer', { by: sitter.id });
+    return;
+  }
+  if (S.ring < 0) S.ring = S.t; // starts now, with the short first ring
+  if (S.t < S.ring) return;
+  mem.rings++;
+  emit(S, 'phone', { n: mem.rings });
+  // The first ring is short and quiet: the tell. The rest carry.
+  if (mem.rings > 1) noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
+  S.ring = S.t + PHONE.gap;
 }

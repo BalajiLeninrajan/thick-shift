@@ -2,9 +2,9 @@
 // either alone does not, its way out works, and S.dev.off switches it off.
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
-import { BIGGS, GREG } from '../src/config.ts';
-import { OVERHEAT } from '../src/encounters.ts';
-import { BOXES, GENERATOR, spawnPoint } from '../src/map.ts';
+import { BIGGS, GREG, SQUISH } from '../src/config.ts';
+import { OVERHEAT, PHONE } from '../src/encounters.ts';
+import { BOXES, DESK, GENERATOR, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
 import { actFloor, brainOf, darkRoom, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
@@ -130,5 +130,73 @@ describe('Greg shorts a box', () => {
     off(b.S, 'short');
     expect(step(b.sim, b.S, b.now, 15, 'short')).toBe(0);
     expect(b.S.faults[1]).toBeNull();
+  });
+});
+
+describe('the booth phone', () => {
+  // Guard g0 standing in the booth, with a fault burning, for half a second short of PHONE.wait.
+  function hiding() {
+    const night = start();
+    const { sim, S, now } = night;
+    put(sim, S, { x: DESK.x, z: DESK.z + 0.9 });
+    S.faults[3] = { k: 0, at: -80, burnt: true };
+    S.dev = { ...DEV_OFF, freeze: true };
+    expect(step(sim, S, now, PHONE.wait * 10 - 5, 'phone')).toBe(0);
+    return night;
+  }
+
+  it('rings once short, then every few seconds out loud, until someone answers', () => {
+    const { sim, S, now } = hiding();
+    expect(step(sim, S, now, 10, 'phone')).toBe(1);
+    expect(S.evs.findLast(e => e.type === 'phone')?.x).toEqual({ n: 1 });
+    expect(step(sim, S, now, PHONE.gap * 10 * 2 + 5, 'phone')).toBe(2);
+    put(sim, S, { x: DESK.x, z: DESK.z + 0.9 }, 'cams');
+    expect(step(sim, S, now, 1, 'answer')).toBe(1);
+    expect(S.ring).toBe(-1);
+    expect(step(sim, S, now, 100, 'phone')).toBe(0);
+  });
+
+  it('brings a wanderer in earshot to the booth with the loud rings, not the first', () => {
+    const { sim, S, now } = hiding();
+    const m = defined(S.m[SQUISH], 'Squish');
+    Object.assign(m, { x: 21, z: 30, st: 'roam' });
+    brainOf(sim, SQUISH).woke = true;
+    step(sim, S, now, 10, 'phone');
+    expect(m.st).toBe('roam');
+    step(sim, S, now, PHONE.gap * 10, 'phone');
+    expect(m.st).toBe('search');
+  });
+
+  it('is picked up straight after the first ring by a guard already at the desk', () => {
+    const { sim, S, now } = hiding();
+    put(sim, S, { x: DESK.x, z: DESK.z + 0.9 }, 'cams');
+    expect(step(sim, S, now, 10, 'answer')).toBe(1);
+    expect(S.evs.filter(e => e.type === 'phone')).toHaveLength(1);
+    expect(step(sim, S, now, 100, 'phone')).toBe(0);
+  });
+
+  it('stops when a guard leaves the booth, and starts again from the wait and the first ring', () => {
+    const { sim, S, now } = hiding();
+    step(sim, S, now, 50, 'phone');
+    put(sim, S, { x: 21, z: 30 });
+    step(sim, S, now, 1, 'phone');
+    expect(S.ring).toBe(-1);
+    put(sim, S, { x: DESK.x, z: DESK.z + 0.9 });
+    expect(step(sim, S, now, PHONE.wait * 10 - 5, 'phone')).toBe(0);
+    step(sim, S, now, 10, 'phone');
+    expect(S.evs.findLast(e => e.type === 'phone')?.x).toEqual({ n: 1 });
+  });
+
+  it('does not ring with no fault burning, or switched off, and is not answered from away from the desk', () => {
+    const a = hiding();
+    a.S.faults[3] = { k: 0, at: a.S.t, burnt: false };
+    expect(step(a.sim, a.S, a.now, 50, 'phone')).toBe(0);
+    const b = hiding();
+    put(b.sim, b.S, { x: 24, z: 42 }, 'cams'); // in the booth, out of reach of the desk
+    step(b.sim, b.S, b.now, 20, 'phone');
+    expect(b.S.ring).toBeGreaterThan(0);
+    const c = hiding();
+    off(c.S, 'phone');
+    expect(step(c.sim, c.S, c.now, 50, 'phone')).toBe(0);
   });
 });

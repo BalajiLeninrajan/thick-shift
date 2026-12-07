@@ -23,6 +23,7 @@ const SWITCHES = [
 const ENCOUNTER_NAME: Record<Encounter, string> = {
   overheat: 'Generator overheats',
   short: 'Greg shorts a box',
+  phone: 'Booth phone',
 };
 // The buttons: the dev command each sends, and its label. Each does nothing outside a night.
 const ACTIONS: [DevDo, string][] = [

@@ -3,15 +3,15 @@
 exports[`crew nights > crew of 2 competent n2, seed 1 1`] = `
 {
   "burnt": 5,
-  "events": "arrive 5, bang 13, bat 2, bonk 1, burn 5, call 29, calm 5, door 28, fault 17, fix 12, flat 4, fumble 1, grab 1, hour 5, out 1, peel 2, scare 1, spot 13, startle 1, stir 6, toy 3",
-  "eventsDigest": "bb954974864ce3c3",
+  "events": "arrive 5, bang 13, bat 2, bonk 1, burn 5, call 29, calm 5, door 28, fault 17, fix 12, flat 4, fumble 1, grab 1, hour 5, out 1, peel 2, phone 1, scare 1, spot 13, startle 1, stir 6, toy 3",
+  "eventsDigest": "9803e8f7a8bf02c3",
   "failures": [],
   "fixed": 12,
   "flats": 4,
   "outcome": "dead",
   "peels": 2,
   "power": "0.000",
-  "stateDigest": "ac6fb0036b09c354",
+  "stateDigest": "274812a91ad39cb0",
   "t": "356.000",
   "ticks": 3560,
 }
@@ -28,7 +28,7 @@ exports[`crew nights > crew of 3 competent n4, seed 1 1`] = `
   "outcome": "dead",
   "peels": 1,
   "power": "52.202",
-  "stateDigest": "5e29a9f7c8405cf0",
+  "stateDigest": "f167af54164a9b7c",
   "t": "189.400",
   "ticks": 1894,
 }
@@ -45,7 +45,7 @@ exports[`crew nights > crew of 4 careless n1, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "92.955",
-  "stateDigest": "752151d6ec20bf2c",
+  "stateDigest": "4798ac1304768bdc",
   "t": "122.400",
   "ticks": 1224,
 }
@@ -62,7 +62,7 @@ exports[`crew nights > crew of 4 competent n5, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "77.281",
-  "stateDigest": "6db078d563aa3f8b",
+  "stateDigest": "68b46d334044ebb7",
   "t": "80.000",
   "ticks": 800,
 }
@@ -71,15 +71,15 @@ exports[`crew nights > crew of 4 competent n5, seed 2 1`] = `
 exports[`crew nights > crew of 6 competent n1, seed 3 1`] = `
 {
   "burnt": 3,
-  "events": "arrive 10, bang 20, bat 8, bonk 5, burn 3, call 67, calm 3, check 1, door 30, fault 21, fix 9, flat 6, fumble 2, grab 6, hour 3, scare 1, spot 24, startle 1, stir 4, toy 12",
-  "eventsDigest": "980bd40087b275c5",
+  "events": "answer 1, arrive 10, bang 20, bat 8, bonk 5, burn 3, call 67, calm 3, check 1, door 30, fault 21, fix 9, flat 6, fumble 2, grab 6, hour 3, phone 1, scare 1, spot 24, startle 1, stir 4, toy 12",
+  "eventsDigest": "d359f5c07135efbb",
   "failures": [],
   "fixed": 9,
   "flats": 6,
   "outcome": "dead",
   "peels": 0,
   "power": "52.359",
-  "stateDigest": "19bea4c1c8885cf4",
+  "stateDigest": "53e66c063f63b9a9",
   "t": "251.000",
   "ticks": 2510,
 }

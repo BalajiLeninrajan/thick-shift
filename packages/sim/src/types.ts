@@ -145,7 +145,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat' | 'short';
+export type Encounter = 'overheat' | 'short' | 'phone';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -183,6 +183,8 @@ export interface EventData {
   // The encounters (encounters.ts).
   overheat: undefined; // the generator overheated, and its handle is locked until S.locked
   short: { i: number; x: number; z: number }; // Greg's charge ended at box i, and shorted it
+  phone: { n: number }; // the booth phone's nth ring since it started: 1 is the short first one
+  answer: { by: string }; // a guard sat at the desk and so picked up the booth phone
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.
@@ -229,6 +231,7 @@ export interface NightState extends LobbyState {
   // The encounters (encounters.ts).
   boil: number; // seconds the generator has been cranked with every booth door shut
   locked: number; // S.t until which its handle will not turn, after it overheated
+  ring: number; // S.t of the booth phone's next ring while it rings, or -1
 }
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.

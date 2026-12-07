@@ -270,6 +270,27 @@ export function tone(f: number, d: number, type: OscillatorType = 'sine', v = 0.
   play(o, g, t, t + d);
 }
 
+// An old bell: its clapper strikes `rate` times a second for d seconds, each strike a little sharp of the last. One
+// voice however long it rings.
+export function bell(f: number, d: number, v = 0.1, { rate = 22, at = 0 }: { rate?: number; at?: number } = {}): void {
+  const e = free();
+  if (!e) return;
+  const { ac } = e;
+  const o = ac.createOscillator(),
+    g = ac.createGain(),
+    t = ac.currentTime + at;
+  o.type = 'triangle';
+  for (let k = 0; k < d * rate; k++) {
+    const s = t + k / rate;
+    o.frequency.setValueAtTime(k % 2 ? f * 1.05 : f, s);
+    g.gain.setValueAtTime(v, s);
+    g.gain.exponentialRampToValueAtTime(v * 0.3, s + 0.8 / rate);
+  }
+  g.gain.exponentialRampToValueAtTime(0.001, t + d);
+  o.connect(g).connect(out(e));
+  play(o, g, t, t + d);
+}
+
 // Two seconds of white noise, made once. Every burst and hiss plays from it.
 let white: AudioBuffer | null = null;
 export function whiteFor(ac: AudioContext): AudioBuffer {

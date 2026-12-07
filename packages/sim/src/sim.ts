@@ -38,7 +38,7 @@
 // win 68 to 90% of night 1s and 3 to 33% of night 3s (see "Balance" in docs/internals.md).
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
-import { adoptEncounters, crankFree, ENCOUNTER_STATE, onCrash, stepEncounters } from './encounters.ts';
+import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, onCrash, stepEncounters } from './encounters.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
   angDiff,
@@ -412,6 +412,7 @@ export interface Sim {
   crankNoise: number; // seconds until the turning crank is heard again
   nextFault: number; // seconds until the next fault breaks out
   lastStep: number; // the `now` of the last stepFloor or adoptFloor, or of newSim
+  encounters?: EncounterMemory; // made by encounters.ts when it first needs it
 }
 
 export function newSim(opts: SimOptions): Sim {
@@ -437,7 +438,7 @@ const recordPeel = (S: NightState, name: string) => {
 };
 
 const guards = (sim: Sim) => Object.values(sim.players);
-const standing = (S: NightState) => S.players.filter(p => !p.flat);
+export const standing = (S: NightState) => S.players.filter(p => !p.flat);
 // The guards a mascot could see, light, hear or walk into: standing and not in a locker.
 const outside = (S: NightState) => S.players.filter(p => !p.flat && !hidden(p));
 
@@ -562,6 +563,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
   S.toyBox = TOY.box;
   sim.batTimers = [];
   sim.crankNoise = 0;
+  delete sim.encounters;
 }
 
 // A night picked up from S alone has none of the mascots' thinking, so make it up from S. That happens when a room's
@@ -1045,8 +1047,8 @@ function catchOne(sim: Sim, S: NightState, p: Guard, m: Mascot, b: Brain) {
 }
 // Hands in a breaker box, with an open fault in reach to have them in, or sitting at the camera desk, with it in reach.
 // The client says which.
-const busy = (S: NightState, p: Guard) =>
-  (p.act === 'fix' && BOXES.some((box, i) => S.faults[i] && dist(p, box) < F.REACH)) || (p.act === 'cams' && dist(p, DESK) < F.REACH);
+const busy = (S: NightState, p: Guard) => (p.act === 'fix' && BOXES.some((box, i) => S.faults[i] && dist(p, box) < F.REACH)) || atDesk(p);
+export const atDesk = (p: Guard) => p.act === 'cams' && dist(p, DESK) < F.REACH;
 // A split second's start on the mascot that has just reached them, as openLockers gives a guard it pulls out.
 function headStart(S: NightState, p: Guard, m: Mascot, b: Brain) {
   p.safe = Math.max(p.safe, S.t + ESCAPE.head);

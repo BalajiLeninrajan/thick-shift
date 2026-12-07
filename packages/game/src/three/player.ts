@@ -466,7 +466,8 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       hold: stuck || S.power >= 100 ? 0 : -1,
     });
     if (S.power > 0 && mine.bat < 1) list.push({ what: 'charge', at: CHARGER, label: 'Charge the torch', hold: -1 });
-    if (S.power > 0) list.push({ what: 'cams', at: DESK, label: 'Watch the cameras', hold: 0 });
+    // Sitting down at the desk while the booth phone rings answers it (the sim's encounters.ts).
+    if (S.power > 0) list.push({ what: 'cams', at: DESK, label: S.ring >= 0 ? 'Answer the phone' : 'Watch the cameras', hold: 0 });
     // With empty hands the board is for reading, and with a page in them for pinning it (below).
     for (const id of mine.paper === undefined ? (['log', 'fax', 'board'] as const) : (['log', 'fax'] as const))
       list.push({ what: 'read', id, at: id === 'board' ? BOARD : PAPER_AT[id], label: me.read === id ? 'Stop reading' : `Read ${PAPERS[id].name}`, hold: 0 });

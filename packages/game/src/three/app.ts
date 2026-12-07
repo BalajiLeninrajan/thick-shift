@@ -197,6 +197,12 @@ function create() {
     short(e: EventOf<'short'>): void {
       hud.say(`${MASC[GREG].name} hit the box in the ${roomOfBox(e.x.i)}.`, 'fault', 5);
     },
+    phone(e: EventOf<'phone'>): void {
+      if (e.x.n === 1) hud.say('The phone on the desk is ringing.', 'info', 4);
+    },
+    answer(e: EventOf<'answer'>): void {
+      if (!isMe(e.x.by)) hud.say(`${guard(e.x.by)?.name || 'Someone'} answered the phone.`, 'info', 3);
+    },
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
   // with a plain EventType could not.
