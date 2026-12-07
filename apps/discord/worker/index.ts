@@ -4,15 +4,14 @@
 // links; every other static file is served before this code runs.
 import { playerId, signTicket } from '@thick-shift/game/ticket';
 import { type RoomEnv, toRoom } from '@thick-shift/game/worker';
+import { finishLink, type RolesEnv, startLink, tradeCode } from './roles';
 
 export { Room } from '@thick-shift/game/worker';
 
-// The Worker's bindings (wrangler.jsonc). DISCORD_CLIENT_SECRET and PLAYER_SECRET are secrets, set with wrangler
-// secret put.
-interface Env extends RoomEnv {
+// The Worker's bindings (wrangler.jsonc). DISCORD_CLIENT_SECRET, PLAYER_SECRET and LINKED_ROLES are secrets, set with
+// wrangler secret put.
+interface Env extends RoomEnv, RolesEnv {
   ASSETS: Fetcher;
-  DISCORD_CLIENT_ID: string;
-  DISCORD_CLIENT_SECRET: string;
 }
 
 export default {
@@ -22,6 +21,8 @@ export default {
     if (path === '/api/discord/token' && req.method === 'POST') return discordToken(req, env);
     if (path === '/' || path === '/index.html') return discordPage(req, env);
     if (path.startsWith('/ext/')) return external(req, path.slice(5));
+    if (env.LINKED_ROLES && path === '/linked-role') return startLink(req, env);
+    if (env.LINKED_ROLES && path === '/linked-role/callback') return finishLink(req, env);
     return toRoom(req, env);
   },
 } satisfies ExportedHandler<Env>;
@@ -34,14 +35,9 @@ async function discordToken(req: Request, env: Env): Promise<Response> {
   const { code } = await req.json<{ code?: unknown }>().catch((): { code?: unknown } => ({}));
   if (typeof code !== 'string' || !code || code.length > 200) return Response.json({ error: 'bad code' }, { status: 400 });
   if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) return Response.json({ error: 'not configured' }, { status: 503 });
-  const r = await fetch('https://discord.com/api/oauth2/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code }),
-  });
-  const d = await r.json<{ access_token?: unknown }>().catch((): { access_token?: unknown } => ({}));
-  if (!r.ok || typeof d.access_token !== 'string') return Response.json({ error: 'exchange failed' }, { status: 502 });
-  return Response.json({ access_token: d.access_token, ticket: await ticket(env, d.access_token) });
+  const token = await tradeCode(env, code);
+  if (!token) return Response.json({ error: 'exchange failed' }, { status: 502 });
+  return Response.json({ access_token: token, ticket: await ticket(env, token) });
 }
 
 // A ticket for the player the token belongs to, or '' without PLAYER_SECRET or if Discord does not say.
