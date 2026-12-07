@@ -16,6 +16,7 @@ packages/game/          the game, shared by the web and Discord apps (@thick-shi
   vite.ts               game(), the game's part of each app's Vite config: public/ as the static files, served as-is
   worker/room.ts        the rooms (one Durable Object each, which runs the night), which each app's Worker exports
   worker/ticket.ts      player ids and the signed tickets that carry them to a room
+  worker/records.ts     signed-in players' records, in the Discord app's D1 database
   public/               served as it is, never bundled
     sfx/                recorded sound effects (CC0, see Recordings below)
     models/             the mascots, the guard and the prop kits (built by tools/models/)
@@ -78,17 +79,19 @@ An app imports the game only by the names `packages/game/package.json` exports (
 
 The room also learns who a signed-in player is across Activities, for their records. With `PLAYER_SECRET` set, `/api/discord/token` asks Discord whose token it just traded, works out a player id as an HMAC of their user id, and returns a ticket for it signed with the same secret (`packages/game/worker/ticket.ts`). The page sends the ticket as its first message on the room's socket, not in the URL, since Cloudflare logs room URLs. The room keeps the id on the socket's attachment only if the signature holds, so no page can say it is someone else. Rotating the secret gives everyone a new player id and orphans their records.
 
+Records live in the `DB` D1 database (`apps/discord/migrations`), one row per player id. The room adds to a row when a night starts or ends, crediting time since the last stamp to the shift or the lobby by the phase it was spent in, and when a guard leaves (`record` in `room.ts`). A night ending also adds what each guard who played it did, read from `S.run`'s last result, unless a dev cheat was on. Nothing is written per tick.
+
 Discord only lets the page reach its own origin. The SDK is `@discord/embedded-app-sdk` from npm, bundled into the build, so it comes from that origin like the rest of the game. The stylesheets and fonts stay on their pinned CDN links in `index.html`, and the Discord Worker rewrites those links to `/ext/...` as it serves the page, then fetches them from jsdelivr and Google Fonts itself. Vite renames the built page's scripts and stylesheet with hashes and leaves the CDN links as they are. `run_worker_first` in `wrangler.jsonc` sends `/` and `/index.html` to the Worker before the static files, so the Worker rewrites the built page on its way out. Only the catppuccin-neu stylesheets and Google's font files pass through it.
 
 To set it up:
 
 1. In the Discord Developer Portal, create an application. Under Activities > Settings, enable Activities (and iOS and Android if wanted). Under OAuth2, add a redirect such as `https://127.0.0.1`. The SDK needs one but never uses it.
-2. Put the application ID in `vars.DISCORD_CLIENT_ID` in `apps/discord/wrangler.jsonc`. Then, in `apps/discord`, run `pnpm wrangler secret put DISCORD_CLIENT_SECRET` and `pnpm wrangler secret put PLAYER_SECRET` (any long random string, kept like a database key), and from the repo root run `pnpm run deploy:discord`.
+2. Put the application ID in `vars.DISCORD_CLIENT_ID` in `apps/discord/wrangler.jsonc`. Then, in `apps/discord`, run `pnpm wrangler secret put DISCORD_CLIENT_SECRET` and `pnpm wrangler secret put PLAYER_SECRET` (any long random string, kept like a database key). Run `pnpm wrangler d1 create thick-shift`, put the id it prints in `d1_databases` in `wrangler.jsonc`, and run `pnpm wrangler d1 migrations apply thick-shift --remote`. Then, from the repo root, run `pnpm run deploy:discord`.
 3. Under Activities > URL Mappings, map `/` to the Worker's host with no protocol, for example `thick-shift-discord.<account>.workers.dev`.
 4. Start the Activity from a voice channel. Until the app is published, only its owner and team members can launch it.
 5. To verify the app, put `https://<worker host>/terms` and `https://<worker host>/privacy` in General Information as the Terms of Service and Privacy Policy URLs (`apps/discord/terms.html`, `privacy.html`). If the game starts collecting anything new, update `privacy.html`.
 
-To test from your own machine, run `pnpm dev:discord` behind a tunnel such as `cloudflared tunnel --url localhost:5173`, and map `/` to the tunnel's host. Vite turns away hosts it does not know, so `apps/discord/vite.config.ts` allows `.trycloudflare.com`; add your own tunnel's domain there if it is another. Put `DISCORD_CLIENT_SECRET=...` and `PLAYER_SECRET=...` in `apps/discord/.dev.vars`, which git ignores.
+To test from your own machine, run `pnpm dev:discord` behind a tunnel such as `cloudflared tunnel --url localhost:5173`, and map `/` to the tunnel's host. Vite turns away hosts it does not know, so `apps/discord/vite.config.ts` allows `.trycloudflare.com`; add your own tunnel's domain there if it is another. Put `DISCORD_CLIENT_SECRET=...` and `PLAYER_SECRET=...` in `apps/discord/.dev.vars`, which git ignores, and run `pnpm wrangler d1 migrations apply thick-shift --local` in `apps/discord` once, and again for each new migration.
 
 ## How the pieces talk
 

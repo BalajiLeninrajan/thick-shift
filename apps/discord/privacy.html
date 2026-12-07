@@ -14,7 +14,7 @@
 </header>
 <main class="page-main is-reading">
   <h1>Privacy Policy</h1>
-  <p class="cn-meta">Last updated December 6, 2026</p>
+  <p class="cn-meta">Last updated December 7, 2026</p>
 
   <p>Thick Shift 3D is a co-op game you play in a browser or as a Discord Activity. It has no accounts, no ads and no cookies. This page lists everything the game handles and where it goes.</p>
 
@@ -25,6 +25,9 @@
 
   <h2 class="cn-mt-32">Rooms</h2>
   <p>Players in one room connect to a server on Cloudflare that runs the night. Your game sends it where you are, what you used and your name, and it sends everyone in the room the state of the night, which includes each guard's name and where they are. It saves that state so a night survives the server restarting, and deletes it 5 minutes after the last player leaves. It knows you by a guard ID your game makes up. On the web, and in Discord if you declined the sign-in, that is random. In Discord after you sign in, it is a SHA-256 hash of your Discord user ID and the Activity's instance ID, so you get the same one each time you open that Activity, and if you close it and open it again you come back as the same guard. It is different in every Activity, and the room never sees your Discord user ID itself. The server's logs record the web address of each connection, which includes the room and that guard ID, and Cloudflare keeps those logs for up to 7 days. Inside Discord, the room is named after the Activity's instance ID, which Discord shares with everyone who joins that Activity in the same channel.</p>
+
+  <h2 class="cn-mt-32">Your record</h2>
+  <p>In Discord, once you have signed in, the server keeps one record for your player ID in a database on Cloudflare. It holds the guard name you last played under, how long you have spent on shift and in the lobby, how many nights you have played and survived, how many times each mascot flattened you, the furthest night you have survived, your best grade, how many runs you have finished and your best run's pay. The room adds to it when a night starts or ends and when you leave. Nights played with a dev cheat on don't count. The record has no Discord user ID in it, and it stays until you ask for it to be deleted. To have it deleted, email the address at the bottom of this page. The web version keeps no record.</p>
 
   <h2 class="cn-mt-32">What the rooms report</h2>
   <p>Each room tells PostHog, an analytics service, when a night starts and when it ends. For each night it sends which site the room is on, which night it is, how many guards are in it, how long it ran, how it ended, which mascot ended it and how many times the whole crew has gone down this run. It also reports any error the room hits, with where in the code it happened. The room sends these itself, so PostHog never sees your IP address, and they carry no names, guard IDs or player IDs. They name the room by Cloudflare's internal ID for it, not by its code. See <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.</p>
