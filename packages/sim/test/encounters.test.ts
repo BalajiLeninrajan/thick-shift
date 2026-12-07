@@ -2,12 +2,12 @@
 // either alone does not, its way out works, and S.dev.off switches it off.
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
-import { BIGGS, GREG, SQUISH } from '../src/config.ts';
+import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
 import { OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
-import { BOXES, DESK, GENERATOR, spawnPoint } from '../src/map.ts';
+import { BOXES, DESK, GENERATOR, REST, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
-import { actFloor, brainOf, darkRoom, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
+import { actFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
 import type { Encounter, EventType, GuardAct, NightState, SimEvent } from '../src/types.ts';
 import { eventsSince } from './nights.ts';
 
@@ -241,5 +241,80 @@ describe('squeaky step', () => {
     const c = onToy('hunt');
     off(c.S, 'squeak');
     expect(step(c.sim, c.S, c.now, 10, 'squeak')).toBe(0);
+  });
+});
+
+describe('last light', () => {
+  // Guard g0 in the West Hall with the torch on Madame Flan, hunting them two and a half metres ahead, and `bat` left.
+  function holding(bat: number, d = 2.5, n = 1) {
+    const night = start(n);
+    const { sim, S } = night;
+    const p = defined(S.players[0], 'g0'),
+      m = defined(S.m[FLAN], 'Madame Flan');
+    put(sim, S, { x: 3, z: 30 }, '', 0, true);
+    p.bat = bat;
+    Object.assign(m, { x: 3, z: 30 + d, st: 'hunt' });
+    brainOf(sim, FLAN).woke = true;
+    S.dev = { ...DEV_OFF, freeze: true };
+    return { ...night, p };
+  }
+
+  it('fires when the torch runs dry on a mascot in its beam', () => {
+    const { sim, S, now, p } = holding(0.5 / F.BAT_LIFE);
+    expect(step(sim, S, now, 10, 'lastlight')).toBe(1);
+    expect(p.bat).toBe(0);
+    expect(S.evs.find(e => e.type === 'lastlight')?.x).toMatchObject({ id: 'g0', i: FLAN });
+  });
+
+  it('does not fire for a torch with charge left, a mascot too far off or not hunting, or switched off', () => {
+    const a = holding(0.5);
+    expect(step(a.sim, a.S, a.now, 10, 'lastlight')).toBe(0);
+    const b = holding(0.5 / F.BAT_LIFE, 6);
+    expect(step(b.sim, b.S, b.now, 10, 'lastlight')).toBe(0);
+    const d = holding(0.5 / F.BAT_LIFE);
+    defined(d.S.m[FLAN], 'Madame Flan').st = 'roam';
+    expect(step(d.sim, d.S, d.now, 10, 'lastlight')).toBe(0);
+    // A second torch on it from beside g0: g0's going out leaves it lit.
+    const e = holding(0.5 / F.BAT_LIFE, 2.5, 2);
+    actFloor(e.sim, e.S, 'g1', { t: 'p', x: 3.5, z: 30, yaw: 0, pitch: 0, on: true, sp: false, act: '' });
+    expect(beamOn(e.S, defined(e.S.players[1], 'g1'), defined(e.S.m[FLAN], 'Madame Flan'))).toBe(true);
+    expect(step(e.sim, e.S, e.now, 10, 'lastlight')).toBe(0);
+    const c = holding(0.5 / F.BAT_LIFE);
+    off(c.S, 'lastlight');
+    expect(step(c.sim, c.S, c.now, 10, 'lastlight')).toBe(0);
+  });
+});
+
+describe('party on the Stage feed', () => {
+  // Guard g0 at the camera desk just before `hour`, with Biggs and Flan where `away` says.
+  function desk(away: boolean, act: GuardAct = 'cams', hour = 3) {
+    const night = start();
+    const { sim, S } = night;
+    put(sim, S, { x: DESK.x, z: DESK.z + 0.9 }, act, Math.PI);
+    if (away)
+      for (const i of [BIGGS, FLAN] as const) {
+        Object.assign(defined(S.m[i], `mascot ${i}`), { x: 20, z: 18, st: 'roam' });
+        brainOf(sim, i).woke = true;
+      }
+    S.dev = { ...DEV_OFF, freeze: true };
+    S.t = hour * F.HOUR - 0.5;
+    return night;
+  }
+
+  it('shows at 3 AM with someone at the cameras and the stage empty', () => {
+    const { sim, S, now } = desk(true);
+    expect(step(sim, S, now, 10, 'party')).toBe(1);
+  });
+
+  it('does not show at another hour, with Biggs or Flan on the stage, or with nobody at the desk', () => {
+    const d = desk(true, 'cams', 2);
+    expect(step(d.sim, d.S, d.now, 10, 'party')).toBe(0);
+    const a = desk(false);
+    expect(step(a.sim, a.S, a.now, 10, 'party')).toBe(0);
+    const b = desk(true);
+    Object.assign(defined(b.S.m[FLAN], 'Madame Flan'), { ...REST[FLAN], st: 'rest' });
+    expect(step(b.sim, b.S, b.now, 10, 'party')).toBe(0);
+    const c = desk(true, '');
+    expect(step(c.sim, c.S, c.now, 10, 'party')).toBe(0);
   });
 });

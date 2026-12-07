@@ -145,7 +145,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak';
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -186,6 +186,8 @@ export interface EventData {
   phone: { n: number }; // the booth phone's nth ring since it started: 1 is the short first one
   answer: { by: string }; // a guard sat at the desk and so picked up the booth phone
   squeak: { i: MascotIndex; x: number; z: number }; // mascot i stepped on the Mini Biggs lying at x, z
+  lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
+  party: undefined; // the Stage feed shows the party, for whoever is watching it
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.

@@ -25,6 +25,7 @@ import { query } from '../dom';
 import type { Me, PlayerHandle } from '../types';
 import { SCREEN_VERT, screenTri } from './post';
 import { roomsSeenFrom } from './world/sight';
+import { canvas, cycle, rand } from './world/tex';
 
 const FEED_H = 240; // the picture's height in pixels: a camera from the nineties
 const FEED_MS = 66; // a new picture this often, about fifteen a second
@@ -37,9 +38,13 @@ const AIM_Y = 0.9; // the height each camera points at
 const BEEP_MS = 1200; // the duct sensor's beep, this often while something is in there
 const FEED_GAP = 12; // CSS pixels between the picture and the panel's column, on touch
 const BUTTON_IN = 3.5; // metres from a camera toward what it looks at, where its button goes on the plan
+// The party on the Stage feed (party in the sim's encounters.ts): a roll of static, a second of a birthday party
+// that is not there, and static again. Milliseconds from the event.
+const PARTY = { from: 250, to: 1250, end: 1500 };
+const STAGE_CAM = CAMS.findIndex(c => c.room === 0);
 
 const FRAG = `
-uniform sampler2D tFeed; uniform float uTime, uStatic, uDead, uExposure; varying vec2 vUv;
+uniform sampler2D tFeed, tParty; uniform float uTime, uStatic, uDead, uExposure, uParty; varying vec2 vUv;
 float hash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * .1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 void main() {
   vec2 c = vUv - .5; float r2 = dot( c, c );
@@ -48,6 +53,7 @@ void main() {
   float roll = fract( -uTime * .09 ), bar = 1. - smoothstep( 0., .05, abs( uv.y - roll ) );
   uv.x += bar * ( hash( vec2( floor( uv.y * 240. ), floor( uTime * 24. ) ) ) - .5 ) * .02;
   vec3 col = texture2D( tFeed, uv ).rgb * uExposure;
+  if ( uParty > 0. ) col = texture2D( tParty, uv ).rgb * 1.6;
   col = clamp( ( col * ( 2.51 * col + .03 ) ) / ( col * ( 2.43 * col + .59 ) + .14 ), 0., 1. );   // ACES, as post.ts
   col = pow( col, vec3( 1. / 2.6 ) );   // a little lift in the shadows on top of the display curve
   float l = dot( col, vec3( .3, .59, .11 ) );
@@ -68,6 +74,8 @@ type FeedMaterial = THREE.ShaderMaterial & {
     uStatic: THREE.IUniform<number>;
     uDead: THREE.IUniform<number>;
     uExposure: THREE.IUniform<number>;
+    tParty: THREE.IUniform<THREE.Texture>;
+    uParty: THREE.IUniform<number>;
   };
 };
 
@@ -106,7 +114,15 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
   scene.add(camera);
   const feed = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   const mat = new THREE.ShaderMaterial({
-    uniforms: { tFeed: { value: feed.texture }, uTime: { value: 0 }, uStatic: { value: 0 }, uDead: { value: 0 }, uExposure: { value: EXPOSURE } },
+    uniforms: {
+      tFeed: { value: feed.texture },
+      uTime: { value: 0 },
+      uStatic: { value: 0 },
+      uDead: { value: 0 },
+      uExposure: { value: EXPOSURE },
+      tParty: { value: partyPicture() },
+      uParty: { value: 0 },
+    },
     vertexShader: SCREEN_VERT,
     fragmentShader: FRAG,
     depthTest: false,
@@ -181,6 +197,7 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
   }
 
   let beepAt = 0,
+    partyAt = -1e9,
     shown = -1,
     drawn = 0,
     w = 0,
@@ -255,8 +272,21 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
         beepAt = now + BEEP_MS;
       }
       mat.uniforms.uDead.value = power ? 0 : 1;
-      mat.uniforms.uStatic.value = Math.max(0.03, 1 - (now - me.camAt) / STATIC_MS);
+      // The party, on the Stage feed only: static either side of it.
+      const since = me.cam === STAGE_CAM ? now - partyAt : Infinity,
+        party = since >= PARTY.from && since < PARTY.to,
+        snow = since < PARTY.end && !party ? 0.85 : 0;
+      mat.uniforms.uParty.value = party ? 1 : 0;
+      mat.uniforms.uStatic.value = Math.max(0.03, snow, 1 - (now - me.camAt) / STATIC_MS);
       mat.uniforms.uTime.value = t % 600;
+    },
+    // The party is on (the party event). Whoever is watching the Stage feed sees it, and hears it faintly.
+    party(): void {
+      partyAt = performance.now();
+      if (player.me.cam !== STAGE_CAM) return;
+      noise(1.1, 0.03, { band: 900, q: 0.6, at: PARTY.from / 1000 }); // a room full of people
+      const notes = [392, 392, 440, 392, 523, 494];
+      for (const [k, f] of notes.entries()) tone(f * 2, 0.16, 'triangle', 0.012, { at: PARTY.from / 1000 + k * 0.15 });
     },
     // Draw the frame: a new picture when one is due, then the picture through the tube.
     render(renderer: THREE.WebGLRenderer, canvas: HTMLCanvasElement, torch: THREE.SpotLight, now: number): void {
@@ -276,4 +306,94 @@ export function createCams(scene: THREE.Scene, root: HTMLElement, player: Player
       renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
     },
   };
+}
+
+// The party the Stage camera shows for a second (PARTY): the stage as it was, from the camera's corner. Bunting,
+// balloons, a table with a cake, children in party hats, and three of the mascots whole and new at the back. Drawn
+// once, in flat shapes: the tube takes the colour out and the second is too short to look closely.
+function partyPicture(): THREE.CanvasTexture {
+  const W = 427,
+    H = 240,
+    g = canvas(W, H),
+    rnd = rand(7);
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#6b5a4a');
+  sky.addColorStop(1, '#2a221c');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+  // The curtains either side, and the floor.
+  g.fillStyle = '#4a1e24';
+  g.fillRect(0, 0, 46, H);
+  g.fillRect(W - 46, 0, 46, H);
+  g.fillStyle = '#3a3026';
+  g.fillRect(0, 168, W, H - 168);
+  // The mascots at the back, whole: big round Biggs, Flan in her skirt, Squish low and wide.
+  const figure = (x: number, y: number, r: number, body: number, hat: boolean): void => {
+    g.beginPath();
+    g.ellipse(x, y + r * 2.2, r * body, r * 1.5, 0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    if (!hat) return;
+    g.beginPath();
+    g.moveTo(x - r * 0.6, y - r * 0.8);
+    g.lineTo(x, y - r * 2.4);
+    g.lineTo(x + r * 0.6, y - r * 0.8);
+    g.fill();
+  };
+  g.fillStyle = '#8a7aa8';
+  figure(120, 70, 26, 1.5, false);
+  g.beginPath();
+  g.arc(100, 50, 9, 0, Math.PI * 2);
+  g.arc(140, 50, 9, 0, Math.PI * 2);
+  g.fill(); // his ears
+  g.fillStyle = '#c8a070';
+  figure(215, 78, 18, 1.2, false);
+  g.beginPath();
+  g.moveTo(180, 150);
+  g.lineTo(250, 150);
+  g.lineTo(215, 100);
+  g.fill(); // her skirt
+  g.fillStyle = '#7aa08a';
+  figure(310, 98, 22, 1.9, false);
+  // Bunting across the top.
+  for (let x = 46; x < W - 46; x += 18) {
+    g.fillStyle = cycle(['#e8c85a', '#d86a6a', '#6a9ad8', '#7ac87a'], x / 18);
+    const y = 14 + Math.sin((x / W) * Math.PI) * 10;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 16, y);
+    g.lineTo(x + 8, y + 14);
+    g.fill();
+  }
+  // Balloons on strings.
+  for (let k = 0; k < 9; k++) {
+    const x = 60 + rnd() * (W - 120),
+      y = 30 + rnd() * 40;
+    g.strokeStyle = '#ddd';
+    g.beginPath();
+    g.moveTo(x, y + 12);
+    g.lineTo(x + rnd() * 10 - 5, y + 60);
+    g.stroke();
+    g.fillStyle = `hsl(${rnd() * 360}, 60%, ${55 + rnd() * 20}%)`;
+    g.beginPath();
+    g.ellipse(x, y, 9, 12, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // The table and the cake, candles lit.
+  g.fillStyle = '#e8e0d0';
+  g.fillRect(150, 150, 130, 14);
+  g.fillStyle = '#f0d8e0';
+  g.fillRect(196, 132, 36, 18);
+  g.fillStyle = '#fff6c0';
+  for (let k = 0; k < 5; k++) g.fillRect(200 + k * 7, 124, 2, 6);
+  // The children, in front, with their hats on.
+  for (let k = 0; k < 9; k++) {
+    g.fillStyle = `hsl(${rnd() * 360}, 35%, ${30 + rnd() * 25}%)`;
+    figure(64 + k * 38 + rnd() * 10, 176 + rnd() * 14, 9 + rnd() * 3, 1.1, true);
+  }
+  const tex = new THREE.CanvasTexture(g.canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
 }

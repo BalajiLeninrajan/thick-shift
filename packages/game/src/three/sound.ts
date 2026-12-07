@@ -184,6 +184,7 @@ interface MascotVoice {
   far: number; // metres from this guard the last frame, to tell it closing in from going past
   passed: boolean; // Greg's charge has gone past this guard
   grunt: number; // seconds to Greg's next grunt in a charge
+  held: number; // seconds its breath stays held, after a torch died on it (lastlight)
 }
 // Another guard's emitter and footstep count.
 interface GuardVoice {
@@ -353,6 +354,7 @@ export function createSound() {
         far: FAR,
         passed: false,
         grunt: 0,
+        held: 0,
       };
     });
     // Greg's bellow, from the wind-up to the end of a charge. Two saws 3.5 Hz apart beat against each other through
@@ -703,6 +705,11 @@ export function createSound() {
         for (let k = 0; k < 4; k++) tone([523, 523, 587, 523][k] ?? 523, 0.14, 'square', 0.03, { at: 0.35 + k * 0.16 });
       });
     },
+    // A torch dying on a mascot. Its breath stops dead, and the guard whose torch it was gets a hit.
+    lastlight(x: EventData['lastlight'], _S: State, r: Rig): void {
+      r.mascots[x.i].held = 1.2;
+      if (mine(x.id)) sample('hit_long', { gain: 0.4, rate: 0.8 });
+    },
     peel(x: EventData['peel'], S: State, r: Rig): void {
       const rip = () => {
         noise(0.5, 0.6, { band: 600, band2: 3600, q: 2.5, attack: 0.3 });
@@ -744,7 +751,8 @@ export function createSound() {
     const shut = m.st === 'lurk',
       keen = COMING.includes(m.st) ? 1.7 : m.lit ? 1.4 : shut ? 0.6 : 1;
     v.phase += dt * b.rate * keen * Math.PI * 2;
-    aim(v.breath.gain, awake ? b.level * (shut ? 0.5 : 1) * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
+    v.held = Math.max(0, v.held - dt);
+    aim(v.breath.gain, awake && !v.held ? b.level * (shut ? 0.5 : 1) * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
     aim(v.band.frequency, b.hz * (1 - m.rot * 0.15));
     // Held in a beam it strains against it: its own growl in short overlapping
     // pulls, louder and lower the less the light can hold it.

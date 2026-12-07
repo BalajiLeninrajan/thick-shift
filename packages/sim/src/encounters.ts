@@ -15,17 +15,21 @@
 //              which is answering it, or the crew leaves.
 //   squeak     A mascot hunting a guard stepping on the Mini Biggs that guard left lying for SQUEAK.left. A squeak the
 //              guards hear, and nothing for the mascots: a tripwire.
+//   lastlight  A torch running dry while it alone holds a hunting mascot within LAST_LIGHT metres. The rules do not
+//              change: the clients draw its eyes flaring and it standing still a second before it catches up.
+//   party      3 AM striking with a guard at the camera desk and Biggs and Flan both off their marks on the stage.
+//              The Stage feed shows a birthday party for a second, to whoever is watching it.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
 //
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
-import { DOORS, GREG } from './config.ts';
-import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, roomAt, walkable } from './map.ts';
-import { atDesk, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
-import type { Encounter, Mascot, NightState, Point, State } from './types.ts';
+import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
+import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
+import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
+import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
@@ -172,4 +176,31 @@ function squeak(sim: Sim, S: NightState) {
       if (!was.has(key) && m.st === 'hunt' && brainOf(sim, m.i).tgt === t.by) emit(S, 'squeak', { i: m.i, x: t.x, z: t.z });
     }
   }
+}
+
+/* ---------- lastlight ---------- */
+
+const LAST_LIGHT = 3;
+
+// A torch has just run dry (drainPower). Its battery already reads 0, so beamOn is asked about it as it was a moment
+// before: a mascot it alone held, hunting and close, gets the last of the light.
+export function lastLight(S: NightState, p: Guard): void {
+  if (!live(S, 'lastlight') || !p.on) return;
+  const was = { ...p, bat: 1 },
+    m = S.m.find(m => m.st === 'hunt' && dist(p, m) < LAST_LIGHT && beamOn(S, was, m) && !S.players.some(o => o !== p && beamOn(S, o, m)));
+  if (m) emit(S, 'lastlight', { id: p.id, i: m.i, x: m.x, z: m.z });
+}
+
+/* ---------- party ---------- */
+
+const PARTY_HOUR = 3; // 3 AM, the one hour the party shows
+
+// The hour has struck (stepFloor).
+export function onHour(S: NightState, hour: number): void {
+  if (hour !== PARTY_HOUR || !live(S, 'party') || S.out) return;
+  const offStage = (i: typeof BIGGS | typeof FLAN) => {
+    const m = S.m[i];
+    return !!m && (m.st !== 'rest' || dist(m, REST[i]) > 1.5);
+  };
+  if (standing(S).some(atDesk) && offStage(BIGGS) && offStage(FLAN)) emit(S, 'party');
 }

@@ -38,7 +38,7 @@
 // win 68 to 90% of night 1s and 3 to 33% of night 3s (see "Balance" in docs/internals.md).
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
-import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, onCrash, stepEncounters } from './encounters.ts';
+import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, lastLight, onCrash, onHour, stepEncounters } from './encounters.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
   angDiff,
@@ -716,7 +716,10 @@ function drainPower(S: NightState, dt: number) {
     const draw = (p.on ? 1 : 0) + (p.ph ? F.PHONE : 0);
     if (draw) {
       p.bat = Math.max(0, p.bat - (draw * dt) / F.BAT_LIFE);
-      if (p.bat <= 0) p.on = p.ph = false;
+      if (p.bat <= 0) {
+        lastLight(S, p);
+        p.on = p.ph = false;
+      }
     }
   }
 }
@@ -751,7 +754,7 @@ function turnWave(sim: Sim, S: NightState) {
 /* ---------- mascots ---------- */
 
 // Is this guard's torch on this mascot?
-function beamOn(S: NightState, p: Guard, m: Mascot) {
+export function beamOn(S: NightState, p: Guard, m: Mascot) {
   if (!p.on || p.bat <= 0 || p.flat || p.ph || p.act === 'fix' || Math.abs(p.pitch) > 0.7) return false;
   const d = dist(p, m);
   if (d > F.BEAM_RANGE) return false;
@@ -1640,6 +1643,7 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
       emit(S, 'win');
       return;
     }
+    onHour(S, hour);
   }
   stepFaults(sim, S, dt);
   stepEncounters(sim, S, dt);

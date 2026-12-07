@@ -162,6 +162,8 @@ Six rare things happen when the players do two ordinary things at once (`encount
 - `short`: Greg's charge ending in a wall within 1.5 metres of a breaker box. A fault breaks out there already old enough to have put the room's lights out, or one already open starts burning. The box buzzes and sparks from the moment the charge starts (`shortAhead`), so a guard can see which.
 - `phone`: every standing guard in the booth for 20 seconds while a fault burns. The desk phone rings, once quietly and then every 4 seconds loud enough to bring a mascot 20 metres off (`S.ring`), until someone sits at the desk, which answers it (`answer`), or the crew leaves.
 - `squeak`: a mascot hunting a guard steps on a Mini Biggs that guard threw and left on the floor for 90 seconds. Guards within 14 metres are told; the mascots pay it no mind.
+- `lastlight`: a torch running dry while it alone holds a hunting mascot within 3 metres. The rules do not change: every screen shows it standing still for a second with its eyes lit, then catching up.
+- `party`: 3 AM striking with a guard at the camera desk and Biggs and Flan off their marks. Whoever is watching the Stage feed sees a birthday party there for a second.
 
 ## Balance
 

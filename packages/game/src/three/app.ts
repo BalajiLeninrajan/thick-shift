@@ -192,7 +192,7 @@ function create() {
     grab(e: EventOf<'grab'>): void {
       if (isMe(e.x.by)) hud.say('Mini Biggs in hand.', 'toy', 2.5);
     },
-    // The encounters (the sim's encounters.ts).
+    // The encounters (the sim's encounters.ts). Last light and the party have no toast: the picture says it.
     overheat: (): void => hud.say('The generator overheated.', 'power', 4),
     short(e: EventOf<'short'>): void {
       hud.say(`${MASC[GREG].name} hit the box in the ${roomOfBox(e.x.i)}.`, 'fault', 5);
@@ -252,6 +252,7 @@ function create() {
           lastEv = e.id;
           say(e.type, e);
           actors.event(e, S, player.me);
+          if (e.type === 'party') cams.party();
         }
       player.update(S, dt, now);
       spectate(S, dt);
