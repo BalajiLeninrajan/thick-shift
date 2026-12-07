@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { assert, isNight } from '../src/check.ts';
 import { FINAL_NIGHT } from '../src/config.ts';
+import { ENCOUNTERS } from '../src/encounters.ts';
+import { PAPERS } from '../src/log.ts';
 import { REST } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { commandFloor, DEV_OFF, joinFloor, leaveFloor } from '../src/session.ts';
@@ -197,8 +199,9 @@ describe("commandFloor's dev cheats", () => {
     expect(S.t).toBe(F.HOUR);
     commandFloor(sim, S, 'a', { t: 'dev', do: 'low' });
     expect(S.power).toBe(5);
-    expect(commandFloor(sim, S, 'a', { t: 'dev', do: 'final' })).toBe(true);
+    expect(commandFloor(sim, S, 'a', { t: 'dev', do: 'night', i: FINAL_NIGHT })).toBe(true);
     expect([S.night, S.t]).toEqual([FINAL_NIGHT, 0]);
+    expect(commandFloor(sim, S, 'a', { t: 'dev', do: 'night', i: FINAL_NIGHT + 1 })).toBe(false);
     commandFloor(sim, S, 'a', { t: 'dev', do: 'constructor' });
     commandFloor(sim, S, 'a', { t: 'dev', do: 'toString' });
     expect(S.night).toBe(FINAL_NIGHT);
@@ -222,6 +225,35 @@ describe("commandFloor's dev cheats", () => {
     commandFloor(sim, S, 'a', { t: 'dev', do: 'home', i: 1.5 });
     commandFloor(sim, S, 'a', { t: 'dev', do: 'home', i: 99 });
     expect(S.m[1]).toEqual(there);
+  });
+});
+
+describe('the dev menu', () => {
+  it('jumps to a night from the lobby', () => {
+    const { sim, S } = room('a');
+    expect(commandFloor(sim, S, 'a', { t: 'dev', do: 'night', i: 3 })).toBe(true);
+    expect([S.phase, S.night]).toEqual(['play', 3]);
+  });
+
+  it('fires an encounter on demand, even one switched off', () => {
+    const { sim, S } = room('a');
+    commandFloor(sim, S, 'a', { t: 'go' });
+    night(S);
+    commandFloor(sim, S, 'a', { t: 'dev', set: { off: ['overheat'] } });
+    for (const e of ENCOUNTERS) commandFloor(sim, S, 'a', { t: 'dev', fire: e });
+    expect(S.evs.map(e => e.type)).toEqual(expect.arrayContaining([...ENCOUNTERS]));
+    expect(S.locked).toBeGreaterThan(S.t);
+    expect(S.faults.some(Boolean)).toBe(true);
+  });
+
+  it('hands out the next page, then pins every one', () => {
+    const { sim, S } = room('a');
+    commandFloor(sim, S, 'a', { t: 'go' });
+    night(S);
+    commandFloor(sim, S, 'a', { t: 'dev', do: 'page' });
+    expect(S.players[0]?.paper).toBe(PAPERS[0]);
+    commandFloor(sim, S, 'a', { t: 'dev', do: 'board' });
+    expect([S.pinned, S.papers, S.players[0]?.paper]).toEqual([PAPERS, [], undefined]);
   });
 });
 

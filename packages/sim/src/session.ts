@@ -2,12 +2,12 @@
 // and act on what they send (commandFloor): an action for actFloor, 'go' or 'wait' for the next night, or a dev cheat.
 // Every message is someone else's JSON, so like actFloor this checks every field it reads.
 
-import { isPlaced } from './check.ts';
+import { isNight, isPlaced } from './check.ts';
 import { DEFAULT_NAME, FINAL_NIGHT } from './config.ts';
-import { isEncounter } from './encounters.ts';
-import { dropPage } from './log.ts';
+import { fireEncounter, isEncounter } from './encounters.ts';
+import { dropPage, PAPERS } from './log.ts';
 import { REST } from './map.ts';
-import { actFloor, F, hourF, restartFloor, type Sim, startFloorNight } from './sim.ts';
+import { actFloor, emit, F, hourF, restartFloor, type Sim, startFloorNight } from './sim.ts';
 import type { Command, Dev, DevCommand, DevDo, Player, State } from './types.ts';
 
 // Every cheat off. A missing field in S.dev reads as this.
@@ -64,7 +64,7 @@ function readyFloor(sim: Sim, S: State, pid: string, ready: boolean): boolean {
 
 /* ---------- the dev menu ---------- */
 
-const DO: Record<DevDo, (sim: Sim, S: State) => void> = {
+const DO: Record<DevDo, (sim: Sim, S: State, me: Player | undefined) => void> = {
   hour(_sim, S) {
     S.t = Math.min(6 * F.HOUR - 1, (hourF(S) + 1) * F.HOUR);
   },
@@ -76,9 +76,6 @@ const DO: Record<DevDo, (sim: Sim, S: State) => void> = {
   },
   next(sim, S) {
     startFloorNight(sim, S, S.night + 1);
-  },
-  final(sim, S) {
-    startFloorNight(sim, S, FINAL_NIGHT);
   },
   low(_sim, S) {
     S.power = 5;
@@ -92,16 +89,30 @@ const DO: Record<DevDo, (sim: Sim, S: State) => void> = {
   peel(_sim, S) {
     for (const p of S.players) p.flat = false;
   },
+  // The first page or keepsake not on the board, into the hands of the guard who asked, to carry there.
+  page(_sim, S, me) {
+    if (!isNight(S) || !me || !isPlaced(me) || me.paper !== undefined) return;
+    const held = new Set(S.players.map(p => p.paper)),
+      id = PAPERS.find(id => !S.pinned.includes(id) && !held.has(id));
+    if (id === undefined) return;
+    S.papers = S.papers.filter(q => q.id !== id);
+    me.paper = id;
+    emit(S, 'page', { id, by: me.id });
+  },
+  board(_sim, S) {
+    if (!isNight(S)) return;
+    for (const p of S.players) delete p.paper;
+    S.papers = [];
+    S.pinned = [...PAPERS];
+  },
 };
 const isDo = (v: unknown): v is DevDo => typeof v === 'string' && Object.hasOwn(DO, v);
-// The one-off cheats that start a night.
-const STARTS: readonly DevDo[] = ['next', 'final'];
 
 const flag = (v: unknown, was: boolean): boolean => (typeof v === 'boolean' ? v : was);
 const within = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi;
 
-// A dev cheat from pid's browser. Switches apply whenever there is a room; the rest only during a night. True if
-// it started a night.
+// A dev cheat from pid's browser. Switches and a jump to a night apply whenever there is a room; the rest only
+// during a night. True if it started a night.
 function devFloor(sim: Sim, S: State, pid: string, d: DevCommand): boolean {
   if ('set' in d) {
     const set: Partial<Record<keyof Dev, unknown>> = typeof d.set === 'object' && d.set ? d.set : {},
@@ -117,7 +128,17 @@ function devFloor(sim: Sim, S: State, pid: string, d: DevCommand): boolean {
     S.dev = dev;
     return false;
   }
+  if ('do' in d && d.do === 'night') {
+    if (!Number.isInteger(d.i) || d.i < 1 || d.i > FINAL_NIGHT) return false;
+    startFloorNight(sim, S, d.i);
+    return true;
+  }
   if (S.phase !== 'play') return false;
+  const me = sim.players[pid];
+  if ('fire' in d) {
+    if (isNight(S) && me && isPlaced(me) && isEncounter(d.fire)) fireEncounter(sim, S, d.fire, me);
+    return false;
+  }
   if (d.do === 'near' || d.do === 'home') {
     const m = Number.isInteger(d.i) ? S.m[d.i] : undefined;
     if (!m) return false;
@@ -127,15 +148,14 @@ function devFloor(sim: Sim, S: State, pid: string, d: DevCommand): boolean {
       return false;
     }
     // In front of the guard who asked, and every mascot awake.
-    const me = sim.players[pid];
     if (!me || !isPlaced(me)) return false;
     Object.assign(m, { x: me.x + Math.sin(me.yaw) * 4, z: me.z + Math.cos(me.yaw) * 4, st: 'roam' });
     S.dev = { ...DEV_OFF, ...S.dev, wake: true };
     return false;
   }
   if (!isDo(d.do)) return false;
-  DO[d.do](sim, S);
-  return STARTS.includes(d.do);
+  DO[d.do](sim, S, me);
+  return d.do === 'next';
 }
 
 /* ---------- a guard's message ---------- */

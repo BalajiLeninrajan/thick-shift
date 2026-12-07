@@ -321,8 +321,12 @@ export type Action =
 
 // The dev menu's cheats (packages/game/src/dev.ts), which devFloor runs: switch cheats on or off (set), a one-off
 // change to the night (do), or one for a mascot (i, its MASC index). Like an action, it comes off the wire.
-export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'final' | 'low' | 'out' | 'bat' | 'peel';
-export type DevCommand = { t: 'dev'; set: Partial<Dev> } | { t: 'dev'; do: DevDo } | { t: 'dev'; do: 'near' | 'home'; i: number };
+export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'low' | 'out' | 'bat' | 'peel' | 'page' | 'board';
+export type DevCommand =
+  | { t: 'dev'; set: Partial<Dev> }
+  | { t: 'dev'; do: DevDo }
+  | { t: 'dev'; do: 'near' | 'home' | 'night'; i: number }
+  | { t: 'dev'; fire: Encounter };
 // Anything a guard's browser sends whoever runs the night (commandFloor): an action, 'go' from the card between
 // nights to say they are ready for the next one, 'wait' to take that back, or a dev cheat.
 export type Command = Action | { t: 'go' } | { t: 'wait' } | DevCommand;
