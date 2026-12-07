@@ -55,6 +55,16 @@ body {
   .ts-logo { font-size: clamp(2rem, 11vh, 3rem); }
 }
 .ts-selectable, .ts-overlay input { user-select: text; -webkit-user-select: text; }
+/* The night drawn under the pay stub (stub.ts): power and max power as lines, faults and burns as ticks under them. */
+.ts-graph { display: block; width: 100%; height: auto; overflow: visible; }
+.ts-graph polyline { fill: none; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ts-g-power { stroke: var(--yellow); }
+.ts-g-cap { stroke: var(--maroon); stroke-dasharray: 4 3; }
+.ts-g-hour { stroke: var(--surface-1); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ts-g-out { fill: var(--surface-2); opacity: 0.45; }
+.ts-g-fault { stroke: var(--peach); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ts-g-burn { stroke: var(--red); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.ts-g-flat { fill: var(--red); font: 600 9px/1 var(--sans); text-anchor: middle; }
 
 .ts-logo {
   margin: 0;

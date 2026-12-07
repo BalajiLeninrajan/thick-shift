@@ -1,9 +1,10 @@
-// The 6 AM pay stub: what a night's counts (count.ts) pay, the grade against par, and the awards under it. Plain functions of plain data, so the room, a solo page and the balance harness all agree.
+// The 6 AM pay stub: what a night's counts (count.ts) pay, the grade against par, and the awards under it. Also what
+// a whole run comes to. Plain functions of plain data, so the room, a solo page and the balance harness all agree.
 // Money is in whole cents. Pay is the crew's: every line adds up what the whole crew did, and the grade is the
 // crew's net against what competent harness crews earned on that night with that crew size (par.ts, written by
 // node tools/balance/floor.ts --par).
 
-import { MASCOTS } from './config.ts';
+import { FINAL_NIGHT, MASCOTS, perMascot } from './config.ts';
 import { CUTS } from './par.ts';
 import {
   type Award,
@@ -15,6 +16,7 @@ import {
   type LineKey,
   type NightCounts,
   type NightResult,
+  type RunResult,
   type StubLine,
 } from './stats.ts';
 
@@ -81,7 +83,7 @@ export function stubLines(c: NightCounts, crew: number, dead: boolean, hour: num
 /* ---------- awards ---------- */
 
 // The awards, rarest first: each guard gets the first they qualify for and no more. A "most" award goes to the one
-// guard with strictly more than anyone else, if they have no award yet.
+// guard with strictly more than anyone else, if they have no award yet. fullHouse is for the run only (runResult).
 type Rule = { key: AwardKey; most?: (g: GuardCounts) => number; min?: number; has?: (g: GuardCounts, won: boolean) => boolean };
 const RULES: Rule[] = [
   { key: 'archivist', has: g => g.pages > 0 },
@@ -153,4 +155,64 @@ export function nightResult(counts: NightCounts, { night, crew, outcome, t, dev,
     grade: gradeFor(net, cuts),
     awards: awardsFor(counts, outcome === 'win'),
   };
+}
+
+// Two failed tries at one night as one result: the pay, counts and awards added up, and the crew of the later. The run's
+// grade takes the cutoffs for that crew once per try, which is only rough if the crew changed between tries.
+export function foldTries(a: NightResult, b: NightResult): NightResult {
+  const guards = addGuards(a.counts.guards, b.counts.guards),
+    crew = { ...b.counts.crew };
+  for (const k of ['burnt', 'capLost', 'doors'] as const) crew[k] = two(a.counts.crew[k] + crew[k]);
+  const both = [...a.lines, ...b.lines],
+    lines = (Object.keys(RATE) as LineKey[]).flatMap(key => {
+      const of = both.filter(l => l.key === key);
+      return of.length ? [{ key, count: two(sum(of, l => l.count)), rate: RATE[key], cents: sum(of, l => l.cents) }] : [];
+    }),
+    net = a.net + b.net,
+    tries = a.tries + b.tries;
+  return {
+    ...b,
+    tries,
+    dev: a.dev || b.dev,
+    counts: { crew, guards, samples: [], marks: [] },
+    lines,
+    net,
+    par: a.par + b.par,
+    grade: gradeFor(net, triedCuts({ night: b.night, crew: b.crew, tries })),
+    awards: [...a.awards, ...b.awards],
+  };
+}
+// Two sets of counts by guard id as one: a guard in both gets the two added up, with the later name and end.
+function addGuards(a: Record<string, GuardCounts>, b: Record<string, GuardCounts>): Record<string, GuardCounts> {
+  const guards = { ...a };
+  for (const [id, y] of Object.entries(b)) {
+    const x = guards[id];
+    if (!x) {
+      guards[id] = y;
+      continue;
+    }
+    const g = { ...y, flats: perMascot(i => x.flats[i] + y.flats[i]), torch: x.torch || y.torch };
+    for (const k of ['worked', 'fixed', 'peels', 'thrown', 'bullseyes', 'returned', 'shaves', 'shut', 'desk', 'pages'] as const) g[k] = two(x[k] + y[k]);
+    guards[id] = g;
+  }
+  return guards;
+}
+// The cutoffs a result is graded against: its night's and crew's, once for each try it adds up.
+const triedCuts = (r: Pick<NightResult, 'night' | 'crew' | 'tries'>) => cutsFor(r.night, r.crew).map(c => c * r.tries);
+
+// What a run comes to: every attempt's net, par and cutoffs added up, so a retried night is one more par to beat.
+// Only a run that started at night 1 and won the last night has one; anything else is undefined.
+export function runResult(run: readonly NightResult[]): RunResult | undefined {
+  const [first] = run,
+    last = run.at(-1);
+  if (first?.night !== 1 || last?.night !== FINAL_NIGHT || last.outcome !== 'win') return undefined;
+  const net = sum(run, r => r.net),
+    par = sum(run, r => r.par),
+    tried = run.map(triedCuts),
+    cuts = GRADE_AT.slice(0, -1).map((_, i) => sum(tried, c => c[i] ?? 0));
+  // Every award each guard got, then fullHouse for anyone flattened by all four over the run.
+  const awards = run.flatMap(r => r.awards),
+    whole = run.reduce<Record<string, GuardCounts>>((g, r) => addGuards(g, r.counts.guards), {});
+  for (const [id, g] of Object.entries(whole)) if (g.flats.every(n => n > 0)) awards.push({ id, name: g.name, key: 'fullHouse' });
+  return { nights: [...run], net, par, grade: gradeFor(net, cuts), awards };
 }

@@ -27,7 +27,7 @@ packages/game/          the game, shared by the web and Discord apps (@thick-shi
     net.ts              starting and joining rooms, and a night played solo when there is no room
     audio.ts            recorded and synthesised sound, and the ambience
     ui.ts               overlay screens: title, lobby, and the cards between nights
-    stub.ts             the pay stub on those cards: its lines, the grade and the awards
+    stub.ts             the pay stub on those cards: its lines, the grade, the awards and the night graph
     dev.ts              dev menu, loaded only with ?dev
     main.ts             start() and the frame loop
     three/              the game: building, actors, HUD, input, sound and picture (below)
@@ -40,7 +40,7 @@ packages/sim/           the simulation as plain TypeScript, with no DOM and no t
   src/session.ts        joining, leaving and checking every command; what the room and a solo page run
   src/log.ts            the lost log's pages and the keepsakes: where they turn up, carrying one, pinning it to the board
   src/count.ts          what a night counts for the pay stub (S.tally), and its result added to S.run as it ends
-  src/pay.ts            what those counts pay, the grade against par, and the awards
+  src/pay.ts            what those counts pay, the grade against par, the awards, and a run's total
   src/par.ts            the grade cutoffs and par by night and crew size, written by the balance harness
   src/stats.ts          the shapes of the counts and results, shared with the player records; types and constants
   src/check.ts          defined() and assert(), for a value that is there by construction
@@ -99,7 +99,7 @@ The room saves `S` to its storage whenever it changes between nights and every t
 
 ## Winning
 
-A run is five nights (`FINAL_NIGHT` in the sim's `config.ts`). Surviving a night sets `S.phase` to `'win'` and offers the next one; surviving the last sets it to `'won'`. Everyone flat at once sets `'dead'` and retries the same night (`S.deaths` counts how often).
+A run is five nights (`FINAL_NIGHT` in the sim's `config.ts`). Surviving a night sets `S.phase` to `'win'` and offers the next one; surviving the last sets it to `'won'`, which shows the run's pay. Everyone flat at once sets `'dead'` and retries the same night (`S.deaths` counts how often).
 
 ## The pay stub
 
@@ -107,7 +107,7 @@ Each night ends with a pay stub instead of a score. `count.ts` keeps `S.tally` t
 
 When a night ends, at 6 AM or with everyone flat, `closeNight` turns the counts into a `NightResult` (`pay.ts`, shapes in `stats.ts`) and appends it to `S.run`, failed nights included. The stub's lines are the crew's: base pay for every guard-hour worked, faults fixed and peels as bonuses, and toys thrown, faults burnt, ceiling lost, flattenings and door-minutes as deductions (`RATE`). A failed night is docked per guard. Money is whole cents. The grade compares net pay with what the harness's competent guards earned on that night with that crew (`par.ts`). S needs their 75th percentile, A the 60th, B the median, C the 30th and D the 10th (`GRADE_AT`); F is anything under that. Par is the median, so B means a competent night. A crew of five takes halfway between four and six, and more than six takes six. Competent crews rarely win nights 3 to 5, so a win there is usually an S. Each guard gets at most one award, the rarest they earned (`RULES` in `pay.ts`). A night any dev cheat was used in is marked `dev` and shown ungraded.
 
-When a night starts, the earlier results lose their samples and marks, and the room leaves `S.run` out of what it sends during a night, so the stubs cost nothing per tick. The room sends net, par and grade with `night_ended` to PostHog.
+A run's total (`runResult`) adds every attempt's net, par and cutoffs, so a retried night is one more par to beat. Only a run that started at night 1 and won night 5 has one, and it shows ungraded if any night in it was a dev night. When a night starts, the earlier results lose their samples and marks, and two failed tries at the same night fold into one result (`foldTries`), so `S.run` holds at most two results a night however often one is retried. The room leaves `S.run` out of what it sends during a night, so the stubs cost nothing per tick. The room sends net, par and grade with `night_ended` to PostHog.
 
 ## The rules
 
@@ -218,7 +218,7 @@ Input is in `three/player.ts`. The mouse is captured on the first click. Esc rel
 
 The lobby lists the rules, where every guard reads them while the others join. In the night there are no tutorial tips: the toasts only say what just happened, and the controls are on the click-to-play panel and the pause screen.
 
-The end screens are in `ui.ts`, with the stub drawn by `stub.ts` from the last entry in `S.run`: the lines, net pay, par and the grade, and the awards. Flattened shows the docked stub, and Shift over shows night 5's. Nothing about pay shows during a night: the toasts only say what just happened.
+The end screens are in `ui.ts`, with the stub drawn by `stub.ts` from the last entry in `S.run`: the lines, net pay, par and the grade, the awards, and the night as a strip (power and ceiling as lines, ticks for faults and burns, the power cuts shaded, and the mascot's initial over each flattening). Flattened shows the docked stub. Shift over shows every attempt's net, the run's total against its par, every award each guard got, and night 5's strip. Nothing about pay shows during a night: the toasts only say what just happened.
 
 ## Sound in the building
 

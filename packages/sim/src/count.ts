@@ -6,7 +6,7 @@
 import { DOORS, perMascot } from './config.ts';
 import { NOTICE } from './log.ts';
 import { BOOTH, dist, roomAt } from './map.ts';
-import { nightResult } from './pay.ts';
+import { foldTries, nightResult } from './pay.ts';
 import { type GuardCounts, MARKS_MAX, type Mark, type NightCounts } from './stats.ts';
 import type { NightState, SimEvent, State } from './types.ts';
 
@@ -80,7 +80,8 @@ const mark = (S: State, c: NightCounts, k: Mark['k'], i?: Mark['i']) => {
 };
 const sample = (S: NightState, c: NightCounts) => c.samples.push([Math.round(S.power), Math.round(S.cap)]);
 
-// A night starts: fresh counts, and the earlier results in the run lose their graphs so S stays small.
+// A night starts: fresh counts, and the earlier results in the run lose their graphs so S stays small. Two failed
+// tries at the same night fold into one, so a night retried all evening is at most two results.
 export function openNight(S: NightState): void {
   S.tally = newCounts();
   S.run ??= [];
@@ -88,6 +89,8 @@ export function openNight(S: NightState): void {
     r.counts.samples = [];
     r.counts.marks = [];
   }
+  const [a, b] = S.run.slice(-2);
+  if (a?.outcome === 'dead' && b?.outcome === 'dead' && a.night === b.night) S.run.splice(-2, 2, foldTries(a, b));
   for (const p of S.players) guardCounts(S, p.id);
 }
 

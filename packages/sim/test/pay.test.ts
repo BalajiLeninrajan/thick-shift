@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { newCounts } from '../src/count.ts';
 import { CUTS } from '../src/par.ts';
-import { awardsFor, cutsFor, gradeFor, nightResult, RATE, stubLines } from '../src/pay.ts';
+import { awardsFor, cutsFor, foldTries, gradeFor, nightResult, RATE, runResult, stubLines } from '../src/pay.ts';
 import { seeded } from '../src/random.ts';
 import { joinFloor } from '../src/session.ts';
 import { F, newSim, newState, startFloorNight, stepFloor } from '../src/sim.ts';
@@ -110,8 +110,43 @@ describe('nightResult', () => {
   });
 });
 
+describe('runResult', () => {
+  it('adds up every attempt, failed ones too, against a par for each, once night 5 is won from night 1', () => {
+    const run = [night(1, 'win'), night(2, 'dead'), night(2, 'win'), night(3, 'win'), night(4, 'win'), night(5, 'win')];
+    const r = runResult(run);
+    expect(r?.net).toBe(run.reduce((s, n) => s + n.net, 0));
+    expect(r?.par).toBe(run.reduce((s, n) => s + n.par, 0));
+    expect(runResult(run.slice(0, -1))).toBeUndefined();
+    expect(runResult(run.slice(1))).toBeUndefined();
+  });
+  it('gives the full house to a guard flattened by all four over the run', () => {
+    const by = (flats: GuardCounts['flats']) => counts({ a: guard('A', { flats }) });
+    const run = [night(1, 'win', by([1, 0, 0, 0])), night(2, 'win', by([0, 1, 1, 0])), night(3, 'win'), night(4, 'win'), night(5, 'win', by([0, 0, 0, 1]))];
+    expect(runResult(run)?.awards.filter(a => a.key === 'fullHouse')).toEqual([{ id: 'a', name: 'A', key: 'fullHouse' }]);
+  });
+});
+
+describe('foldTries', () => {
+  it('adds up two failed tries: pay, lines, counts by guard and awards', () => {
+    const a = night(2, 'dead', counts({ a: guard('A', { fixed: 2, flats: [1, 0, 0, 0] }) }, { burnt: 1 })),
+      b = night(2, 'dead', counts({ a: guard('A', { fixed: 3, flats: [0, 1, 0, 0] }), b: guard('B') })),
+      f = foldTries(a, b);
+    expect(f).toMatchObject({ night: 2, outcome: 'dead', tries: 2, crew: 2, net: a.net + b.net, par: a.par + b.par });
+    expect(f.counts.guards.a).toMatchObject({ fixed: 5, flats: [1, 1, 0, 0], worked: 12 * F.HOUR });
+    expect(f.counts.crew.burnt).toBe(1);
+    expect(f.lines.reduce((n, l) => n + l.cents, 0)).toBe(f.net);
+    expect(f.lines.find(l => l.key === 'unfinished')?.count).toBe(3);
+    expect(f.grade).toBe(
+      gradeFor(
+        f.net,
+        cutsFor(2, 2).map(c => c * 2)
+      )
+    );
+  });
+});
+
 describe('a night in S.run', () => {
-  it('adds one result as the night ends, with a sample every sixth of an hour, and keeps the graph of only the last', () => {
+  it('adds one result as the night ends, with a sample every sixth of an hour, keeps the graph of only the last and folds failed tries', () => {
     const sim = newSim({ rng: seeded(3), now: 0 }),
       S = newState('TEST');
     joinFloor(sim, S, 'g1');
@@ -130,6 +165,13 @@ describe('a night in S.run', () => {
     expect(r?.counts.guards.g1?.worked).toBeCloseTo(6 * F.HOUR, 0);
     startFloorNight(sim, T, 2);
     expect(T.run[0]?.counts.samples).toEqual([]);
+    // Two failed tries at night 2, then a third starting: the first two are one result.
+    T.run.push({ ...(T.run[0] as NightResult), night: 2, outcome: 'dead' }, { ...(T.run[0] as NightResult), night: 2, outcome: 'dead' });
+    startFloorNight(sim, T, 2);
+    expect(T.run.map(r => [r.night, r.outcome, r.tries])).toEqual([
+      [1, 'win', 1],
+      [2, 'dead', 2],
+    ]);
     expect(JSON.parse(JSON.stringify(T.run))).toEqual(T.run);
   });
 });

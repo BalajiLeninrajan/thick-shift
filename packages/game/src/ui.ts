@@ -1,14 +1,14 @@
 // The overlay screens around a night: title, lobby, and the cards between nights.
 // Everything here is derived from game/client state once per frame.
 
-import { clockF } from '@thick-shift/sim';
+import { clockF, runResult } from '@thick-shift/sim';
 import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/config';
 import type { State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
 import { host, join, send } from './net';
 import { client, game, myPlayer, platform } from './state';
-import { nightStub } from './stub';
+import { nightStub, runStub } from './stub';
 import type { OverlayScreen } from './types';
 
 const q = new URLSearchParams(location.search);
@@ -163,7 +163,9 @@ function nightScreen(S: State): OverlayScreen {
       ),
     };
   }
-  if (S.phase === 'won')
+  if (S.phase === 'won') {
+    // A run that started at night 1 adds up; one that did not shows its last night.
+    const run = runResult(S.run ?? []);
     return {
       key,
       wire,
@@ -172,13 +174,14 @@ function nightScreen(S: State): OverlayScreen {
       <h1 class="ts-logo">Shift over</h1>
       <p class="lede cn-m-0">You walked all ${FINAL_NIGHT} nights at the Mascot Depot.</p>
       <p class="cn-meta cn-m-0">The sun is up and the mascots are back on their stage. Guards: ${who}</p>
-      ${lastStub(S)}
+      ${run ? runStub(run) : lastStub(S)}
       <p class="cn-meta cn-m-0">${S.deaths ? `The whole crew went down ${S.deaths === 1 ? 'once' : `${S.deaths} times`} along the way.` : 'The whole crew never went down at once.'}</p>
       ${waiting(S)}
       ${netBanner()}`,
         goButton(S, 'Start over from night 1', 'Ready to start over')
       ),
     };
+  }
   if (S.phase === 'dead' && !scaring)
     return {
       key,
