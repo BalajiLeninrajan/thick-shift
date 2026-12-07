@@ -11,6 +11,10 @@
   "assets": { "binding": "ASSETS", "run_worker_first": ["/", "/index.html"] },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // Signed-in players' records (migrations/, worker/records.ts in packages/game). The id below is a placeholder that
+  // local dev is happy with and a deploy is not: put in the one `pnpm wrangler d1 create thick-shift` prints, then run
+  // `pnpm wrangler d1 migrations apply thick-shift --remote`. For local dev, the same command with --local.
+  "d1_databases": [{ "binding": "DB", "database_name": "thick-shift", "database_id": "00000000-0000-0000-0000-000000000000" }],
   // POSTHOG_KEY is the balajileninrajan.dev PostHog project's public token, for the rooms' events (worker/posthog.ts
   // in packages/game).
   "vars": { "DISCORD_CLIENT_ID": "1572848365811663080", "POSTHOG_KEY": "phc_zSX6drBG3mEQYboqHpWNu9L7AW3ZzRPhFGoS68asCHQz" },

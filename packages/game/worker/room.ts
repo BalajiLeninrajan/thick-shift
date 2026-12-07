@@ -3,10 +3,12 @@
 // whole state to everyone in the room. No browser runs a room's night, so one slow tab or connection holds up only
 // its own guard. An app's Worker hands requests to toRoom() and exports Room as its Durable Object.
 import { DurableObject } from 'cloudflare:workers';
-import { adoptFloor, commandFloor, joinFloor, leaveFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
+import { adoptFloor, commandFloor, DEFAULT_NAME, joinFloor, leaveFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { CloseCode, Phase, Player, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
+import { CLOSE, isTicket, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
 import { capture, captureException, type PostHogEnv } from './posthog';
+import { addCredits, type Credit } from './records';
+import { readTicket } from './ticket';
 
 const SAVE_TICKS = 20; // how often a night in play is saved, in ticks: every 2 s
 const FORGET_MS = 5 * 60_000; // how long a room with nobody in it keeps its night, for guards who lost their connection
@@ -19,9 +21,13 @@ const MAX_MESSAGE = 2000; // characters. A guard's commands are tiny.
 // platform, such as d- and a Discord Activity's instance id (apps/discord).
 const ROOM = /^\/room\/([A-Z]{4}|[a-z]-[\w-]{1,80})$/;
 
-// The bindings toRoom() needs from an app's Worker (its wrangler.jsonc). The PostHog ones are optional.
+// The bindings toRoom() needs from an app's Worker (its wrangler.jsonc). The PostHog ones are optional, and so are
+// the two only an app that signs players in has: PLAYER_SECRET, a secret (worker/ticket.ts), and DB, the database
+// their records go in (worker/records.ts).
 export interface RoomEnv extends PostHogEnv {
   ROOMS: DurableObjectNamespace;
+  PLAYER_SECRET?: string;
+  DB?: D1Database;
 }
 
 export function toRoom(req: Request, env: RoomEnv): Promise<Response> | Response {
@@ -33,10 +39,13 @@ export function toRoom(req: Request, env: RoomEnv): Promise<Response> | Response
 const isMode = (m: string | null): m is Mode => m === 'make' || m === 'join' || m === 'either';
 
 // Each socket's guard, kept on the socket so it outlasts the object sleeping between nights (hibernation). gone: its
-// leaving has been handled, or the same guard came back on a new socket before the room saw this one close.
+// leaving has been handled, or the same guard came back on a new socket before the room saw this one close. pid: the
+// player id from the page's ticket, once the room has checked it. at: when the room last credited their time (record).
 interface Attachment {
   id: string;
   gone?: boolean;
+  pid?: string;
+  at?: number;
 }
 function att(ws: WebSocket): Attachment {
   const a: Attachment | null = ws.deserializeAttachment(); // typed any
@@ -61,17 +70,25 @@ export class Room extends DurableObject<RoomEnv> {
   away = new Map<string, Player>();
   loop: ReturnType<typeof setInterval> | null = null;
   ticks = 0;
-  // The phase PostHog last heard about, so a night's start and end each go out once (notice).
+  // The phase the room last acted on, so a night's start and end each go to PostHog and the records once (notice).
   phase: Phase | null = null;
   // The host the room's guards came in on, which tells this site's events apart from the others' in PostHog. Kept in
   // storage, since a room woken from sleep runs its night before any guard's request has come in.
   host = '';
   // Errors PostHog has already heard about from this instance. One in tick would otherwise go out ten times a second.
   reported = new Set<string>();
+  // The player ids of this night's signed-in guards, by guard id, so one who left before it ended still gets it on
+  // their record. Cleared with the night. Stale entries do no harm, since a night's guards are looked up in its counts.
+  pids = new Map<string, string>();
 
   constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env);
     this.host = ctx.storage.kv.get<string>('host') ?? '';
+    // After sleep: everyone still connected was admitted before it.
+    for (const ws of ctx.getWebSockets()) {
+      const { id, pid } = att(ws);
+      if (pid) this.pids.set(id, pid);
+    }
     const S = ctx.storage.kv.get<State>('S');
     if (S) this.restore(S, ctx.storage.kv.get<Player[]>('away') ?? []);
   }
@@ -147,6 +164,7 @@ export class Room extends DurableObject<RoomEnv> {
       this.phase = this.night.S.phase;
       this.away.clear();
       this.lost.clear();
+      this.pids.clear();
     }
     // The same guard on an older socket the room has not seen close: the new one takes over, and they stay in the night.
     // Usually the old one is a dead connection the page is replacing. If it is another page still open, such as a
@@ -179,6 +197,10 @@ export class Room extends DurableObject<RoomEnv> {
     if (typeof msg !== 'string' || msg.length > MAX_MESSAGE || !this.night) return;
     const { sim, S } = this.night,
       c = parse(msg);
+    if (isTicket(c)) {
+      void this.admit(ws, c.k);
+      return;
+    }
     if (this.caught('message', () => commandFloor(sim, S, att(ws).id, c))) {
       this.away.clear();
       this.notice();
@@ -187,6 +209,14 @@ export class Room extends DurableObject<RoomEnv> {
     // A night in play goes out on the next tick. Between nights, anything but a position goes out now.
     if (S.phase === 'play') this.run();
     else if (!isPosition(c)) this.changed();
+  }
+
+  async admit(ws: WebSocket, ticket: string): Promise<void> {
+    const pid = this.env.PLAYER_SECRET && (await readTicket(this.env.PLAYER_SECRET, ticket));
+    if (!pid || ws.readyState !== WebSocket.READY_STATE_OPEN) return;
+    const a = att(ws);
+    ws.serializeAttachment({ ...a, pid, at: Date.now() } satisfies Attachment);
+    this.pids.set(a.id, pid);
   }
 
   webSocketClose(ws: WebSocket): void {
@@ -199,7 +229,8 @@ export class Room extends DurableObject<RoomEnv> {
   left(ws: WebSocket): void {
     const a = att(ws);
     if (a.gone) return; // an error and a close can both arrive for one socket, and a replaced one was handled
-    ws.serializeAttachment({ ...a, gone: true });
+    this.record(this.phase, [ws]);
+    ws.serializeAttachment({ ...att(ws), gone: true });
     try {
       ws.close();
     } catch {
@@ -237,6 +268,7 @@ export class Room extends DurableObject<RoomEnv> {
     this.night = null;
     this.away.clear();
     this.lost.clear();
+    this.pids.clear();
     this.host = ''; // deleteAll takes the stored one with it
     await this.ctx.storage.deleteAll();
   }
@@ -302,6 +334,7 @@ export class Room extends DurableObject<RoomEnv> {
     if (!S || S.phase === this.phase) return;
     const was = this.phase;
     this.phase = S.phase;
+    this.record(was);
     if (S.phase === 'play') this.track('night_started', {});
     else if (was === 'play') this.track('night_ended', { outcome: S.phase, killer: S.killer, ...payOf(S) });
   }
@@ -312,19 +345,52 @@ export class Room extends DurableObject<RoomEnv> {
     this.ctx.waitUntil(capture(this.env, this.ctx.id.toString(), event, { $host: this.host, ...night, ...properties }));
   }
 
+  /* ---------- records ---------- */
+
+  // Credits the signed-in guards' time since the room last did to where they spent it: on shift if the night was in
+  // play (was), in the lobby if not. A night that just ended also goes to the record of everyone who played it, and
+  // records.ts decides what of it counts. socks: whose time, by default everyone's, as on a night's start or end.
+  record(was: Phase | null, socks = this.open()): void {
+    const db = this.env.DB,
+      night = this.night;
+    if (!db || !night) return;
+    const { sim, S } = night,
+      now = Date.now(),
+      credits = new Map<string, Credit>();
+    for (const ws of socks) {
+      const a = att(ws);
+      if (!a.pid || a.at === undefined) continue;
+      ws.serializeAttachment({ ...a, at: now } satisfies Attachment);
+      const s = Math.round((now - a.at) / 1000);
+      if (s) credits.set(a.pid, { pid: a.pid, name: sim.players[a.id]?.name ?? DEFAULT_NAME, shift: was === 'play' ? s : 0, lobby: was === 'play' ? 0 : s });
+    }
+    const run = S.run ?? [],
+      r = was === 'play' && S.phase !== 'play' ? run.at(-1) : undefined;
+    if (r)
+      for (const [id, g] of Object.entries(r.counts.guards)) {
+        const pid = this.pids.get(id);
+        if (pid) credits.set(pid, { ...(credits.get(pid) ?? { pid, shift: 0, lobby: 0 }), name: g.name, night: { r, g, run } });
+      }
+    if (credits.size) this.ctx.waitUntil(addCredits(db, [...credits.values()]).catch(e => this.report('records', e)));
+  }
+
   // Runs f, and tells PostHog if it throws before letting the error go on as before.
   caught<T>(where: string, f: () => T): T {
     try {
       return f();
     } catch (e) {
-      const S = this.night?.S,
-        seen = `${where} ${e instanceof Error ? e.message : String(e)}`;
-      if (!this.reported.has(seen)) {
-        this.reported.add(seen);
-        this.ctx.waitUntil(captureException(this.env, this.ctx.id.toString(), e, { $host: this.host, where, phase: S?.phase, night: S?.night }));
-      }
+      this.report(where, e);
       throw e;
     }
+  }
+
+  // Tells PostHog about an error, once per instance.
+  report(where: string, e: unknown): void {
+    const S = this.night?.S,
+      seen = `${where} ${e instanceof Error ? e.message : String(e)}`;
+    if (this.reported.has(seen)) return;
+    this.reported.add(seen);
+    this.ctx.waitUntil(captureException(this.env, this.ctx.id.toString(), e, { $host: this.host, where, phase: S?.phase, night: S?.night }));
   }
 
   // allowUnconfirmed: the state goes out without waiting for the write. Losing the last save to a crash costs two

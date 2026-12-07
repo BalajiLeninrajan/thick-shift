@@ -6,7 +6,7 @@
 
 import { adoptFloor, commandFloor, joinFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { Command, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, type Mode, PROTOCOL, parse, TICK_MS } from './protocol';
+import { CLOSE, type Mode, PROTOCOL, parse, TICK_MS, type TicketMessage } from './protocol';
 import { game, myPlayer, platform } from './state';
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // waits between tries to get back into a room we lost, 15 s in all
@@ -48,6 +48,7 @@ function open(code: string, mode: Mode, back = false): void {
     retries = 0;
     heard = performance.now();
     game.netNote = '';
+    if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket } satisfies TicketMessage));
     send({ t: 'name', n: game.myName });
   };
   // The room sends JSON text, and only states.

@@ -2,11 +2,13 @@
 // page's stylesheets and fonts, which Discord's sandbox will not fetch from their CDNs. Requests for / and
 // /index.html reach it before the static files (run_worker_first in wrangler.jsonc), so it can rewrite those
 // links; every other static file is served before this code runs.
+import { playerId, signTicket } from '@thick-shift/game/ticket';
 import { type RoomEnv, toRoom } from '@thick-shift/game/worker';
 
 export { Room } from '@thick-shift/game/worker';
 
-// The Worker's bindings (wrangler.jsonc). DISCORD_CLIENT_SECRET is a secret, set with wrangler secret put.
+// The Worker's bindings (wrangler.jsonc). DISCORD_CLIENT_SECRET and PLAYER_SECRET are secrets, set with wrangler
+// secret put.
 interface Env extends RoomEnv {
   ASSETS: Fetcher;
   DISCORD_CLIENT_ID: string;
@@ -26,6 +28,8 @@ export default {
 
 // Trades the code Discord gave the Activity (commands.authorize) for an access token, which the page hands
 // back to Discord (commands.authenticate) to learn who is playing. The client secret never leaves the Worker.
+// With PLAYER_SECRET set it also asks Discord who the token belongs to, so the ticket it signs names the player
+// Discord vouches for and not whoever the page says it is.
 async function discordToken(req: Request, env: Env): Promise<Response> {
   const { code } = await req.json<{ code?: unknown }>().catch((): { code?: unknown } => ({}));
   if (typeof code !== 'string' || !code || code.length > 200) return Response.json({ error: 'bad code' }, { status: 400 });
@@ -37,7 +41,16 @@ async function discordToken(req: Request, env: Env): Promise<Response> {
   });
   const d = await r.json<{ access_token?: unknown }>().catch((): { access_token?: unknown } => ({}));
   if (!r.ok || typeof d.access_token !== 'string') return Response.json({ error: 'exchange failed' }, { status: 502 });
-  return Response.json({ access_token: d.access_token });
+  return Response.json({ access_token: d.access_token, ticket: await ticket(env, d.access_token) });
+}
+
+// A ticket for the player the token belongs to, or '' without PLAYER_SECRET or if Discord does not say.
+async function ticket(env: Env, token: string): Promise<string> {
+  if (!env.PLAYER_SECRET) return '';
+  const r = await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: `Bearer ${token}` } });
+  const me = await r.json<{ id?: unknown }>().catch((): { id?: unknown } => ({}));
+  if (!r.ok || typeof me.id !== 'string') return '';
+  return signTicket(env.PLAYER_SECRET, await playerId(env.PLAYER_SECRET, `discord:${me.id}`));
 }
 
 // Discord's sandbox only lets the page load from its own origin, so the page's CDN links become /ext/ paths

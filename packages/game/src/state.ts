@@ -53,6 +53,7 @@ export interface Platform {
   fixedRoom: boolean;
   title: (() => OverlayScreen) | null;
   invite: (() => Invite) | null;
+  ticket: string;
 }
 
 // platform: what changes when an app runs the game inside something else, such as a Discord Activity
@@ -61,4 +62,5 @@ export const platform: Platform = {
   fixedRoom: false, // the room comes from outside, and everyone opens the same one (net.ts)
   title: null, // () => screen ({ key, html, wire }), shown in place of the title screen (ui.ts)
   invite: null, // () => { html, wire }, shown in the lobby in place of the room code and link (ui.ts)
+  ticket: '', // the signed player id the room keeps records under (worker/ticket.ts), or '' for none
 };
