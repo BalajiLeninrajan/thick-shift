@@ -8,7 +8,7 @@
 // into(). Nothing here runs until the audio context is running, and events
 // that happen before then are dropped, not queued.
 
-import { COMING, lightsF } from '@thick-shift/sim';
+import { COMING, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, GREG, perMascot } from '@thick-shift/sim/config';
 import { angDiff, BOXES, CHARGER, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
@@ -368,6 +368,9 @@ export function createSound() {
     sub.connect(throat);
     const gen = emitter(0.25),
       charger = emitter(0.15);
+    // The generator's whistle as it overheats, and the steam off it (OVERHEAT).
+    const whistle = osc('sine', 1500),
+      steam = filter('highpass', 2600);
     const whine = osc('sawtooth', 45),
       buzz = osc('triangle', 100),
       mains = osc('sine', 100),
@@ -396,6 +399,9 @@ export function createSound() {
       next: 0,
       guards: new Map<string, GuardVoice>(),
       whineG: loop(gen.in, whine, filter('lowpass', 420)),
+      whistle,
+      whistleG: loop(gen.in, whistle),
+      steamG: loop(gen.in, hiss, steam),
       buzzG: loop(charger.in, buzz),
       roomTone: loop(out, hiss, air),
       // Mains hum from the lights: two notes a hair apart, so it beats slowly.
@@ -661,6 +667,15 @@ export function createSound() {
       if (mine(x.by)) squeak(1);
       else at(r, S, x, () => squeak(1));
     },
+    // The encounters (the sim's encounters.ts).
+    // The generator overheating: a bang through the casing and a burst of steam.
+    overheat(_x: EventData['overheat'], S: State, r: Rig): void {
+      at(r, S, GENERATOR, () => {
+        boom({ from: 80, to: 30, level: 0.9 });
+        sample('slam2', { rate: 0.6, gain: 0.9 }) || noise(0.3, 0.6, { band: 900 });
+        noise(1.6, 0.5, { band: 4200, q: 0.7, attack: 0.02 });
+      });
+    },
     peel(x: EventData['peel'], S: State, r: Rig): void {
       const rip = () => {
         noise(0.5, 0.6, { band: 600, band2: 3600, q: 2.5, attack: 0.3 });
@@ -925,6 +940,13 @@ export function createSound() {
     place(r.charger, S, CHARGER.x, CHARGER.z);
     aim(r.whineG.gain, S.crank ? 0.14 : 0, 0.3);
     aim(r.whine.frequency, S.crank ? 95 : 45, 0.8);
+    // Cranked with every door shut: a whistle from the first second, rising, and steam from OVERHEAT.steam. A locked
+    // handle goes on hissing.
+    const boil = S.boil ?? 0,
+      locked = !crankFree(S);
+    aim(r.whistleG.gain, boil > 0 ? 0.012 + (0.035 * boil) / OVERHEAT.boil : 0, 0.15);
+    aim(r.whistle.frequency, 1400 + 70 * boil, 0.3);
+    aim(r.steamG.gain, boil >= OVERHEAT.steam ? 0.1 : locked ? 0.05 : 0, 0.3);
     if (S.crank) {
       crank -= dt;
       if (crank <= 0) {

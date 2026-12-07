@@ -5,7 +5,7 @@
 // drives the same guard through pad, look(), toggleTorch(), togglePhone(), toggleZoom() and throwToy().
 // At the camera desk the guard sits still and the keys change camera (cams.ts draws the feed and its buttons).
 
-import { F, TOY } from '@thick-shift/sim';
+import { crankFree, F, TOY } from '@thick-shift/sim';
 import { assert, defined, isNight, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, STAMINA } from '@thick-shift/sim/config';
 import { paperAt } from '@thick-shift/sim/log';
@@ -457,7 +457,14 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       for (const i of S.bats) list.push({ what: 'bat', i, at: defined(BATTERY_SPOTS[i], `battery spot ${i}`), label: 'Take the battery', hold: 0 });
     for (const p of S.players)
       if (p.flat && p.id !== game.myId) list.push({ what: 'peel', id: p.id, at: p, label: `Peel ${p.name} off the floor`, hold: F.PEEL_HOLD });
-    list.push({ what: 'crank', at: GENERATOR, label: S.power >= 100 ? 'The generator is full' : 'Crank the generator', hold: S.power >= 100 ? 0 : -1 });
+    // An overheated generator's handle will not turn for a while: a tap target that does nothing, like a full one.
+    const stuck = !crankFree(S);
+    list.push({
+      what: 'crank',
+      at: GENERATOR,
+      label: stuck ? 'The handle is locked' : S.power >= 100 ? 'The generator is full' : 'Crank the generator',
+      hold: stuck || S.power >= 100 ? 0 : -1,
+    });
     if (S.power > 0 && mine.bat < 1) list.push({ what: 'charge', at: CHARGER, label: 'Charge the torch', hold: -1 });
     if (S.power > 0) list.push({ what: 'cams', at: DESK, label: 'Watch the cameras', hold: 0 });
     // With empty hands the board is for reading, and with a page in them for pinning it (below).

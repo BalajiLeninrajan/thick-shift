@@ -20,7 +20,9 @@ const SWITCHES = [
   ['wake', 'Wake every mascot now'],
 ] as const;
 // The encounters (the sim's encounters.ts), each on unless switched off in S.dev.off.
-const ENCOUNTER_NAME: Record<Encounter, string> = {};
+const ENCOUNTER_NAME: Record<Encounter, string> = {
+  overheat: 'Generator overheats',
+};
 // The buttons: the dev command each sends, and its label. Each does nothing outside a night.
 const ACTIONS: [DevDo, string][] = [
   ['hour', '+1 hour'],

@@ -3,7 +3,7 @@
 // Each starts as a plain stand-in and is swapped for its model from the prop
 // kit when that arrives; if it never does, the stand-ins are the game.
 
-import { lightsF } from '@thick-shift/sim';
+import { crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
 import { defined, isNight, isPlaced } from '@thick-shift/sim/check';
 import { DOORS } from '@thick-shift/sim/config';
 import { GEN_BACK } from '@thick-shift/sim/dressing';
@@ -320,6 +320,15 @@ export function createUsables(scene: THREE.Scene): {
   genBody.position.set(0, 0.5, -GEN_BACK);
   crank.position.set(0, 0.7, 0.45 - GEN_BACK);
   gen.add(genBody, crank);
+  // Steam off the generator once it has been cranked a while with every booth door shut (OVERHEAT in the sim's
+  // encounters.ts), and while its handle is locked after: puffs rising from the top and fading as they go.
+  const steamMat = new THREE.SpriteMaterial({ color: 0xdfe6ee, depthWrite: false, opacity: 0, map: dot }),
+    steam = Array.from({ length: 6 }, (_, k) => {
+      const s = new THREE.Sprite(steamMat.clone());
+      s.position.set(((k % 3) - 1) * 0.3, 1.1, -GEN_BACK);
+      gen.add(s);
+      return s;
+    });
   upgrade(gen, 'generator', null, true).then(model => {
     if (model) {
       model.position.z = -GEN_BACK;
@@ -445,6 +454,16 @@ export function createUsables(scene: THREE.Scene): {
         b.g.position.y = b.base + Math.sin(t * 2 + i) * 0.04;
       });
       if (S.crank) crank.rotation.z = t * 7;
+      const boil = S.boil ?? 0,
+        locked = !crankFree(S),
+        puff = locked ? 0.55 : boil >= OVERHEAT.steam ? 0.35 + (0.3 * (boil - OVERHEAT.steam)) / (OVERHEAT.boil - OVERHEAT.steam) : 0;
+      steam.forEach((s, k) => {
+        const age = (t * 0.6 + k / steam.length) % 1; // each puff rises for a second and a half, and the next takes its place
+        s.position.y = 1.1 + age * 1.2;
+        s.scale.setScalar(0.3 + age * 0.9);
+        s.material.opacity = puff * (1 - age) * 0.6;
+        s.visible = puff > 0;
+      });
     },
   };
 }

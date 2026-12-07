@@ -38,6 +38,7 @@
 // win 68 to 90% of night 1s and 3 to 33% of night 3s (see "Balance" in docs/internals.md).
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
+import { adoptEncounters, crankFree, ENCOUNTER_STATE, stepEncounters } from './encounters.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
   angDiff,
@@ -374,7 +375,7 @@ const isActive = (S: NightState, m: Mascot) =>
 
 // Events with nothing to say take no x, and the rest must give theirs. The entry always has the key x, as it always
 // has, even when it is undefined.
-function emit<K extends EventType>(S: LobbyState, type: K, ...[x]: EventData[K] extends undefined ? [] : [x: EventData[K]]): void {
+export function emit<K extends EventType>(S: LobbyState, type: K, ...[x]: EventData[K] extends undefined ? [] : [x: EventData[K]]): void {
   S.evs.push({ id: ++S.evId, type, x } as SimEvent);
   if (S.evs.length > 10) S.evs.shift();
 }
@@ -513,6 +514,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
     killer: -1,
     crank: false,
     round: -1,
+    ...ENCOUNTER_STATE,
   });
   S.m = MASCOTS.map(i => ({ i, x: REST[i].x, z: REST[i].z, yaw: REST[i].yaw, st: 'rest', rot: 0, lit: false, ire: 0 }));
   // Nothing moves for the first half minute of night 1, and a quarter minute after that.
@@ -566,6 +568,7 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
   // A night saved before the log has none of it.
   S.papers ||= [];
   S.pinned ||= [];
+  adoptEncounters(S);
   sim.brains = S.m.map(m => {
     const b: Brain = { ...newBrain(sim), last: { x: m.x, z: m.z }, cool: m.i === GREG ? CHARGE_GAP : 0, noCatch: S.t + CATCH_GAP, woke: m.st !== 'rest' };
     if (m.st === 'rest') b.timer = rnd(sim, ...SPENT) * (1 - 0.5 * h);
@@ -649,7 +652,7 @@ function drainPower(S: NightState, dt: number) {
   const near = (p: Guard, thing: Point) => !p.flat && dist(p, thing) < F.REACH;
   const charging = S.out ? [] : S.players.filter(p => p.act === 'charge' && near(p, CHARGER) && p.bat < 1);
   // One handle: a second guard at the generator adds nothing.
-  S.crank = S.players.some(p => p.act === 'crank' && near(p, GENERATOR));
+  S.crank = crankFree(S) && S.players.some(p => p.act === 'crank' && near(p, GENERATOR));
   for (const p of charging) p.bat = Math.min(1, p.bat + F.CHARGE * dt);
   // Shorts compound: each open fault past one makes all of them leak and burn FAULT.pile more, so a crew that keeps
   // on top of them pays little and one that lets them pile up (one guard doing the rounds for three who stay in, say)
@@ -765,7 +768,7 @@ const charmed = (S: NightState, m: Mascot, b: Brain) => lured(m, b) && !S.out;
 // Something made a sound here. Mascots that are out, not on their way home, not already after someone and not taken
 // up with a Mini Biggs (charmed) may come and look. shut: the locker whose doors a guard has just shut behind them,
 // or -1. One that hears that knows the locker (b.heard), and so does one hunting, though it does not stop to look.
-function noise(sim: Sim, S: NightState, x: number, z: number, radius: number, chance: number, shut = -1) {
+export function noise(sim: Sim, S: NightState, x: number, z: number, radius: number, chance: number, shut = -1) {
   for (const [i, m] of S.m.entries()) {
     const b = brainOf(sim, i);
     const looks = m.st === 'roam' || m.st === 'search';
@@ -1622,6 +1625,7 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
     }
   }
   stepFaults(sim, S, dt);
+  stepEncounters(sim, S, dt);
   drainPower(S, dt);
   respawnBatteries(sim, S, dt);
   turnWave(sim, S);

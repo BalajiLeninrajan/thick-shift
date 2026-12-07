@@ -158,6 +158,7 @@ The booth's cameras are the only way to see where the mascots are from a distanc
 
 Six rare things happen when the players do two ordinary things at once (`encounters.ts`). Each is common alone and rare together, so a crew playing normally meets one now and then and a crew that knows the trigger can set it up. There is a tell before each and never a HUD tip. `S.dev.off` switches any of them off (the dev menu, and `--off` in the harness). The event that marks each has the encounter's name, which the lore memos use, so the names stay as they are.
 
+- `overheat`: cranking with all three booth doors shut. Steam rises from 15 seconds (`S.boil`), and at 20 the handle locks for 15 (`S.locked`) with a bang that any mascot wandering within 24 metres comes to look at. Opening a door or letting go starts it again.
 
 ## Balance
 

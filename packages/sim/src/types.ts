@@ -145,7 +145,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = never; // none yet
+export type Encounter = 'overheat';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -180,6 +180,8 @@ export interface EventData {
   peel: { id: string; by: string; x: number; z: number };
   page: { id: number; by: string }; // a page of the log picked up
   pin: { id: number; by: string }; // and pinned to the board
+  // The encounters (encounters.ts).
+  overheat: undefined; // the generator overheated, and its handle is locked until S.locked
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.
@@ -223,6 +225,9 @@ export interface NightState extends LobbyState {
   toyBox: number; // Mini Biggses left in the booth's carton (TOY_BOX)
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
+  // The encounters (encounters.ts).
+  boil: number; // seconds the generator has been cranked with every booth door shut
+  locked: number; // S.t until which its handle will not turn, after it overheated
 }
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.

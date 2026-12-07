@@ -189,6 +189,8 @@ function create() {
     grab(e: EventOf<'grab'>): void {
       if (isMe(e.x.by)) hud.say('Mini Biggs in hand.', 'toy', 2.5);
     },
+    // The encounters (the sim's encounters.ts).
+    overheat: (): void => hud.say('The generator overheated.', 'power', 4),
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
   // with a plain EventType could not.
