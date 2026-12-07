@@ -134,6 +134,7 @@ export interface Tally {
 // (`{ freeze: true }`), so S.dev is a Partial<Dev>, and a missing field reads as off everywhere the sim looks at it.
 export interface Dev {
   god: boolean;
+  off: Encounter[]; // the encounters switched off (ENCOUNTERS in encounters.ts); empty for all of them on
   power: boolean;
   freeze: boolean;
   wake: boolean;
@@ -141,6 +142,10 @@ export interface Dev {
   rot: number;
   dread: number;
 }
+
+// The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
+// that marks it, and the lore memos name them, so they stay as they are.
+export type Encounter = never; // none yet
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
