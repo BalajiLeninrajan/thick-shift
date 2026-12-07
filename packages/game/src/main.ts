@@ -4,6 +4,7 @@ import { dreadF, FINAL_NIGHT } from '@thick-shift/sim';
 import type { State } from '@thick-shift/sim/types';
 import { ambience, win } from './audio';
 import { errorText } from './dom';
+import { keepLocalCard } from './localcard';
 import { CATCH_S, client, game, LINGER_S } from './state';
 import type { FloorModule } from './types';
 import { syncOverlay } from './ui';
@@ -73,7 +74,10 @@ function preloadFloor(): void {
 function frame(): void {
   requestAnimationFrame(frame);
   const S = game.S;
-  if (S) reactToEvents(S);
+  if (S) {
+    reactToEvents(S);
+    keepLocalCard(S);
+  }
   syncOverlay();
   if (S?.phase === 'lobby') preloadFloor();
   if (S && S.phase !== 'lobby' && S.phase !== 'won') drawFloor();

@@ -6,6 +6,7 @@
 
 import { adoptFloor, commandFloor, joinFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { Command, State } from '@thick-shift/sim/types';
+import { forgetLocalCard } from './localcard';
 import { CLOSE, isCard, isState, type Mode, PROTOCOL, parse, TICK_MS, type TicketMessage } from './protocol';
 import { game, myPlayer, platform } from './state';
 
@@ -124,9 +125,10 @@ function playSolo(code: string, note: string): void {
   setInterval(() => stepFloor(sim, S, performance.now()), TICK_MS);
 }
 
-// Clear my record (the timecard). Only a room keeps one.
+// Clear my record (the timecard): the room's, for a signed-in player, or this browser's.
 export function forgetMe(): void {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'forget' }));
+  if (!platform.ticket) forgetLocalCard();
+  else if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'forget' }));
 }
 
 // What this guard does, to whoever runs the night: the room, or this page.
