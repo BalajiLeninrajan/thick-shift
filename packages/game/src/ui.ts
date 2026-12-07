@@ -118,7 +118,7 @@ function nightScreen(S: State): OverlayScreen {
   // The catch has the screen until client.holdUntil (see main.ts).
   const scaring = performance.now() < client.holdUntil;
   const ready = S.players.map(p => (p.ready ? 1 : 0)).join('');
-  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length, !!game.card, game.saved?.night].join('|');
+  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length, !!game.card, game.saved?.night, game.unlocked].join('|');
   const wire = (): void => {
     on('go', () => {
       unlockAudio();
@@ -146,12 +146,26 @@ function nightScreen(S: State): OverlayScreen {
               `<button class="btn btn-secondary" id="resume">Continue at night ${saved.night}</button>`,
             ]
           : ['', ''];
+    // A new run can start at any night the room has unlocked (the one after the furthest anyone there has survived).
+    const nights = Array.from({ length: game.unlocked }, (_, i) => i + 1);
+    const picker =
+      !S.run?.length && game.unlocked > 1
+        ? `<div class="cn-stack cn-gap-8"><span class="cn-meta">Start the run at</span><div class="segmented" id="nights">${nights
+            .map(n => `<button data-v="${n}" aria-pressed="${n === S.night}"><b>Night ${n}</b></button>`)
+            .join('')}</div>${S.night > 1 ? '<span class="cn-meta">A run that skips night 1 gets no run grade.</span>' : ''}</div>`
+        : '';
     const wireLobby = (): void => {
       wire();
       invite?.wire?.();
       on('tc', () => (client.timecard = 'you'));
       on('resume', () => pickRun(true));
       on('fresh', () => pickRun(false));
+      const picks = document.getElementById('nights');
+      if (picks)
+        picks.onclick = e => {
+          const n = Number((e.target as Element).closest('button')?.dataset.v);
+          if (n) pickRun(false, n);
+        };
     };
     return {
       key,
@@ -163,6 +177,7 @@ function nightScreen(S: State): OverlayScreen {
           .map(p => (p.ready ? `<span class="chip cn-text-green">${CHECK}${esc(p.name)}, ready</span>` : `<span class="chip">${esc(p.name)}</span>`))
           .join('')}</div>
         ${save && `<p class="cn-meta cn-m-0">${save}</p>`}
+        ${picker}
         ${waiting(S)}
         <ul class="cn-meta cn-m-0 ts-rules">${RULES.map(r => `<li>${r}</li>`).join('')}</ul>
         ${netBanner()}`,

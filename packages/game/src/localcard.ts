@@ -6,6 +6,9 @@ import { addCredit, nightCredit, type Timecard } from './protocol';
 import { game, platform } from './state';
 
 const KEY = 'tsCard';
+// The furthest night this page's guard has survived, which the room counts toward unlocks.
+export const localBest = (): number => read()?.bestNight ?? 0;
+
 function read(): Timecard | null {
   try {
     return JSON.parse(localStorage.getItem(KEY) || 'null') as Timecard | null;

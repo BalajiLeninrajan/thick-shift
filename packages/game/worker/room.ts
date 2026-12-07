@@ -3,9 +3,36 @@
 // whole state to everyone in the room. No browser runs a room's night, so one slow tab or connection holds up only
 // its own guard. An app's Worker hands requests to toRoom() and exports Room as its Durable Object.
 import { DurableObject } from 'cloudflare:workers';
-import { adoptFloor, commandFloor, DEFAULT_NAME, joinFloor, leaveFloor, newSim, newState, pickupFloor, runSave, type Sim, stepFloor } from '@thick-shift/sim';
+import {
+  adoptFloor,
+  commandFloor,
+  DEFAULT_NAME,
+  FINAL_NIGHT,
+  joinFloor,
+  leaveFloor,
+  newSim,
+  newState,
+  pickupFloor,
+  runSave,
+  type Sim,
+  stepFloor,
+} from '@thick-shift/sim';
 import type { CloseCode, Phase, Player, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, isForget, isPick, isTicket, isWhere, type Mode, nightCredit, PROTOCOL, parse, type SavedMessage, TICK_MS } from '../src/protocol';
+import {
+  CLOSE,
+  isBest,
+  isForget,
+  isPick,
+  isTicket,
+  isWhere,
+  type Mode,
+  nightCredit,
+  PROTOCOL,
+  parse,
+  type SavedMessage,
+  TICK_MS,
+  type UnlockedMessage,
+} from '../src/protocol';
 import { capture, captureException, type PostHogEnv } from './posthog';
 import { addCredits, type Credit, forget, readCard } from './records';
 import { dropSave, readSave, type Saved, writeSave } from './saves';
@@ -42,11 +69,13 @@ const isMode = (m: string | null): m is Mode => m === 'make' || m === 'join' || 
 // Each socket's guard, kept on the socket so it outlasts the object sleeping between nights (hibernation). gone: its
 // leaving has been handled, or the same guard came back on a new socket before the room saw this one close. pid: the
 // player id from the page's ticket, once the room has checked it. at: when the room last credited their time (record).
+// best: the furthest night they have survived, from their record or, with no ticket, their page (unlocks).
 interface Attachment {
   id: string;
   gone?: boolean;
   pid?: string;
   at?: number;
+  best?: number;
 }
 function att(ws: WebSocket): Attachment {
   const a: Attachment | null = ws.deserializeAttachment(); // typed any
@@ -215,7 +244,11 @@ export class Room extends DurableObject<RoomEnv> {
       return;
     }
     if (isPick(c)) {
-      void this.pick(c.saved);
+      void this.pick(c.saved, c.night);
+      return;
+    }
+    if (isBest(c)) {
+      if (!att(ws).pid) this.best(ws, c.n);
       return;
     }
     if (isForget(c)) {
@@ -264,10 +297,39 @@ export class Room extends DurableObject<RoomEnv> {
   }
 
   // From the lobby, whoever is there: carry on the channel's saved run, or start a new one.
-  async pick(saved: boolean): Promise<void> {
+  async pick(saved: boolean, night: number): Promise<void> {
     const s = saved ? await this.channelSave().catch((e: unknown) => void this.report('pick', e)) : null;
-    if (saved && !s) return;
-    if (this.night && pickupFloor(this.night.sim, this.night.S, s?.night ?? 1, s?.save)) this.changed();
+    if ((saved && !s) || (!saved && night > this.unlocked())) return;
+    if (this.night && pickupFloor(this.night.sim, this.night.S, s?.night ?? night, s?.save)) this.changed();
+  }
+
+  /* ---------- unlocks ---------- */
+
+  // A new run can start at any night up to the one after the furthest any guard in the room has survived, so a friend
+  // who joins late can drop into night 4 with a crew that has got there.
+  unlocked(): number {
+    return Math.min(FINAL_NIGHT, 1 + Math.max(0, ...this.open().map(ws => att(ws).best ?? 0)));
+  }
+  // A guard's furthest night survived, from their record, their page or a night just won. They hear what the room has
+  // unlocked, and so does everyone else if that moved.
+  best(ws: WebSocket, n: number): void {
+    if (!Number.isInteger(n) || n < 0 || n > FINAL_NIGHT) return;
+    const was = this.unlocked(),
+      a = att(ws);
+    if (n > (a.best ?? 0)) ws.serializeAttachment({ ...a, best: n } satisfies Attachment);
+    const now = this.unlocked();
+    this.broadcast(JSON.stringify({ t: 'unlocked', night: now } satisfies UnlockedMessage), now === was ? [ws] : this.open());
+  }
+  // A night just ended: whoever survived it has got at least that far, signed in or not.
+  survived(): void {
+    const S = this.night?.S,
+      run = S?.run ?? [],
+      r = run.at(-1);
+    if (!r) return;
+    for (const ws of this.open()) {
+      const g = r.counts.guards[att(ws).id];
+      if (g) this.best(ws, nightCredit(r, g, run).bestNight);
+    }
   }
 
   // A night just ended. At 6 AM the channel's save moves on to the next night; once the run is over it goes.
@@ -289,7 +351,13 @@ export class Room extends DurableObject<RoomEnv> {
   // Sends a guard their timecard and their server's board, if they are signed in.
   card(ws: WebSocket, pid: string | undefined): Promise<void> {
     const db = this.env.DB;
-    return db && pid ? this.reply(ws, 'card', () => readCard(db, pid, this.guild)) : Promise.resolve();
+    return db && pid
+      ? this.reply(ws, 'card', async () => {
+          const c = await readCard(db, pid, this.guild);
+          this.best(ws, c.me?.bestNight ?? 0);
+          return c;
+        })
+      : Promise.resolve();
   }
 
   // Clear my record. Time from now on starts a new one.
@@ -321,6 +389,7 @@ export class Room extends DurableObject<RoomEnv> {
     if (a.gone) return; // an error and a close can both arrive for one socket, and a replaced one was handled
     this.record(this.phase, [ws]);
     ws.serializeAttachment({ ...att(ws), gone: true });
+    if (a.best) this.broadcast(JSON.stringify({ t: 'unlocked', night: this.unlocked() } satisfies UnlockedMessage));
     try {
       ws.close();
     } catch {
@@ -409,8 +478,10 @@ export class Room extends DurableObject<RoomEnv> {
       const { run: _run, ...rest } = s;
       s = rest;
     }
-    const msg = JSON.stringify({ t: 's', s } satisfies StateMessage);
-    for (const ws of this.open())
+    this.broadcast(JSON.stringify({ t: 's', s } satisfies StateMessage));
+  }
+  broadcast(msg: string, socks = this.open()): void {
+    for (const ws of socks)
       try {
         ws.send(msg);
       } catch {
@@ -427,7 +498,10 @@ export class Room extends DurableObject<RoomEnv> {
     const was = this.phase;
     this.phase = S.phase;
     this.record(was);
-    if (was === 'play') this.keep();
+    if (was === 'play') {
+      this.keep();
+      this.survived();
+    }
     if (S.phase === 'play') this.track('night_started', {});
     else if (was === 'play') this.track('night_ended', { outcome: S.phase, killer: S.killer, ...payOf(S) });
   }

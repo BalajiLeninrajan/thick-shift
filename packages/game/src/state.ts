@@ -13,6 +13,7 @@ export interface Game {
   error: GameError | null;
   card: CardMessage | null;
   saved: SavedMessage | null;
+  unlocked: number;
 }
 
 // game: the session. S is the state the room runs and sends (net.ts), or that this page runs itself in a night
@@ -27,6 +28,7 @@ export const game: Game = {
   error: null, // { title, detail } when the session cannot continue
   card: null, // a signed-in player's timecard and their server's board, as the room last sent them
   saved: null, // the channel's saved run, as the room said when the page came in, or null for none
+  unlocked: 1, // the latest night a new run can start at, as the room last said
 };
 
 // game.S, for code that runs only once a room exists: the floor's frame and the guard's own controls. Code that
