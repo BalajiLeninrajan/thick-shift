@@ -3,8 +3,9 @@
 
 import { clockF } from '@thick-shift/sim';
 import { defined } from '@thick-shift/sim/check';
-import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/config';
-import type { State, Tally } from '@thick-shift/sim/types';
+import { DEFAULT_NAME, FINAL_NIGHT, MASC, MASCOTS, NAME_MAX } from '@thick-shift/sim/config';
+import type { NightCounts } from '@thick-shift/sim/stats';
+import type { State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId } from './dom';
 import { host, join, send } from './net';
@@ -99,16 +100,24 @@ const RULES = [
   '<b>Torch the mascots.</b> The beam holds them back while the battery lasts.',
   "<b>Don't get touched.</b> A friend can peel you up. Everyone flat ends the night.",
 ];
-// The night's tallies as a list: S.tally for one night, S.total for the run (see packages/sim/src/sim.ts).
-// Flats are grouped by guard, with who did it for a night and a count for the run.
-function floorStats(t: Tally, run?: boolean): string {
-  const flats = Object.entries(Object.groupBy(t.flats, ([name]) => name))
-    .map(([name, by = []]) => `${esc(name)} ${run ? by.length : `(${by.map(([, i]) => esc(MASC[i].name)).join(', ')})`}`)
+// The night's counts as a list (S.tally, packages/sim/src/count.ts), with who flattened each guard.
+function floorStats(c: NightCounts): string {
+  const guards = Object.values(c.guards);
+  const flats = guards
+    .filter(g => g.flats.some(n => n > 0))
+    .map(
+      g =>
+        `${esc(g.name)} (${MASCOTS.filter(i => g.flats[i] > 0)
+          .map(i => esc(MASC[i].name))
+          .join(', ')})`
+    )
     .join(', ');
-  const peels = Object.entries(Object.groupBy(t.peels, name => name))
-    .map(([name, by = []]) => `${esc(name)}${by.length > 1 || run ? ` ${by.length}` : ''}`)
+  const peels = guards
+    .filter(g => g.peels > 0)
+    .map(g => `${esc(g.name)}${g.peels > 1 ? ` ${g.peels}` : ''}`)
     .join(', ');
-  return `<dl class="kv"><dt>Faults fixed</dt><dd class="cn-tabular">${t.fixed}</dd><dt>Left to burn</dt><dd class="cn-tabular">${t.burnt}</dd>
+  const fixed = guards.reduce((n, g) => n + g.fixed, 0);
+  return `<dl class="kv"><dt>Faults fixed</dt><dd class="cn-tabular">${fixed}</dd><dt>Left to burn</dt><dd class="cn-tabular">${c.crew.burnt}</dd>
     <dt>Flattened</dt><dd>${flats || 'Nobody'}</dd><dt>Peeled a friend up</dt><dd>${peels || 'Nobody'}</dd></dl>`;
 }
 
@@ -162,7 +171,7 @@ function nightScreen(S: State): OverlayScreen {
     const tally = defined(S.tally, "the night's tally");
     const note = S.players.some(p => p.flat)
       ? 'Anyone still down gets back up at dawn.'
-      : tally.flats.length
+      : Object.values(tally.guards).some(g => g.flats.some(n => n > 0))
         ? 'Everyone made it back up.'
         : 'Nobody got flattened.';
     return {
@@ -183,7 +192,7 @@ function nightScreen(S: State): OverlayScreen {
       <h1 class="ts-logo">Shift over</h1>
       <p class="lede cn-m-0">You walked all ${FINAL_NIGHT} nights at the Mascot Depot.</p>
       <p class="cn-meta cn-m-0">The sun is up and the mascots are back on their stage. Guards: ${who}</p>
-      ${floorStats(defined(S.total, "the run's tally"), true)}
+      ${floorStats(defined(S.tally, "the last night's tally"))}
       <p class="cn-meta cn-m-0">${S.deaths ? `The whole crew went down ${S.deaths === 1 ? 'once' : `${S.deaths} times`} along the way.` : 'The whole crew never went down at once.'}</p>
       ${waiting(S)}
       ${netBanner()}`,

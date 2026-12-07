@@ -38,6 +38,7 @@
 // win 68 to 90% of night 1s and 3 to 33% of night 3s (see "Balance" in docs/internals.md).
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
+import { closeNight, countBullseye, countReturned, countStep, openNight, tallyEvent } from './count.ts';
 import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, lastLight, onCrash, onHour, stepEncounters } from './encounters.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
@@ -90,7 +91,6 @@ import type {
   Rng,
   SimEvent,
   State,
-  Tally,
 } from './types.ts';
 
 // Tuning. Clients read some of these to draw bars and prompts.
@@ -390,8 +390,10 @@ const isActive = (S: NightState, m: Mascot) =>
 // Events with nothing to say take no x, and the rest must give theirs. The entry always has the key x, as it always
 // has, even when it is undefined.
 export function emit<K extends EventType>(S: LobbyState, type: K, ...[x]: EventData[K] extends undefined ? [] : [x: EventData[K]]): void {
-  S.evs.push({ id: ++S.evId, type, x } as SimEvent);
+  const e = { id: ++S.evId, type, x } as SimEvent;
+  S.evs.push(e);
   if (S.evs.length > 10) S.evs.shift();
+  tallyEvent(S, e); // the pay stub's counts (count.ts)
 }
 
 /* ---------- the night ---------- */
@@ -422,20 +424,6 @@ export function newSim(opts: SimOptions): Sim {
 // The balance harness reads what a mascot is after. Nothing in the game does.
 // i: an index into S.m, and there is a brain for each.
 export const brainOf = (sim: Sim, i: number): Brain => defined(sim.brains[i], `mascot ${i}'s brain`);
-
-// What the end screens count: faults fixed and faults left to burn as numbers, flats as [guard, mascot index], peels as the peeler's name.
-// S.tally is this night's, S.total the whole run's.
-const newTally = (): Tally => ({ fixed: 0, burnt: 0, flats: [], peels: [] });
-const tallies = (S: NightState) => [S.tally, S.total];
-const count = (S: NightState, key: 'fixed' | 'burnt', n: number) => {
-  for (const t of tallies(S)) t[key] += n;
-};
-const recordFlat = (S: NightState, entry: [name: string, by: MascotIndex]) => {
-  for (const t of tallies(S)) t.flats.push(entry);
-};
-const recordPeel = (S: NightState, name: string) => {
-  for (const t of tallies(S)) t.peels.push(name);
-};
 
 const guards = (sim: Sim) => Object.values(sim.players);
 export const standing = (S: NightState) => S.players.filter(p => !p.flat);
@@ -542,14 +530,13 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
   // often, crossing the building past each other instead of each taking the nearest.)
   S.faults = BOXES.map(() => null);
   sim.nextFault = FAULT.first + (n === 1 ? 6 : 0) + rnd(sim, 0, 6);
-  S.tally = newTally();
-  S.total ||= newTally();
   const all = guards(sim);
   spreadPages(sim.rng, S, n, all);
   S.players = all.map((p, i) => {
     placeGuard(p, i);
     return p;
   });
+  openNight(S);
   // Fisher-Yates.
   const spots = BATTERY_SPOTS.map((_, i) => i);
   for (let i = spots.length - 1; i > 0; i--) {
@@ -584,6 +571,8 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
   // A night saved before the log has none of it.
   S.papers ||= [];
   S.pinned ||= [];
+  // A night saved before the pay stub has the old tally, so its counts start now.
+  if (!S.tally?.crew) openNight(S);
   adoptEncounters(S);
   sim.brains = S.m.map(m => {
     const b: Brain = { ...newBrain(sim), last: { x: m.x, z: m.z }, cool: m.i === GREG ? CHARGE_GAP : 0, noCatch: S.t + CATCH_GAP, woke: m.st !== 'rest' };
@@ -612,7 +601,7 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
 
 // Back to night 1 with the run's counts cleared.
 export function restartFloor(sim: Sim, S: State): void {
-  Object.assign(S, { deaths: 0, total: newTally(), papers: [], pinned: [] });
+  Object.assign(S, { deaths: 0, papers: [], pinned: [] });
   startFloorNight(sim, S, 1);
 }
 
@@ -658,7 +647,6 @@ function stepFaults(sim: Sim, S: NightState, dt: number) {
   for (const f of S.faults)
     if (f && !f.burnt && faultLeft(S, f) <= 0) {
       f.burnt = true;
-      count(S, 'burnt', 1);
       emit(S, 'burn');
     }
 }
@@ -873,7 +861,10 @@ function flyToys(sim: Sim, S: NightState, dt: number) {
     if (hit) {
       const b = brainOf(sim, hit.i);
       // A charge or a wind-up it knocks Greg out of is spent, as one that ends in a wall is.
-      if (hit.st === 'windup' || hit.st === 'charge') b.cool = CHARGE_GAP;
+      if (hit.st === 'windup' || hit.st === 'charge') {
+        b.cool = CHARGE_GAP;
+        countBullseye(S, s.by);
+      }
       hit.st = 'stun';
       Object.assign(b, { timer: TOY.stun, wise: S.t + TOY.wise, tgt: null, reach: null, path: [] });
       Object.assign(s, { x: hit.x, z: hit.z, land: S.t });
@@ -1009,7 +1000,6 @@ function flatten(sim: Sim, S: NightState, p: Guard, m: Mascot, b: Brain) {
   if (S.dev?.god) return;
   spendCharge(m, b);
   Object.assign(p, { flat: true, on: false, ph: false, flatBy: m.i, act: '', hid: -1 });
-  recordFlat(S, [p.name, m.i]);
   dropPage(S, p);
   emit(S, 'flat', { id: p.id, by: m.i, x: p.x, z: p.z });
   p.bat *= FLAT_BAT;
@@ -1029,6 +1019,7 @@ function endNight(S: NightState, by: MascotIndex | -1) {
   S.killer = by;
   S.deaths++;
   emit(S, 'scare');
+  closeNight(S);
 }
 
 // Touching is being within F.CATCH with no wall between: a table between does not save anyone. One that has just
@@ -1641,10 +1632,12 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
     if (hour >= 6) {
       S.phase = S.night >= FINAL_NIGHT ? 'won' : 'win';
       emit(S, 'win');
+      closeNight(S);
       return;
     }
     onHour(S, hour);
   }
+  countStep(S, dt, F.HOUR);
   stepFaults(sim, S, dt);
   stepEncounters(sim, S, dt);
   drainPower(S, dt);
@@ -1733,7 +1726,6 @@ export function actFloor(sim: Sim, state: State, pid: string, a: Action): void {
       const box = i === undefined ? undefined : BOXES[i];
       if (i === undefined || !box || !S.faults[i] || !near(box)) return;
       S.faults[i] = null;
-      count(S, 'fixed', 1);
       emit(S, 'fix', { i, by: p.id, x: box.x, z: box.z });
       noise(sim, S, p.x, p.z, 16, 0.5); // the clunk of the lights coming back
       return;
@@ -1768,6 +1760,7 @@ export function actFloor(sim: Sim, state: State, pid: string, a: Action): void {
       if (!t || S.t < t.land || !near(t)) return;
       S.toys = S.toys.filter(o => o !== t);
       p.toy = true;
+      countReturned(S, p.id, t.by);
       emit(S, 'grab', { by: p.id, x: t.x, z: t.z });
       return;
     }
@@ -1815,7 +1808,6 @@ export function actFloor(sim: Sim, state: State, pid: string, a: Action): void {
       const other = S.players.find(q => q.id === a.id);
       if (other?.flat && near(other)) {
         Object.assign(other, { flat: false, flatBy: -1, safe: S.t + 4 });
-        recordPeel(S, p.name);
         emit(S, 'peel', { id: other.id, by: p.id, x: other.x, z: other.z });
       }
       return;

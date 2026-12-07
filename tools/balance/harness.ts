@@ -1638,7 +1638,13 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
     });
   }
   if (calm >= 20) out.calms++;
-  Object.assign(out, { win: S.phase === 'win' || S.phase === 'won', t: S.t, power: S.power, burnt: S.tally.burnt, fixed: S.tally.fixed });
+  Object.assign(out, {
+    win: S.phase === 'win' || S.phase === 'won',
+    t: S.t,
+    power: S.power,
+    burnt: S.tally.crew.burnt,
+    fixed: Object.values(S.tally.guards).reduce((n, g) => n + g.fixed, 0),
+  });
   if (S.phase === 'play') fail(`the night did not end`);
   return out;
 }

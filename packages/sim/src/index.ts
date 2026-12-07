@@ -9,4 +9,5 @@ export * from './map.ts';
 export * from './random.ts';
 export * from './session.ts';
 export * from './sim.ts';
+export * from './stats.ts';
 export type * from './types.ts';

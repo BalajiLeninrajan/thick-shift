@@ -38,6 +38,8 @@ packages/sim/           the simulation as plain TypeScript, with no DOM and no t
   src/sim.ts            the night: newSim, startFloorNight, stepFloor, actFloor, adoptFloor
   src/session.ts        joining, leaving and checking every command; what the room and a solo page run
   src/log.ts            the lost log's pages and the keepsakes: where they turn up, carrying one, pinning it to the board
+  src/count.ts          what a night counts for the pay stub (S.tally)
+  src/stats.ts          the shapes of the counts and results, shared with the player records; types and constants
   src/check.ts          defined() and assert(), for a value that is there by construction
   src/random.ts         the seeded random numbers
   src/types.ts          the state S and every message net.ts sends and receives
@@ -94,7 +96,11 @@ The room saves `S` to its storage whenever it changes between nights and every t
 
 ## Winning
 
-A run is five nights (`FINAL_NIGHT` in the sim's `config.ts`). Surviving a night sets `S.phase` to `'win'` and offers the next one; surviving the last sets it to `'won'`, which shows the run's tallies (`S.total`, `S.deaths`). Everyone flat at once sets `'dead'` and retries the same night, so the tallies carry across attempts.
+A run is five nights (`FINAL_NIGHT` in the sim's `config.ts`). Surviving a night sets `S.phase` to `'win'` and offers the next one; surviving the last sets it to `'won'`. Everyone flat at once sets `'dead'` and retries the same night (`S.deaths` counts how often).
+
+## The pay stub
+
+Each night ends with a pay stub instead of a score. `count.ts` keeps `S.tally` through the night: per guard, by id (faults fixed, peels, flattenings by mascot, toys thrown and picked up, hits on Greg, close shaves, log pages pinned to the board, whether the torch went on, and seconds worked, in the booth with a door shut and at the desk), for the crew (faults burnt, ceiling lost, door-seconds), a sample of power and ceiling every sixth of an hour (36 a night) and marks for the graph (faults, burns, flattenings, the power going and coming back). Most of it comes off the events as `emit()` adds them (`tallyEvent`); the rest is timers in `countStep`. Nothing in the sim reads it, so it cannot change how a night goes.
 
 ## The rules
 
@@ -205,7 +211,7 @@ Input is in `three/player.ts`. The mouse is captured on the first click. Esc rel
 
 The lobby lists the rules, where every guard reads them while the others join. In the night there are no tutorial tips: the toasts only say what just happened, and the controls are on the click-to-play panel and the pause screen.
 
-The end screens are in `ui.ts`. They read `S.tally` (this night) and `S.total` (the run), which `sim.ts` fills: faults fixed and faults left to burn, who was flattened and by which mascot, and who peeled someone up.
+The end screens are in `ui.ts`. They read `S.tally`: faults fixed and faults left to burn, who was flattened and by which mascot, and who peeled someone up.
 
 ## Sound in the building
 
