@@ -1,5 +1,6 @@
 // What is written on the paper in the booth. Head office's memos name only rules and events the game has.
 
+import type { NightState } from '@thick-shift/sim/types';
 import type { Readable } from './types';
 
 // The page left in the logbook on the camera desk: the last thing Wes wrote, for the crew, and all the help the
@@ -16,12 +17,6 @@ const MEMOS = [
   'Head office will inspect the costume rack in the morning. Please make sure everything is accounted for.',
 ] as const;
 const memoFor = (night: number): string => MEMOS[Math.min(night, MEMOS.length) - 1] ?? MEMOS[0];
-
-// Each paper as the use prompt names it, and the heading and text the reading panel shows on a night.
-export const PAPERS: Record<Readable, { name: string; head: (night: number) => string; text: (night: number) => string }> = {
-  log: { name: 'the logbook', head: () => 'Logbook, last page', text: () => LOG_PAGE },
-  fax: { name: 'the fax', head: night => `Head office, night ${night}`, text: memoFor },
-};
 
 // The rest of Wes's log, by shift: the pages packages/sim/src/log.ts spreads round the building.
 const PAGES: Record<number, string> = {
@@ -59,3 +54,27 @@ const PAGES: Record<number, string> = {
 };
 // A page's first sentence, for the toast when someone picks it up.
 export const firstLine = (shift: number): string => (PAGES[shift] ?? '').split('. ')[0] ?? '';
+
+// The threads the board's red string follows, each a list of shifts in order: the waving, the costume rack, the
+// wiring, and Wes's own life.
+export const THREADS: readonly number[][] = [
+  [2, 18, 29],
+  [12, 27, 28, 30],
+  [8, 32],
+  [7, 11, 13, 14, 17, 21, 24],
+];
+
+// Each paper as the use prompt names it, and the heading and text the reading panel shows.
+export const PAPERS: Record<Readable, { name: string; head: (S: NightState) => string; text: (S: NightState) => string }> = {
+  log: { name: 'the logbook', head: () => 'Logbook, last page', text: () => LOG_PAGE },
+  fax: { name: 'the fax', head: S => `Head office, night ${S.night}`, text: S => memoFor(S.night) },
+  board: {
+    name: 'the board',
+    head: () => 'The board',
+    text: S =>
+      S.pinned
+        .toSorted((a, b) => a - b)
+        .map(id => `Shift ${id}. ${PAGES[id]}`)
+        .join('\n\n') || 'Nothing pinned yet.',
+  },
+};

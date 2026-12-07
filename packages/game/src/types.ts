@@ -57,8 +57,10 @@ export type Target = { at: Point; label: string; hold: number } & (
   | { what: 'crank' | 'charge' | 'carton' | 'cams' | 'pin'; i?: never; k?: never; id?: never }
   | { what: 'read'; id: Readable; i?: never; k?: never }
 );
-// The paper on the camera desk a guard can read (desk.ts): the logbook's last page, and tonight's fax.
-export type Readable = keyof typeof PAPER_AT;
+// The paper on the camera desk (desk.ts): the logbook's last page, and tonight's fax.
+export type DeskPaper = keyof typeof PAPER_AT;
+// What a guard can read: those, and the board in the booth with every page pinned to it.
+export type Readable = DeskPaper | 'board';
 
 // This guard as their own browser has them (player.me), ahead of what the room sends back. yaw 0 faces south (+z).
 // Read by the HUD, touch, sound, outline, the actors, the phone and the slats; only player.ts writes it, apart from

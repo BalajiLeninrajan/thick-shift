@@ -4,19 +4,35 @@
 // kit when that arrives; if it never does, the stand-ins are the game.
 
 import { lightsF } from '@thick-shift/sim';
-import { isNight, isPlaced } from '@thick-shift/sim/check';
+import { defined, isNight, isPlaced } from '@thick-shift/sim/check';
 import { DOORS } from '@thick-shift/sim/config';
 import { GEN_BACK } from '@thick-shift/sim/dressing';
-import { BATTERY_SPOTS, BOOTH, BOXES, CHARGER, DOOR_H, DOORWAYS, DUCTS, doorwayOf, GENERATOR, PANELS, ROOMS3, roomAt, WALL_MAP } from '@thick-shift/sim/map';
+import {
+  BATTERY_SPOTS,
+  BOARD,
+  BOOTH,
+  BOXES,
+  CHARGER,
+  DOOR_H,
+  DOORWAYS,
+  DUCTS,
+  doorwayOf,
+  GENERATOR,
+  PANELS,
+  ROOMS3,
+  roomAt,
+  WALL_MAP,
+} from '@thick-shift/sim/map';
 import type { DoorKey, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
+import { THREADS } from '../../lore';
 import type { WorldParts } from '../../types';
-import { buildDesk } from './desk';
+import { buildDesk, sheet } from './desk';
 import { createPages } from './pages';
 import { prop } from './props';
 import { floorY } from './shell';
 import { roomData } from './sight';
-import { canvas } from './tex';
+import { canvas, rand } from './tex';
 
 const AMBER = 0xffb040,
   SPARK = 0xff7a20,
@@ -78,6 +94,74 @@ async function upgrade(group: THREE.Object3D, name: string, lamp?: THREE.Materia
       }
     });
   return model;
+}
+
+// The corkboard on the booth's back wall, where the crew puts the log back together: a pin for every page out in the
+// building or in someone's hands, a page on each one that has been pinned, in shift order along the top row and then
+// the bottom, and red string between pinned pages on one thread. Nothing on it says what any of it means.
+function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState): void } {
+  const W = 1024,
+    H = 768,
+    c = canvas(W, H),
+    cork = canvas(W, H),
+    r = rand(41),
+    tex = new THREE.CanvasTexture(c.canvas),
+    page = sheet(false).image;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cork.fillStyle = '#9c6b3f';
+  cork.fillRect(0, 0, W, H);
+  for (let i = 0; i < 6000; i++) {
+    cork.fillStyle = r() < 0.5 ? '#7d5230' : '#b58556';
+    cork.fillRect(r() * W, r() * H, 1 + r() * 3, 1 + r() * 3);
+  }
+  cork.strokeStyle = '#4a3220';
+  cork.lineWidth = 28;
+  cork.strokeRect(14, 14, W - 28, H - 28);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.05), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+  face.position.z = 0.02;
+  mount(scene, 'board', BOARD, 1.45).add(face);
+  // Where slot i's pin goes in: four along the top, four along the bottom, the middle left clear.
+  const pin = (i: number): Point => ({ x: 150 + (i % 4) * 241, z: i < 4 ? 70 : 540 });
+  let drawn = '';
+  return {
+    face,
+    update(S) {
+      // The pages out change only when a night starts, and the pinned ones only grow, so these two say when to redraw.
+      const key = `${S.night}|${S.pinned.length}`;
+      if (key === drawn) return;
+      drawn = key;
+      const out = [...S.pinned, ...S.papers.map(q => q.id), ...S.players.flatMap(p => (p.paper === undefined ? [] : [p.paper]))].sort((a, b) => a - b);
+      c.drawImage(cork.canvas, 0, 0);
+      const up = new Map(out.flatMap((id, i) => (S.pinned.includes(id) ? [[id, pin(i)] as const] : [])));
+      for (const [id, at] of up) {
+        c.save();
+        c.translate(at.x, at.z + 80);
+        c.rotate((((id * 37) % 11) - 5) * 0.012);
+        c.drawImage(page, -64, -80, 128, 160);
+        c.restore();
+      }
+      c.strokeStyle = '#d02a1c';
+      c.lineWidth = 4;
+      for (const thread of THREADS) {
+        const on = thread.flatMap(id => up.get(id) ?? []);
+        for (let k = 1; k < on.length; k++) {
+          const a = defined(on[k - 1], 'a pinned page'),
+            b = defined(on[k], 'a pinned page');
+          c.beginPath();
+          c.moveTo(a.x, a.z);
+          c.quadraticCurveTo((a.x + b.x) / 2, Math.max(a.z, b.z) + 70, b.x, b.z);
+          c.stroke();
+        }
+      }
+      c.fillStyle = '#b3261e';
+      for (const at of out.map((_, i) => pin(i))) {
+        c.beginPath();
+        c.arc(at.x, at.z, 9, 0, Math.PI * 2);
+        c.fill();
+      }
+      tex.needsUpdate = true;
+    },
+  };
 }
 
 // The floor plan on the booth wall: a dot for every guard, a red lamp for
@@ -291,6 +375,7 @@ export function createUsables(scene: THREE.Scene): {
 
   // the boxes, nearest the camera first as of the last frame
   const updateMap = wallMap(scene),
+    board = corkboard(scene),
     loose = createPages(scene),
     order = boxes.slice();
   return {
@@ -301,7 +386,7 @@ export function createUsables(scene: THREE.Scene): {
       gen,
       dock,
       panels: { L: panels.L.g, V: panels.V.g, R: panels.R.g },
-      papers: buildDesk(scene),
+      papers: { ...buildDesk(scene), board: board.face },
       pages: loose.meshes,
     },
     // inView: the rooms that might be seen from the camera (sight.ts).
@@ -309,6 +394,7 @@ export function createUsables(scene: THREE.Scene): {
       if (!isNight(S)) return; // the lobby has no faults or batteries to show
       updateMap(S, t);
       loose.update(S);
+      board.update(S);
       for (const { g, room } of placed) g.visible = inView.has(room);
       const pulse = 0.6 + 0.4 * Math.sin(t * 6);
       // A short: bursts of light at random, never steady.

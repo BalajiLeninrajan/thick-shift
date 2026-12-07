@@ -4,11 +4,17 @@
 
 import { PAPER_AT } from '@thick-shift/sim/map';
 import * as THREE from 'three';
-import type { Readable } from '../../types';
+import type { DeskPaper } from '../../types';
 import { canvas, rand } from './tex';
 
-// A page of marks: handwriting in rows, or type under a black head office bar.
+// A page of marks: handwriting in rows, or type under a black head office bar. Painted once each and shared.
+const sheets = new Map<boolean, THREE.CanvasTexture>();
 export function sheet(typed: boolean): THREE.CanvasTexture {
+  const t = sheets.get(typed) ?? paint(typed);
+  sheets.set(typed, t);
+  return t;
+}
+function paint(typed: boolean): THREE.CanvasTexture {
   const c = canvas(128, 160),
     r = rand(typed ? 31 : 32);
   c.fillStyle = typed ? '#ecebe6' : '#e6dcc4';
@@ -33,8 +39,8 @@ export function sheet(typed: boolean): THREE.CanvasTexture {
 
 // Lay both on the desk model's own paper: the page on the open logbook, the memo on the pile at the left end. Returns
 // each by what it is, for outline.ts to edge.
-export function buildDesk(scene: THREE.Scene): Record<Readable, THREE.Object3D> {
-  const lay = (id: Readable, y: number, turn: number): THREE.Mesh => {
+export function buildDesk(scene: THREE.Scene): Record<DeskPaper, THREE.Object3D> {
+  const lay = (id: DeskPaper, y: number, turn: number): THREE.Mesh => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.2), new THREE.MeshStandardMaterial({ map: sheet(id === 'fax'), roughness: 0.9 }));
     m.rotation.set(-Math.PI / 2, 0, turn);
     m.position.set(PAPER_AT[id].x, y, PAPER_AT[id].z);

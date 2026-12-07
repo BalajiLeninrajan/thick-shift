@@ -459,8 +459,9 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     list.push({ what: 'crank', at: GENERATOR, label: S.power >= 100 ? 'The generator is full' : 'Crank the generator', hold: S.power >= 100 ? 0 : -1 });
     if (S.power > 0 && mine.bat < 1) list.push({ what: 'charge', at: CHARGER, label: 'Charge the torch', hold: -1 });
     if (S.power > 0) list.push({ what: 'cams', at: DESK, label: 'Watch the cameras', hold: 0 });
-    for (const id of ['log', 'fax'] as const)
-      list.push({ what: 'read', id, at: PAPER_AT[id], label: me.read === id ? `Put ${PAPERS[id].name} down` : `Read ${PAPERS[id].name}`, hold: 0 });
+    // With empty hands the board is for reading, and with a page in them for pinning it (below).
+    for (const id of mine.paper === undefined ? (['log', 'fax', 'board'] as const) : (['log', 'fax'] as const))
+      list.push({ what: 'read', id, at: id === 'board' ? BOARD : PAPER_AT[id], label: me.read === id ? 'Stop reading' : `Read ${PAPERS[id].name}`, hold: 0 });
     // Any Mini Biggs on the floor, into empty hands.
     if (!mine.toy) for (const t of S.toys) if (S.t >= t.land) list.push({ what: 'toy', id: t.id, at: t, label: 'Pick up the Mini Biggs', hold: 0 });
     // The log's pages on the floor, into empty hands, and the one in hand onto the board.

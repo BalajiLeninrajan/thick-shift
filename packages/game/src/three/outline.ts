@@ -15,7 +15,7 @@
 import { faultLeft } from '@thick-shift/sim';
 import { defined, isNight } from '@thick-shift/sim/check';
 import { DOORS } from '@thick-shift/sim/config';
-import { BATTERY_SPOTS, CHARGER, dist, GENERATOR, PANELS, TOY_BOX } from '@thick-shift/sim/map';
+import { BATTERY_SPOTS, BOARD, CHARGER, dist, GENERATOR, PANELS, TOY_BOX } from '@thick-shift/sim/map';
 import type { Point, State } from '@thick-shift/sim/types';
 import type { Object3D } from 'three';
 import { game, myPlayer } from '../state';
@@ -57,6 +57,7 @@ export function createOutlines(parts: WorldParts, actors: Actors) {
       case 'page':
         return parts.pages.get(aim.id);
       case 'pin':
+        return parts.papers.board;
       case 'hide':
         return null;
     }
@@ -91,6 +92,7 @@ export function createOutlines(parts: WorldParts, actors: Actors) {
         if ((S.toyBox ?? 0) > 0) faint(actors.plush.carton, TOY_BOX);
       }
       if (myPlayer(S)?.paper === undefined) for (const q of S.papers || []) faint(parts.pages.get(q.id), q);
+      else faint(parts.papers.board, BOARD);
       if (S.power > 0) {
         faint(parts.dock, CHARGER);
         for (const k of DOORS) faint(parts.panels[k], PANELS[k]);

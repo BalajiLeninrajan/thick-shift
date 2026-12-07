@@ -755,9 +755,9 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
       const t = me.target;
       dot.hidden = me.flat || me.paused;
       paper.hidden = !me.read;
-      if (me.read) {
-        set(paperHead, PAPERS[me.read].head(S.night));
-        set(paperText, PAPERS[me.read].text(S.night));
+      if (me.read && isNight(S)) {
+        set(paperHead, PAPERS[me.read].head(S));
+        set(paperText, PAPERS[me.read].text(S));
       }
       prompt.hidden = !t || !!me.task;
       if (t) {
