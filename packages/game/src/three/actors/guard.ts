@@ -40,7 +40,7 @@ const MAT = {
 };
 
 // The contract's guard parts, built from capsules. Shown until guard.glb loads, and if it never does.
-function standIn(): THREE.Object3D {
+export function standIn(): THREE.Object3D {
   const node = (
     name: string,
     parent: THREE.Object3D | null,
@@ -83,7 +83,7 @@ function boxIn(arm: THREE.Object3D, keep: (m: THREE.Mesh) => boolean): THREE.Box
 }
 
 // Where the left hand is: just above the lowest point of arm_L, where the phone goes.
-function handOn(model: THREE.Object3D): THREE.Object3D | null {
+export function handOn(model: THREE.Object3D): THREE.Object3D | null {
   const arm = model.getObjectByName('arm_L');
   if (!arm) return null;
   const box = boxIn(arm, () => true),

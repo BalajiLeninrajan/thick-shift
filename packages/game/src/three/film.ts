@@ -1,13 +1,15 @@
 // How the run ended (the sim's ending.ts), as a film in place of the game: the same renderer and the same last pass
 // (post.ts), so it has the game's grain and colour, but drawn at FPS frames a second behind black bars, as the cut
-// scenes of the turn of the century were. Each ending is a reel, film/fire.ts in the burning building, with no words in
-// it. A click or a key ends it early, once DEAF seconds have gone, so a key still held from the night does not.
+// scenes of the turn of the century were. Each ending is a reel: film/fire.ts in the burning building, film/yard.ts in
+// the churchyard. There are no words in either. A click or a key ends it early, once DEAF seconds have gone, so a key
+// still held from the night does not.
 
 import type { Ending, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { client } from '../state';
 import type { Actors, PlayerHandle } from '../types';
 import { fireReel } from './film/fire';
+import { yardReel } from './film/yard';
 import type { Post } from './post';
 import type { World } from './world';
 import { canvas, rand } from './world/tex';
@@ -41,7 +43,7 @@ export interface Reel {
   frame(t: number, shot: number): number;
   dispose(): void;
 }
-const REELS: Partial<Record<Ending, (set: Shoot) => Reel>> = { fire: fireReel };
+const REELS: Record<Ending, (set: Shoot) => Reel> = { fire: fireReel, flowers: yardReel };
 
 export function createFilm(post: Post, root: HTMLElement) {
   const bars = document.createElement('div'),
@@ -92,11 +94,9 @@ export function createFilm(post: Post, root: HTMLElement) {
     // set.camera is the game's: hidden while it plays, with the hands, phone and torch on it.
     play(how: Ending, set: Omit<Shoot, 'eye'>): void {
       stop();
-      const make = REELS[how];
-      if (!make) return;
       game = set.camera;
       game.visible = false;
-      reel = make({ ...set, eye });
+      reel = REELS[how]({ ...set, eye });
       drawn = -1;
       root.hidden = true; // the HUD
       client.holdUntil = Infinity; // the end card waits for the film, however long a slow machine takes over it
