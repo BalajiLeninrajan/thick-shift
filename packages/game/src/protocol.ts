@@ -33,12 +33,26 @@ export const isTicket = (m: unknown): m is TicketMessage => isT(m, 'ticket') && 
 const SNOWFLAKE = /^\d{1,24}$/;
 export const isWhere = (m: unknown): m is WhereMessage =>
   isT(m, 'where') && 'g' in m && typeof m.g === 'string' && (m.g === '' || SNOWFLAKE.test(m.g)) && 'c' in m && typeof m.c === 'string' && SNOWFLAKE.test(m.c);
-// From the lobby: carry on the channel's saved run (saved), or start a new one.
+// From the lobby: carry on the channel's saved run (saved), or start a new one at night (up to the room's unlocked).
 export interface PickMessage {
   t: 'pick';
   saved: boolean;
+  night: number;
 }
-export const isPick = (m: unknown): m is PickMessage => isT(m, 'pick') && 'saved' in m && typeof m.saved === 'boolean';
+export const isPick = (m: unknown): m is PickMessage =>
+  isT(m, 'pick') && 'saved' in m && typeof m.saved === 'boolean' && 'night' in m && typeof m.night === 'number';
+// A page with no record in the room (no ticket) says the furthest night its own timecard has survived, for unlocks.
+export interface BestMessage {
+  t: 'best';
+  n: number;
+}
+export const isBest = (m: unknown): m is BestMessage => isT(m, 'best') && 'n' in m && typeof m.n === 'number';
+// The room's word on the latest night a new run can start at: the one after the furthest any guard there has survived.
+export interface UnlockedMessage {
+  t: 'unlocked';
+  night: number;
+}
+export const isUnlocked = (m: unknown): m is UnlockedMessage => isT(m, 'unlocked');
 // The room's answer to where: the night the channel's saved run is at, and when it was saved (ms), or night 0 for none.
 export interface SavedMessage {
   t: 'saved';

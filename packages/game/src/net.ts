@@ -6,8 +6,22 @@
 
 import { adoptFloor, commandFloor, joinFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { Command, State } from '@thick-shift/sim/types';
-import { forgetLocalCard } from './localcard';
-import { CLOSE, isCard, isSaved, isState, type Mode, type PickMessage, PROTOCOL, parse, TICK_MS, type TicketMessage, type WhereMessage } from './protocol';
+import { forgetLocalCard, localBest } from './localcard';
+import {
+  type BestMessage,
+  CLOSE,
+  isCard,
+  isSaved,
+  isState,
+  isUnlocked,
+  type Mode,
+  type PickMessage,
+  PROTOCOL,
+  parse,
+  TICK_MS,
+  type TicketMessage,
+  type WhereMessage,
+} from './protocol';
 import { game, myPlayer, platform } from './state';
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // waits between tries to get back into a room we lost, 15 s in all
@@ -49,7 +63,9 @@ function open(code: string, mode: Mode, back = false): void {
     heard = performance.now();
     game.netNote = '';
     if (platform.channel) sock.send(JSON.stringify({ t: 'where', g: platform.guild, c: platform.channel } satisfies WhereMessage));
+    // A signed-in guard's best night is on their record; anyone else's is on their page.
     if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket } satisfies TicketMessage));
+    else sock.send(JSON.stringify({ t: 'best', n: localBest() } satisfies BestMessage));
     send({ t: 'name', n: game.myName });
   };
   // The room sends JSON text: states, and a signed-in player's timecard.
@@ -57,6 +73,7 @@ function open(code: string, mode: Mode, back = false): void {
     const m = parse(e.data);
     if (isCard(m)) game.card = m;
     if (isSaved(m)) game.saved = m.night ? m : null;
+    if (isUnlocked(m)) game.unlocked = m.night;
     if (!isState(m)) return;
     heard = performance.now();
     game.S = m.s;
@@ -127,9 +144,9 @@ function playSolo(code: string, note: string): void {
   setInterval(() => stepFloor(sim, S, performance.now()), TICK_MS);
 }
 
-// From the lobby: carry on the channel's saved run, or start a new one.
-export function pickRun(saved: boolean): void {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'pick', saved } satisfies PickMessage));
+// From the lobby: carry on the channel's saved run, or start a new one at night.
+export function pickRun(saved: boolean, night = 1): void {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'pick', saved, night } satisfies PickMessage));
 }
 
 // Clear my record (the timecard): the room's, for a signed-in player, or this browser's.

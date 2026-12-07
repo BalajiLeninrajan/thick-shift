@@ -34,6 +34,9 @@
   <h2 class="cn-mt-32">Saved runs</h2>
   <p>In Discord, your game tells the room which server and channel it is in. At 6 AM after each night your crew survives, the server saves the run for that channel, so the next Activity opened there can carry on from the next night. A save holds the server and channel IDs, the night to carry on from, the run's pay stubs so far (with each guard's name and what they did each night), how many times the crew went down, the log pages found, and when it was saved. It belongs to the channel, not to any player, and anyone who opens the Activity in that channel can carry it on. It is deleted when the run ends, or 30 days after it was last saved.</p>
 
+  <h2 class="cn-mt-32">Unlocked nights</h2>
+  <p>A new run can start at any night up to the one after the furthest night anyone in the room has survived. For that, the room learns the furthest night you have survived: from your record if the server keeps one, and otherwise your game sends it from the timecard on your device. The room holds it only while you are connected, and tells the others only the latest night the room can start at.</p>
+
   <h2 class="cn-mt-32">What the rooms report</h2>
   <p>Each room tells PostHog, an analytics service, when a night starts and when it ends. For each night it sends which site the room is on, which night it is, how many guards are in it, how long it ran, how it ended, which mascot ended it and how many times the whole crew has gone down this run. It also reports any error the room hits, with where in the code it happened. The room sends these itself, so PostHog never sees your IP address, and they carry no names, guard IDs or player IDs. They name the room by Cloudflare's internal ID for it, not by its code. See <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.</p>
 
