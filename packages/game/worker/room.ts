@@ -5,9 +5,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import { adoptFloor, commandFloor, DEFAULT_NAME, joinFloor, leaveFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { CloseCode, Phase, Player, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, isTicket, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
+import { CLOSE, isForget, isTicket, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
 import { capture, captureException, type PostHogEnv } from './posthog';
-import { addCredits, type Credit } from './records';
+import { addCredits, type Credit, forget, readCard } from './records';
 import { readTicket } from './ticket';
 
 const SAVE_TICKS = 20; // how often a night in play is saved, in ticks: every 2 s
@@ -75,6 +75,9 @@ export class Room extends DurableObject<RoomEnv> {
   // The host the room's guards came in on, which tells this site's events apart from the others' in PostHog. Kept in
   // storage, since a room woken from sleep runs its night before any guard's request has come in.
   host = '';
+  // The Discord server the room is in, as its pages say (TicketMessage), for the server's board. Kept in storage like
+  // host. '' for none.
+  guild = '';
   // Errors PostHog has already heard about from this instance. One in tick would otherwise go out ten times a second.
   reported = new Set<string>();
   // The player ids of this night's signed-in guards, by guard id, so one who left before it ended still gets it on
@@ -84,6 +87,7 @@ export class Room extends DurableObject<RoomEnv> {
   constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env);
     this.host = ctx.storage.kv.get<string>('host') ?? '';
+    this.guild = ctx.storage.kv.get<string>('guild') ?? '';
     // After sleep: everyone still connected was admitted before it.
     for (const ws of ctx.getWebSockets()) {
       const { id, pid } = att(ws);
@@ -198,7 +202,11 @@ export class Room extends DurableObject<RoomEnv> {
     const { sim, S } = this.night,
       c = parse(msg);
     if (isTicket(c)) {
-      void this.admit(ws, c.k);
+      void this.admit(ws, c.k, c.g);
+      return;
+    }
+    if (isForget(c)) {
+      void this.clear(ws);
       return;
     }
     if (this.caught('message', () => commandFloor(sim, S, att(ws).id, c))) {
@@ -211,12 +219,40 @@ export class Room extends DurableObject<RoomEnv> {
     else if (!isPosition(c)) this.changed();
   }
 
-  async admit(ws: WebSocket, ticket: string): Promise<void> {
+  async admit(ws: WebSocket, ticket: string, guild: string): Promise<void> {
     const pid = this.env.PLAYER_SECRET && (await readTicket(this.env.PLAYER_SECRET, ticket));
     if (!pid || ws.readyState !== WebSocket.READY_STATE_OPEN) return;
     const a = att(ws);
     ws.serializeAttachment({ ...a, pid, at: Date.now() } satisfies Attachment);
     this.pids.set(a.id, pid);
+    if (guild !== this.guild) {
+      this.guild = guild;
+      this.ctx.storage.kv.put('guild', guild);
+    }
+    await this.card(ws, pid);
+  }
+
+  // Sends a guard their timecard and their server's board.
+  async card(ws: WebSocket, pid: string): Promise<void> {
+    if (!this.env.DB) return;
+    try {
+      const msg = JSON.stringify(await readCard(this.env.DB, pid, this.guild));
+      if (ws.readyState === WebSocket.READY_STATE_OPEN) ws.send(msg);
+    } catch (e) {
+      this.report('card', e);
+    }
+  }
+
+  // Clear my record. Time from now on starts a new one.
+  async clear(ws: WebSocket): Promise<void> {
+    const { pid } = att(ws);
+    if (!pid || !this.env.DB) return;
+    try {
+      const msg = JSON.stringify(await forget(this.env.DB, pid, this.guild));
+      if (ws.readyState === WebSocket.READY_STATE_OPEN) ws.send(msg);
+    } catch (e) {
+      this.report('forget', e);
+    }
   }
 
   webSocketClose(ws: WebSocket): void {
@@ -269,7 +305,8 @@ export class Room extends DurableObject<RoomEnv> {
     this.away.clear();
     this.lost.clear();
     this.pids.clear();
-    this.host = ''; // deleteAll takes the stored one with it
+    this.host = ''; // deleteAll takes the stored ones with it
+    this.guild = '';
     await this.ctx.storage.deleteAll();
   }
 
@@ -371,7 +408,7 @@ export class Room extends DurableObject<RoomEnv> {
         const pid = this.pids.get(id);
         if (pid) credits.set(pid, { ...(credits.get(pid) ?? { pid, shift: 0, lobby: 0 }), name: g.name, night: { r, g, run } });
       }
-    if (credits.size) this.ctx.waitUntil(addCredits(db, [...credits.values()]).catch(e => this.report('records', e)));
+    if (credits.size) this.ctx.waitUntil(addCredits(db, this.guild, [...credits.values()]).catch(e => this.report('records', e)));
   }
 
   // Runs f, and tells PostHog if it throws before letting the error go on as before.

@@ -5,8 +5,8 @@
 // first to arrive starts it.
 
 import { adoptFloor, commandFloor, joinFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
-import type { Command, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, type Mode, PROTOCOL, parse, TICK_MS, type TicketMessage } from './protocol';
+import type { Command, State } from '@thick-shift/sim/types';
+import { CLOSE, isCard, isState, type Mode, PROTOCOL, parse, TICK_MS, type TicketMessage } from './protocol';
 import { game, myPlayer, platform } from './state';
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // waits between tries to get back into a room we lost, 15 s in all
@@ -21,7 +21,6 @@ let solo: { sim: Sim; S: State } | null = null;
 const roomUrl = (code: string, query: string): string => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/room/${code}?${query}`;
 const newCode = (): string => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[(Math.random() * 24) | 0]).join('');
 const newId = (): string => `g${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
-const isState = (m: unknown): m is StateMessage => typeof m === 'object' && m !== null && 't' in m && m.t === 's' && 's' in m;
 
 // Start a room, from the title screen, or open the app's fixed one. Without a room to reach, play solo.
 export function host(code = newCode()): void {
@@ -48,12 +47,13 @@ function open(code: string, mode: Mode, back = false): void {
     retries = 0;
     heard = performance.now();
     game.netNote = '';
-    if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket } satisfies TicketMessage));
+    if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket, g: platform.guild } satisfies TicketMessage));
     send({ t: 'name', n: game.myName });
   };
-  // The room sends JSON text, and only states.
+  // The room sends JSON text: states, and a signed-in player's timecard.
   sock.onmessage = (e: MessageEvent<string>) => {
     const m = parse(e.data);
+    if (isCard(m)) game.card = m;
     if (!isState(m)) return;
     heard = performance.now();
     game.S = m.s;
@@ -122,6 +122,11 @@ function playSolo(code: string, note: string): void {
   game.netNote = note;
   solo = { sim, S };
   setInterval(() => stepFloor(sim, S, performance.now()), TICK_MS);
+}
+
+// Clear my record (the timecard). Only a room keeps one.
+export function forgetMe(): void {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'forget' }));
 }
 
 // What this guard does, to whoever runs the night: the room, or this page.
