@@ -11,9 +11,9 @@ const LOG_PAGE =
 
 // The memo head office faxes at the start of each night, from night 1. Nights past the last get the last.
 const MEMOS = [
-  'Welcome to the night team. Faults in the wiring will appear on your task list. Please fix them. The mascots are in storage and do not need supervision. If the whole team hides in the booth while a fault is burning, head office will ring the desk phone until someone sits down to answer it. The residents can hear it ring. Your predecessor is no longer with the company. Please do not use his mug.',
-  'The booth doors are electric, and electricity is not free. Staff who keep them shut will be asked to account for it. Please do not crank the generator with all three shut. It overheats, the handle jams, and the bang carries. A new resident arrived this week. His name is Greg. Please do not stand in front of him. If he runs into the wall by a breaker box, the box will short. It buzzes first.',
-  'Mini Biggs keyrings are company merchandise. Please stop throwing them. One left on the floor a while will squeak when the resident after you steps on it. Night staff are reminded that the ducts are not a break room.',
+  'Welcome to the night team. Faults in the wiring will appear on your task list. Please fix them. The mascots are in storage and do not need supervision. The booth phone is loud, and head office rings it when the whole team is hiding. Your predecessor is no longer with the company. Please do not use his mug.',
+  'The booth doors are electric, and electricity is not free. Staff who keep them shut will be asked to account for it. Do not crank the generator with every door shut. A new resident arrived this week. His name is Greg. Please do not stand in front of him. The breaker boxes cannot get out of his way.',
+  'Mini Biggs keyrings are company merchandise. Please stop throwing them. Ones left lying about squeak. Night staff are reminded that the ducts are not a break room.',
   'Lockers are for personal belongings. Staff found inside a locker will be marked as on break. The company does not provide medical cover for night staff. Please stay upright.',
   'Head office will inspect the costume rack in the morning. Please make sure everything is accounted for.',
 ] as const;
