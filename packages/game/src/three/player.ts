@@ -11,6 +11,7 @@ import { DOORS, STAMINA } from '@thick-shift/sim/config';
 import {
   angDiff,
   BATTERY_SPOTS,
+  BOARD,
   BOXES,
   CAMS,
   CHARGER,
@@ -462,6 +463,9 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       list.push({ what: 'read', id, at: PAPER_AT[id], label: me.read === id ? `Put ${PAPERS[id].name} down` : `Read ${PAPERS[id].name}`, hold: 0 });
     // Any Mini Biggs on the floor, into empty hands.
     if (!mine.toy) for (const t of S.toys) if (S.t >= t.land) list.push({ what: 'toy', id: t.id, at: t, label: 'Pick up the Mini Biggs', hold: 0 });
+    // The log's pages on the floor, into empty hands, and the one in hand onto the board.
+    if (mine.paper === undefined) for (const q of S.papers) list.push({ what: 'page', id: q.id, at: q, label: 'Pick up the page', hold: 0 });
+    else list.push({ what: 'pin', at: BOARD, label: `Pin shift ${mine.paper} to the board`, hold: 0 });
     // The booth's carton, while it has any left.
     if (!mine.toy && S.toyBox > 0) list.push({ what: 'carton', at: TOY_BOX, label: `Take a Mini Biggs from the box (${S.toyBox} left)`, hold: 0 });
     HIDES.forEach((h, i) => {

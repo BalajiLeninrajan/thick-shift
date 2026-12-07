@@ -47,14 +47,14 @@ export interface Prefs {
 // what: also 'crank' and 'charge', which are held (hold -1) and so set Me.act instead of sending a 'use', and 'cams'
 // and 'read', the camera desk and the paper on it, which only this browser knows about.
 // at: where it is, for distance and facing. hold: seconds to hold the use key, 0 for a tap, -1 for as long as it is
-// held. Each kind carries the one handle it needs: i, a box, battery spot or locker; k, a door; id, a toy (number)
-// or a flat guard (string). The others read as undefined, so the 'use' action can copy all three.
+// held. Each kind carries the one handle it needs: i, a box, battery spot or locker; k, a door; id, a toy or a page
+// (number) or a flat guard (string). The others read as undefined, so the 'use' action can copy all three.
 export type Target = { at: Point; label: string; hold: number } & (
   | { what: 'fix' | 'bat' | 'hide'; i: number; k?: never; id?: never }
   | { what: 'door'; k: DoorKey; i?: never; id?: never }
-  | { what: 'toy'; id: number; i?: never; k?: never }
+  | { what: 'toy' | 'page'; id: number; i?: never; k?: never }
   | { what: 'peel'; id: string; i?: never; k?: never }
-  | { what: 'crank' | 'charge' | 'carton' | 'cams'; i?: never; k?: never; id?: never }
+  | { what: 'crank' | 'charge' | 'carton' | 'cams' | 'pin'; i?: never; k?: never; id?: never }
   | { what: 'read'; id: Readable; i?: never; k?: never }
 );
 // The paper on the camera desk a guard can read (desk.ts): the logbook's last page, and tonight's fax.
@@ -104,6 +104,7 @@ export interface WorldParts {
   dock: Object3D;
   panels: Record<DoorKey, Object3D>;
   papers: Record<Readable, Object3D>;
+  pages: Map<number, Object3D>; // the log's loose pages, by shift (world/pages.ts)
 }
 
 // One thing to outline this frame (outline.ts to post.ts). col: linear RGB, 0 to 1. a: how strongly, 0 to 1.

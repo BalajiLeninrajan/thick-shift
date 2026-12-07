@@ -2,35 +2,35 @@
 
 exports[`crew nights > crew of 2 competent n2, seed 1 1`] = `
 {
-  "burnt": 1,
-  "events": "arrive 1, bang 2, bonk 1, burn 1, call 9, calm 2, check 1, door 14, fault 4, fix 2, flat 2, grab 2, hour 2, scare 1, spot 5, startle 1, stir 2, toy 4",
-  "eventsDigest": "2dc8f46b21f5ce71",
+  "burnt": 5,
+  "events": "arrive 5, bang 13, bat 2, bonk 1, burn 5, call 29, calm 5, door 28, fault 17, fix 12, flat 4, fumble 1, grab 1, hour 5, out 1, peel 2, scare 1, spot 13, startle 1, stir 6, toy 3",
+  "eventsDigest": "bb954974864ce3c3",
   "failures": [],
-  "fixed": 2,
-  "flats": 2,
+  "fixed": 12,
+  "flats": 4,
   "outcome": "dead",
-  "peels": 0,
-  "power": "74.976",
-  "stateDigest": "54f61e04750598c0",
-  "t": "140.500",
-  "ticks": 1405,
+  "peels": 2,
+  "power": "0.000",
+  "stateDigest": "0f98dc0d188b9c7e",
+  "t": "356.000",
+  "ticks": 3560,
 }
 `;
 
 exports[`crew nights > crew of 3 competent n4, seed 1 1`] = `
 {
-  "burnt": 3,
-  "events": "arrive 3, bang 7, bonk 2, burn 3, call 49, calm 3, check 2, crash 1, door 14, fault 14, fix 9, flat 5, grab 2, hour 3, peel 2, roar 2, scare 1, spot 15, stir 4, toy 5",
-  "eventsDigest": "ea00b82d84ff6402",
+  "burnt": 4,
+  "events": "arrive 2, bang 7, bonk 2, burn 4, call 43, calm 3, crash 2, door 9, fault 8, fix 1, flat 4, grab 1, hour 2, peel 1, roar 3, scare 1, spot 13, stir 3, toy 4",
+  "eventsDigest": "09d7699689eac46b",
   "failures": [],
-  "fixed": 9,
-  "flats": 5,
+  "fixed": 1,
+  "flats": 4,
   "outcome": "dead",
-  "peels": 2,
-  "power": "51.864",
-  "stateDigest": "3adc7639197257f8",
-  "t": "215.600",
-  "ticks": 2156,
+  "peels": 1,
+  "power": "52.202",
+  "stateDigest": "e828acc7bbc2ed10",
+  "t": "189.400",
+  "ticks": 1894,
 }
 `;
 
@@ -45,7 +45,7 @@ exports[`crew nights > crew of 4 careless n1, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "92.955",
-  "stateDigest": "ba5c00d7619c05ff",
+  "stateDigest": "261f153d20b13e5b",
   "t": "122.400",
   "ticks": 1224,
 }
@@ -53,18 +53,18 @@ exports[`crew nights > crew of 4 careless n1, seed 1 1`] = `
 
 exports[`crew nights > crew of 4 competent n5, seed 2 1`] = `
 {
-  "burnt": 2,
-  "events": "bonk 1, burn 2, call 64, calm 1, crash 2, door 6, fault 7, fix 1, flat 4, grab 2, hour 1, roar 2, scare 1, spot 11, stir 2, toy 6",
-  "eventsDigest": "ae2747f17f2021aa",
+  "burnt": 0,
+  "events": "arrive 2, bang 7, bonk 1, call 9, calm 1, door 9, fault 6, flat 4, fumble 1, grab 1, hour 1, scare 1, spot 7, stir 1, toy 5",
+  "eventsDigest": "609ca57daaae7d6f",
   "failures": [],
-  "fixed": 1,
+  "fixed": 0,
   "flats": 4,
   "outcome": "dead",
   "peels": 0,
-  "power": "68.810",
-  "stateDigest": "ea2efeaf432cf727",
-  "t": "130.900",
-  "ticks": 1309,
+  "power": "77.281",
+  "stateDigest": "ea549e898e56a23e",
+  "t": "80.000",
+  "ticks": 800,
 }
 `;
 
@@ -79,7 +79,7 @@ exports[`crew nights > crew of 6 competent n1, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "52.359",
-  "stateDigest": "d55178f75f965ee6",
+  "stateDigest": "d2bea4e8a3cbf00f",
   "t": "251.000",
   "ticks": 2510,
 }

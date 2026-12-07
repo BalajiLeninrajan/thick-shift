@@ -2,18 +2,18 @@
 
 exports[`solo nights > solo careless n3, seed 1 1`] = `
 {
-  "burnt": 1,
-  "events": "bat 1, burn 1, calm 5, check 1, fault 9, fix 7, flat 1, hour 4, scare 1, spot 7, stir 5",
-  "eventsDigest": "3ff8e306bf5fac27",
+  "burnt": 0,
+  "events": "calm 1, fault 1, fix 1, flat 1, scare 1, spot 1, stir 1",
+  "eventsDigest": "19757593d9119608",
   "failures": [],
-  "fixed": 7,
+  "fixed": 1,
   "flats": 1,
   "outcome": "dead",
   "peels": 0,
-  "power": "59.905",
-  "stateDigest": "64687da80deff539",
-  "t": "344.000",
-  "ticks": 3440,
+  "power": "96.166",
+  "stateDigest": "6d86627177a5e2bb",
+  "t": "63.100",
+  "ticks": 631,
 }
 `;
 
@@ -28,7 +28,7 @@ exports[`solo nights > solo competent n1, seed 1 1`] = `
   "outcome": "win",
   "peels": 0,
   "power": "59.960",
-  "stateDigest": "ab63bfae940baf47",
+  "stateDigest": "311c6dd5d44e845c",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -37,67 +37,67 @@ exports[`solo nights > solo competent n1, seed 1 1`] = `
 exports[`solo nights > solo competent n3, seed 2 1`] = `
 {
   "burnt": 0,
-  "events": "arrive 2, bang 8, calm 2, door 11, fault 4, fix 3, flat 1, hour 2, scare 1, spot 6, stir 3, toy 1",
-  "eventsDigest": "0630aa9f2c7d3e08",
+  "events": "arrive 1, bang 1, bat 1, bonk 1, calm 2, door 2, fault 3, fix 2, flat 1, hour 1, lurk 2, scare 1, spot 2, stir 2, toy 1",
+  "eventsDigest": "12b00e537d4e75f1",
   "failures": [],
-  "fixed": 3,
+  "fixed": 2,
   "flats": 1,
   "outcome": "dead",
   "peels": 0,
-  "power": "41.626",
-  "stateDigest": "665e5476cad6ecb2",
-  "t": "195.000",
-  "ticks": 1950,
+  "power": "83.991",
+  "stateDigest": "1622f0391f1f646c",
+  "t": "130.300",
+  "ticks": 1303,
 }
 `;
 
 exports[`solo nights > solo competent n5, seed 3 1`] = `
 {
   "burnt": 3,
-  "events": "arrive 3, bang 10, bat 2, bonk 1, burn 3, calm 3, door 12, fault 10, fix 8, flat 1, fumble 1, hour 3, scare 1, spot 7, stir 4, toy 1",
-  "eventsDigest": "3e5229f7b424aea0",
+  "events": "arrive 2, bang 7, bat 3, burn 3, calm 4, check 3, door 17, fault 10, fix 8, flat 1, fumble 1, grab 1, hour 4, lurk 2, out 1, roar 1, scare 1, spot 12, stir 5, toy 2",
+  "eventsDigest": "607918d08f4a8506",
   "failures": [],
   "fixed": 8,
   "flats": 1,
   "outcome": "dead",
   "peels": 0,
-  "power": "6.540",
-  "stateDigest": "1d1d663c8f0a7d17",
-  "t": "268.100",
-  "ticks": 2681,
+  "power": "0.000",
+  "stateDigest": "e6f9863cc1372d58",
+  "t": "305.500",
+  "ticks": 3055,
 }
 `;
 
 exports[`solo nights > solo competent, hides n3, seed 5 1`] = `
 {
-  "burnt": 3,
-  "events": "arrive 1, bang 4, burn 3, calm 2, check 1, door 6, fault 8, fix 4, flat 1, hour 2, locker 2, scare 1, spot 5, stir 3, toy 1",
-  "eventsDigest": "5c879bb550668025",
+  "burnt": 0,
+  "events": "arrive 2, bang 5, bat 1, calm 2, door 10, fault 6, fix 5, flat 1, grab 1, hour 2, scare 1, spot 4, stir 3, toy 2",
+  "eventsDigest": "a8dbe2618e39cf6d",
   "failures": [],
-  "fixed": 4,
+  "fixed": 5,
   "flats": 1,
   "outcome": "dead",
   "peels": 0,
-  "power": "32.220",
-  "stateDigest": "58b8870eb6dbd53e",
-  "t": "177.200",
-  "ticks": 1772,
+  "power": "57.238",
+  "stateDigest": "8d61d7103489b739",
+  "t": "193.700",
+  "ticks": 1937,
 }
 `;
 
 exports[`solo nights > solo expert n5, seed 2 1`] = `
 {
   "burnt": 1,
-  "events": "arrive 4, bang 11, bat 1, burn 1, calm 3, crash 2, door 15, fault 9, fix 7, flat 1, fumble 2, hour 3, out 1, roar 3, scare 1, spot 10, stir 4, toy 1",
-  "eventsDigest": "f74cefc0d4f39cde",
+  "events": "arrive 1, bang 4, burn 1, calm 1, door 10, fault 4, fix 2, flat 1, hour 1, scare 1, spot 2, stir 2, toy 1",
+  "eventsDigest": "88b8b33b8080e06e",
   "failures": [],
-  "fixed": 7,
+  "fixed": 2,
   "flats": 1,
   "outcome": "dead",
   "peels": 0,
-  "power": "0.000",
-  "stateDigest": "0ca69ba26efda025",
-  "t": "254.200",
-  "ticks": 2542,
+  "power": "59.416",
+  "stateDigest": "de94c6ed402fc2ec",
+  "t": "113.900",
+  "ticks": 1139,
 }
 `;

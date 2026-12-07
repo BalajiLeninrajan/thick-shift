@@ -22,3 +22,40 @@ export const PAPERS: Record<Readable, { name: string; head: (night: number) => s
   log: { name: 'the logbook', head: () => 'Logbook, last page', text: () => LOG_PAGE },
   fax: { name: 'the fax', head: night => `Head office, night ${night}`, text: memoFor },
 };
+
+// The rest of Wes's log, by shift: the pages packages/sim/src/log.ts spreads round the building.
+const PAGES: Record<number, string> = {
+  1: 'First night. The manager showed me the breaker boxes and was gone before midnight. The mascots are bigger than they look on the posters.',
+  2: 'Biggs waved at the camera tonight. I waved back before I thought about it. Not doing that again.',
+  3: 'The desk chair was warm when I got back from the generator. Nobody else is here. I checked every room.',
+  4: 'Flan was against the far wall at midnight. At two she was outside the booth. I watched the cameras the whole time and never saw her move.',
+  5: 'Someone was singing happy birthday in the Arcade. It stopped when I got there. Every machine was switched off.',
+  6: 'I knocked on a duct grate to see if it was hollow. Something inside knocked back.',
+  7: "It's Amy's birthday this week. I still buy her a card every year. I don't know who I think is going to read it.",
+  8: "Reported the wiring to head office. Two of the breaker boxes are scorched black inside. They wrote back that it's within tolerance.",
+  9: "I kept the torch on Biggs too long tonight. His face sagged like wet cardboard, and it hasn't gone back.",
+  10: "Told the guys about this place. They could use the money, and it'd be like when we were kids. All of us together again.",
+  11: 'Amy drowned at her fifth birthday party, at the Westfield pool. Mum asked me to keep an eye on her. I was ten, and I wanted to be in the deep end with the guys.',
+  12: 'Counted the costume rack. Four bodies, four heads. Writing it down so I have something to check against.',
+  13: "Paper party hats in the Storage Stage trunk. We all wore hats like these at Amy's party. I don't know who put them here.",
+  14: "Mum shut Amy's room after the pool and never opened it again. Her presents stayed on the shelf, still wrapped. We weren't allowed in.",
+  15: "Flan's seam split tonight. Whatever is inside her, it isn't stuffing, and it's wet.",
+  16: 'Emailed head office to ask why the mascots keep changing. They sent back a form about my attitude.',
+  17: "Our house burned down six years after the pool. The firemen got all of us out. Amy's room was the last one they reached, and everything of hers was in it.",
+  18: 'Biggs waved for a long time tonight. I waved back. I know what I said.',
+  19: "Someone drew a new line on the height chart backstage. It's very low, about as tall as Amy was.",
+  20: "There are dents on the inside of the booth door, and my knuckles are bruised. I don't remember doing it.",
+  21: "Found my hospital band from after the fire under the desk. Three weeks on a ward with smoke in my lungs. I don't know how it got here.",
+  22: "Squish was up against the ceiling tonight. Her legs are gone. I don't think she needs them anymore.",
+  23: "The new rhino came in a crate marked STOMPY. Someone crossed it out and wrote GREG. It's my handwriting.",
+  24: "The doctor says I'm not well and I should stop working nights. I can't stop. The guys are counting on me.",
+  25: "The power went out room by room tonight, and then the fire alarm went. That's the wrong way round. It was the wrong way round at the house too.",
+  26: "Haven't been home in four days. I sleep in the booth now. It's easier than driving past where the house was.",
+  27: "Counted the rack again. Five bodies, four heads. I've counted it six times.",
+  28: "There's a coat on the costume rack with my name tag on it. I'm wearing my coat.",
+  29: "Biggs doesn't wave anymore. I still wave at the camera every night. I don't know who I'm waving to.",
+  30: "Head office rang the booth. They said I'm doing wonderfully and there's always room for one more on the rack. I said thank you.",
+  32: "The Arcade box is sparking again. I've reported it eleven times. Head office says keep fixing it until the electrician comes Monday. Going down there now.",
+};
+// A page's first sentence, for the toast when someone picks it up.
+export const firstLine = (shift: number): string => (PAGES[shift] ?? '').split('. ')[0] ?? '';

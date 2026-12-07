@@ -12,6 +12,7 @@ import type { DoorKey, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import type { WorldParts } from '../../types';
 import { buildDesk } from './desk';
+import { createPages } from './pages';
 import { prop } from './props';
 import { floorY } from './shell';
 import { roomData } from './sight';
@@ -290,6 +291,7 @@ export function createUsables(scene: THREE.Scene): {
 
   // the boxes, nearest the camera first as of the last frame
   const updateMap = wallMap(scene),
+    loose = createPages(scene),
     order = boxes.slice();
   return {
     // The groups that can be outlined (outline.ts), by what a guard would use them for.
@@ -300,11 +302,13 @@ export function createUsables(scene: THREE.Scene): {
       dock,
       panels: { L: panels.L.g, V: panels.V.g, R: panels.R.g },
       papers: buildDesk(scene),
+      pages: loose.meshes,
     },
     // inView: the rooms that might be seen from the camera (sight.ts).
     update(S: State, t: number, dt: number, camera: THREE.Camera, inView: Set<number>): void {
       if (!isNight(S)) return; // the lobby has no faults or batteries to show
       updateMap(S, t);
+      loose.update(S);
       for (const { g, room } of placed) g.visible = inView.has(room);
       const pulse = 0.6 + 0.4 * Math.sin(t * 6);
       // A short: bursts of light at random, never steady.

@@ -282,6 +282,29 @@ export const BATTERY_SPOTS: Point[] = [
   { x: 9, z: 41.5 },
   { x: 33, z: 41.5 },
 ];
+// Where a page of the log can turn up, on the floor in a corner or against a wall, two or so a room. A few pages have
+// a place of their own instead (log.ts).
+export const PAGE_SPOTS: Point[] = [
+  { x: 25, z: 9 },
+  { x: 33, z: 0.7 },
+  { x: 41.3, z: 3 },
+  { x: 0.7, z: 12.2 },
+  { x: 10.8, z: 17 },
+  { x: 12.7, z: 24.3 },
+  { x: 24.6, z: 12.2 },
+  { x: 41.3, z: 24.3 },
+  { x: 28.2, z: 12.2 },
+  { x: 3, z: 41.8 },
+  { x: 13.8, z: 41.8 },
+  { x: 30.3, z: 32.3 },
+  { x: 13.7, z: 26.2 },
+  { x: 39.3, z: 26.2 },
+  { x: 28.2, z: 41.8 },
+  { x: 14.6, z: 34.7 },
+];
+// The corkboard the pages are pinned to, on the booth's back wall beside the generator, behind whoever sits at the
+// desk.
+export const BOARD: Fixture = { room: 9, x: 17.9, z: 43.95, face: Math.PI };
 // Places to hide: every locker in DRESSING outside the booth (the booth's hold coats). A guard steps in from `at`,
 // in front of its doors, and is somewhere no mascot looks unless it saw them go in or stands outside long enough
 // (sim.ts openLockers). x, z: the locker itself. face: the way its doors look out.

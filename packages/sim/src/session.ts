@@ -4,6 +4,7 @@
 
 import { isPlaced } from './check.ts';
 import { DEFAULT_NAME, FINAL_NIGHT } from './config.ts';
+import { dropPage } from './log.ts';
 import { REST } from './map.ts';
 import { actFloor, F, hourF, restartFloor, type Sim, startFloorNight } from './sim.ts';
 import type { Command, Dev, DevCommand, DevDo, Player, State } from './types.ts';
@@ -28,6 +29,7 @@ export function joinFloor(sim: Sim, S: State, id: string, was?: Player): void {
 // A guard leaves the room. Between nights, the rest may all have been waiting on them: then the next night starts,
 // and this returns true.
 export function leaveFloor(sim: Sim, S: State, id: string): boolean {
+  dropPage(S, sim.players[id]);
   delete sim.players[id];
   S.players = Object.values(sim.players);
   return allReady(sim) && nextFloor(sim, S);

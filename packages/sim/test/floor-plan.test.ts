@@ -61,6 +61,7 @@ describe('the floor plan', () => {
       [M.CHARGER, 'the charger'],
       [M.WALL_MAP, 'the wall map'],
       [M.DESK, 'the camera desk'],
+      [M.BOARD, 'the board'],
       ...Object.entries(M.PANELS).map(([k, p]): [Point & { face: number }, string] => [p, `door button ${k}`]),
     ];
     for (const [c, name] of onWalls) {
@@ -71,7 +72,7 @@ describe('the floor plan', () => {
     expect(bad).toEqual([]);
   });
 
-  it('leaves room to stand at every locker, battery spot and spawn point, and every mascot room to rest', () => {
+  it('leaves room to stand at every locker, battery spot, page spot and spawn point, and every mascot room to rest', () => {
     const bad: string[] = [];
     M.HIDES.forEach((h, i) => {
       if (!M.walkable(h.at.x, h.at.z, M.PLAYER_R)) bad.push(`nowhere to stand in front of locker ${i} in ${roomName(h.room)}`);
@@ -80,6 +81,10 @@ describe('the floor plan', () => {
     M.BATTERY_SPOTS.forEach((b, i) => {
       if (!M.walkable(b.x, b.z, M.PLAYER_R)) bad.push(`battery spot ${i} at ${at(b)} is inside something`);
       else reach(bad, b, `battery spot ${i}`);
+    });
+    M.PAGE_SPOTS.forEach((b, i) => {
+      if (!M.walkable(b.x, b.z, M.PLAYER_R)) bad.push(`page spot ${i} at ${at(b)} is inside something`);
+      else reach(bad, b, `page spot ${i}`);
     });
     M.REST.forEach((r, i) => {
       if (!M.walkable(r.x, r.z, M.MASCOT_R)) bad.push(`resting mark ${i} at ${at(r)} is blocked`);

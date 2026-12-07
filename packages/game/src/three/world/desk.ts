@@ -8,7 +8,7 @@ import type { Readable } from '../../types';
 import { canvas, rand } from './tex';
 
 // A page of marks: handwriting in rows, or type under a black head office bar.
-function sheet(typed: boolean): THREE.CanvasTexture {
+export function sheet(typed: boolean): THREE.CanvasTexture {
   const c = canvas(128, 160),
     r = rand(typed ? 31 : 32);
   c.fillStyle = typed ? '#ecebe6' : '#e6dcc4';
