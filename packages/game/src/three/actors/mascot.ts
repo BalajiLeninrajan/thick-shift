@@ -8,12 +8,14 @@ import { lightsF } from '@thick-shift/sim';
 import { isPlaced } from '@thick-shift/sim/check';
 import type { MascotKind } from '@thick-shift/sim/config';
 import { BIGGS, MASC } from '@thick-shift/sim/config';
+import { KEEPSAKES } from '@thick-shift/sim/log';
 import { angDiff, dist, EYE, glimpses, MASCOT_R, walkable } from '@thick-shift/sim/map';
 import type { MascotIndex, MascotState, Mascot as SimMascot, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import type { View } from '../actors';
 import type { ModelStage } from '../assets';
 import { EYE_PALE, instance, loadActor, loadJSON } from '../assets';
+import { photo } from '../world/pages';
 import type { Part, Rig } from './rig';
 import { bounds, buildRig, eachMesh, glowTexture, lag } from './rig';
 import type { Gait, PerStage, Stage, Style } from './styles';
@@ -120,6 +122,43 @@ const MAX_HALOS = 12,
 const v = new THREE.Vector3(),
   box = new THREE.Box3();
 
+// A mascot with its own polaroid taped on it (packages/sim/src/log.ts) has one on each of its real models, stuck where a line from
+// behind first meets it and finds it facing back (FLAT), not a tatter or the side of a thin body. The lines are tried
+// in turn: across (metres off the spine, clear of a zip first) and up (shares of its height).
+const TAPE_X = [0.14, 0.08, 0],
+  TAPE_Y = [0.6, 0.5, 0.7, 0.4],
+  FLAT = 0.7,
+  TAPED = new Set(KEEPSAKES.flatMap(k => k.on ?? []));
+function tapeOn(model: THREE.Object3D, i: MascotIndex, height: number): THREE.Mesh | null {
+  const meshes: THREE.Mesh[] = [];
+  eachMesh(model, o => {
+    if (!o.userData.glow) meshes.push(o);
+  });
+  model.updateWorldMatrix(true, true);
+  const ray = new THREE.Raycaster();
+  for (const x of TAPE_X)
+    for (const share of TAPE_Y) {
+      ray.set(new THREE.Vector3(x, height * share, -10), new THREE.Vector3(0, 0, 1));
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit?.face) continue;
+      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      if (n.z > -FLAT) continue;
+      const snap = photo(i);
+      snap.position.copy(hit.point).addScaledVector(n, 0.012);
+      // Facing out of it, but kept upright: tape goes on straight, whatever the curve under it.
+      const side = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+      snap.quaternion
+        .setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, n.clone().cross(side), n))
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.12));
+      // Into the space of the part it is stuck to, so it moves with that part.
+      snap.updateMatrix();
+      snap.applyMatrix4(hit.object.matrixWorld.clone().invert());
+      hit.object.add(snap);
+      return snap;
+    }
+  return null;
+}
+
 // One model, made ready to animate (Mascot.fit): its rig and style, the halo sprites over its eye_glows and their
 // material, the part that carries the face and where the face is in that part's space, its rot stage, whether it is
 // a real model (not the stand-in), and how tall it is.
@@ -134,6 +173,7 @@ interface Fitted {
   stage: Stage;
   real: boolean;
   height: number;
+  snap: THREE.Mesh | null;
 }
 
 export class Mascot {
@@ -254,7 +294,9 @@ export class Mascot {
     model.updateWorldMatrix(true, true);
     carrier.o.worldToLocal(model.localToWorld(facePoint));
     box.setFromObject(model);
-    return { model, rig, style, halos, haloMat, carrier, facePoint, stage, real, height: info?.height || box.max.y };
+    const height = info?.height || box.max.y,
+      snap = real && TAPED.has(this.i) ? tapeOn(model, this.i, height) : null;
+    return { model, rig, style, halos, haloMat, carrier, facePoint, stage, real, height, snap };
   }
 
   show(fit: Fitted): void {
@@ -330,6 +372,7 @@ export class Mascot {
   sync(m: SimMascot, S: State, dt: number, view: View): void {
     const tr = this.track,
       st = m.st;
+    if (this.cur.snap) this.cur.snap.visible = !!S.papers?.some(q => q.on === this.i);
     if (nightClock.fresh) tr.push(S.t, m.x, m.z, m.yaw);
     tr.sample(nightClock.now, dt);
     this.load(m.rot);

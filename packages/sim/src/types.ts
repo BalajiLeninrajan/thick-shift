@@ -65,6 +65,7 @@ export interface Guard extends Joined {
   inAt: number; // S.t they got into the locker they are in
   fixAt: number; // S.t they last put their hands in a breaker box or sat down at the camera desk
   toy: boolean; // holding their Mini Biggs
+  paper?: number; // the page of Wes's log they are carrying back to the board (log.ts); none in empty hands
 }
 // A guard in S.players at any time: a guard who joined after the night began has only their id and name until the
 // next step places them (stepFloor).
@@ -172,6 +173,8 @@ export interface EventData {
   locker: { i: number; id: string; in: boolean; loud: boolean; x: number; z: number }; // loud: banged shut by shaking hands
   lurk: { i: MascotIndex; h: number; in: boolean; x: number; z: number }; // Biggs into locker h, or out of it
   peel: { id: string; by: string; x: number; z: number };
+  page: { id: number; by: string }; // a page of the log picked up
+  pin: { id: number; by: string }; // and pinned to the board
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.
@@ -213,6 +216,14 @@ export interface NightState extends LobbyState {
   toys: Toy[];
   toyId: number;
   toyBox: number; // Mini Biggses left in the booth's carton (TOY_BOX)
+  papers: Paper[]; // pages of the log lying loose, kept from night to night
+  pinned: number[]; // the pages on the board, for the whole run
+}
+// A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
+// it is taped to, which it goes round with; then x and z are only where it started.
+export interface Paper extends Point {
+  id: number;
+  on?: MascotIndex;
 }
 // S as it is sent and received: a lobby state, or a night's.
 export type State = LobbyState & Partial<Omit<NightState, keyof LobbyState>>;
@@ -277,7 +288,7 @@ export interface Brain {
 // A guard's action, sent by their own browser (packages/game/src/three/player.ts) to the room, or in a night played
 // solo handed straight to commandFloor. It comes off the wire as JSON from someone else's browser, so actFloor checks
 // every field.
-export type UseWhat = 'fix' | 'door' | 'bat' | 'toy' | 'carton' | 'hide' | 'peel';
+export type UseWhat = 'fix' | 'door' | 'bat' | 'toy' | 'carton' | 'hide' | 'peel' | 'page' | 'pin';
 export type Action =
   | { t: 'name'; n: string }
   // Where the guard's own browser has moved them, and what they are doing.

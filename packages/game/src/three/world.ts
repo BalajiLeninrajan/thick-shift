@@ -6,6 +6,7 @@
 //   light.ts              baked lamp light, flicker, torch spill, dust
 //   props.ts              furniture from the prop kits, stood where the sim's dressing.ts says
 //   usable.ts             breaker boxes, door buttons, generator, charger, batteries, doors, wall map
+//   desk.ts               the logbook's last page and the fax on the camera desk, for usable.ts
 //   sight.ts              which rooms can be seen from which, so the rest are not drawn
 
 import type { State } from '@thick-shift/sim/types';

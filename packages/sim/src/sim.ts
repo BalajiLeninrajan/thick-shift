@@ -38,6 +38,7 @@
 // win 68 to 90% of night 1s and 3 to 33% of night 3s (see "Balance" in docs/internals.md).
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
+import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
   angDiff,
   BATTERY_SPOTS,
@@ -527,6 +528,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
   S.tally = newTally();
   S.total ||= newTally();
   const all = guards(sim);
+  spreadPages(sim.rng, S, n, all);
   S.players = all.map((p, i) => {
     placeGuard(p, i);
     return p;
@@ -561,6 +563,9 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
   // A night saved by a build that gave no start at a breaker box has guards without fixAt. Their hands go in now,
   // as far as it knows: after any shaking that has stopped (a start is fixAt >= shaky), and not after any that has not.
   for (const p of S.players) p.fixAt ??= S.t;
+  // A night saved before the log has none of it.
+  S.papers ||= [];
+  S.pinned ||= [];
   sim.brains = S.m.map(m => {
     const b: Brain = { ...newBrain(sim), last: { x: m.x, z: m.z }, cool: m.i === GREG ? CHARGE_GAP : 0, noCatch: S.t + CATCH_GAP, woke: m.st !== 'rest' };
     if (m.st === 'rest') b.timer = rnd(sim, ...SPENT) * (1 - 0.5 * h);
@@ -588,7 +593,7 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
 
 // Back to night 1 with the run's counts cleared.
 export function restartFloor(sim: Sim, S: State): void {
-  Object.assign(S, { deaths: 0, total: newTally() });
+  Object.assign(S, { deaths: 0, total: newTally(), papers: [], pinned: [] });
   startFloorNight(sim, S, 1);
 }
 
@@ -983,6 +988,7 @@ function flatten(sim: Sim, S: NightState, p: Guard, m: Mascot, b: Brain) {
   spendCharge(m, b);
   Object.assign(p, { flat: true, on: false, ph: false, flatBy: m.i, act: '', hid: -1 });
   recordFlat(S, [p.name, m.i]);
+  dropPage(S, p);
   emit(S, 'flat', { id: p.id, by: m.i, x: p.x, z: p.z });
   p.bat *= FLAT_BAT;
   // It does not sit on what it caught or wait there for whoever comes to peel them up. It goes back to wandering,
@@ -1771,6 +1777,12 @@ export function actFloor(sim: Sim, state: State, pid: string, a: Action): void {
         seenHiding(sim, S, p);
         noise(sim, S, h.at.x, h.at.z, ...(loud ? LOCKER_DIN : LOCKER_NOISE), i);
       }
+      return;
+    }
+    case 'page':
+    case 'pin': {
+      const done = usePaper(S, p, a.what, a.id, near);
+      if (done) emit(S, a.what, done);
       return;
     }
     case 'peel': {

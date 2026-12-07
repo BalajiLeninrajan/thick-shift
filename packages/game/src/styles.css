@@ -273,6 +273,11 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
 
 .ts-f-dot { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: color-mix(in srgb, var(--text) 55%, transparent); }
 
+/* A paper from the camera desk, held up to read. */
+.ts-f-paper { position: absolute; top: 14%; left: 50%; transform: translateX(-50%) rotate(-1deg); display: grid; gap: 10px; width: min(420px, 86%); padding: 18px 22px; border-radius: 3px; background: #e9e1cc; color: #26242b; text-shadow: none; box-shadow: 0 10px 40px color-mix(in srgb, var(--crust) 80%, transparent); }
+.ts-f-paper > b { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #6b6458; }
+.ts-f-paper > p { margin: 0; max-height: 52vh; overflow-y: auto; font-size: 16px; line-height: 1.55; white-space: pre-line; }
+
 /* What the use key would do, just under where you are looking. */
 .ts-f-prompt { position: absolute; top: 68%; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; padding: 6px 12px 6px 7px; border-radius: 8px; background: var(--ts-plate); white-space: nowrap; text-shadow: none; }
 .ts-f-prompt-row { display: flex; align-items: center; gap: 8px; }

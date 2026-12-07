@@ -206,6 +206,8 @@ export const TOY_BOX: Fixture = { room: 9, x: 25.6, z: 43.45, face: Math.PI };
 export const WALL_MAP: Fixture = { room: 9, x: 18.5, z: 36.55, face: 0 };
 // The front edge of the booth's desk, under its monitors. A guard stands here to watch the cameras.
 export const DESK: Fixture = { room: 9, x: 20.35, z: 37.7, face: 0 };
+// The two sheets a guard can read on that desk: the page on its open logbook, and the fax on the pile at its left end.
+export const PAPER_AT = { log: { x: 20.86, z: 37.42 }, fax: { x: 19.6, z: 37.42 } } as const satisfies Record<string, Point>;
 // A security camera, high in a corner of its room and aimed at look. name: the label on its feed. pan: a camera in an
 // L-shaped hall cannot take in both arms at once, so it turns up to this many radians either way of look to follow a
 // mascot (cams.ts), and sweeps between the arms while there is none.
@@ -280,6 +282,29 @@ export const BATTERY_SPOTS: Point[] = [
   { x: 9, z: 41.5 },
   { x: 33, z: 41.5 },
 ];
+// Where a page of the log can turn up, on the floor in a corner or against a wall, two or so a room. A few pages have
+// a place of their own instead (log.ts).
+export const PAGE_SPOTS: Point[] = [
+  { x: 25, z: 9 },
+  { x: 33, z: 0.7 },
+  { x: 41.3, z: 3 },
+  { x: 0.7, z: 12.2 },
+  { x: 10.8, z: 17 },
+  { x: 12.7, z: 24.3 },
+  { x: 24.6, z: 12.2 },
+  { x: 41.3, z: 24.3 },
+  { x: 28.2, z: 12.2 },
+  { x: 3, z: 41.8 },
+  { x: 13.8, z: 41.8 },
+  { x: 30.3, z: 32.3 },
+  { x: 13.7, z: 26.2 },
+  { x: 39.3, z: 26.2 },
+  { x: 28.2, z: 41.8 },
+  { x: 14.6, z: 34.7 },
+];
+// The corkboard the pages are pinned to, on the booth's back wall beside the generator, behind whoever sits at the
+// desk.
+export const BOARD: Fixture = { room: 9, x: 17.9, z: 43.95, face: Math.PI };
 // Places to hide: every locker in DRESSING outside the booth (the booth's hold coats). A guard steps in from `at`,
 // in front of its doors, and is somewhere no mascot looks unless it saw them go in or stands outside long enough
 // (sim.ts openLockers). x, z: the locker itself. face: the way its doors look out.
