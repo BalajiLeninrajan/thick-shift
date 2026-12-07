@@ -9,7 +9,7 @@ import { fireEncounter, isEncounter } from './encounters.ts';
 import { burn, endRun } from './ending.ts';
 import { dropPage, PAPERS } from './log.ts';
 import { REST } from './map.ts';
-import { actFloor, emit, F, hourF, newRun, type RunSave, restartFloor, type Sim, startFloorNight } from './sim.ts';
+import { actFloor, emit, F, hourF, newRun, newState, type RunSave, restartFloor, type Sim, startFloorNight } from './sim.ts';
 import type { Command, Dev, DevCommand, DevDo, Player, State } from './types.ts';
 
 // Every cheat off. A missing field in S.dev reads as this.
@@ -35,12 +35,13 @@ export function leaveFloor(sim: Sim, S: State, id: string): boolean {
   dropPage(S, sim.players[id]);
   delete sim.players[id];
   S.players = Object.values(sim.players);
-  return allReady(sim) && nextFloor(sim, S);
+  return nextFloor(sim, S);
 }
 
-const allReady = (sim: Sim): boolean => {
-  const all = Object.values(sim.players);
-  return all.length > 0 && all.every(p => p.ready);
+// What everyone in the room has pressed, if they all pressed the same.
+const agreed = (sim: Sim): Player['ready'] => {
+  const [first, ...rest] = Object.values(sim.players);
+  return first?.ready && rest.every(p => p.ready === first.ready) ? first.ready : undefined;
 };
 
 // A night there is, from a message that could say anything.
@@ -64,7 +65,12 @@ export function pickupFloor(sim: Sim, S: State, night: number, save?: RunSave): 
 // The next night, once everyone is ready: the lobby's night (pickupFloor) from the lobby, the next one after a win, the same one again after
 // everyone went flat, and night 1 of a new run after the last. True if it started one.
 function nextFloor(sim: Sim, S: State): boolean {
-  if (S.phase === 'play') return false;
+  const vote = agreed(sim);
+  if (S.phase === 'play' || !vote) return false;
+  if (vote === 'abandon') {
+    lobbyFloor(sim, S);
+    return true;
+  }
   unready(sim);
   if (S.phase === 'win') startFloorNight(sim, S, S.night + 1);
   else if (S.phase === 'lobby' || S.phase === 'dead') startFloorNight(sim, S, S.night);
@@ -73,12 +79,23 @@ function nextFloor(sim: Sim, S: State): boolean {
 }
 
 // pid pressed for the next night (go) or took it back (wait). Only between nights. True if that started one.
-function readyFloor(sim: Sim, S: State, pid: string, ready: boolean): boolean {
+function readyFloor(sim: Sim, S: State, pid: string, ready: Player['ready']): boolean {
   const p = sim.players[pid];
-  if (S.phase === 'play' || !p) return false;
-  if (ready) p.ready = true;
+  // A run can be abandoned only partway: not from the lobby, and not once it is over.
+  if (S.phase === 'play' || !p || (ready === 'abandon' && S.phase !== 'win' && S.phase !== 'dead')) return false;
+  if (ready) p.ready = ready;
   else delete p.ready;
-  return allReady(sim) && nextFloor(sim, S);
+  return nextFloor(sim, S);
+}
+const VOTES = { go: true, wait: false, abandon: 'abandon' } as const;
+// Back to the lobby with a new run, as a new room has it, keeping who is there and the dev switches.
+function lobbyFloor(sim: Sim, S: State): void {
+  const { code, dev } = S,
+    players = S.players.map(({ id, name }) => ({ id, name }));
+  for (const k of Object.keys(S)) Reflect.deleteProperty(S, k);
+  Object.assign(S, newState(code), dev && { dev });
+  sim.players = {};
+  for (const p of players) joinFloor(sim, S, p.id, p);
 }
 
 /* ---------- the dev menu ---------- */
@@ -197,7 +214,7 @@ function devFloor(sim: Sim, S: State, pid: string, d: DevCommand): boolean {
 export function commandFloor(sim: Sim, S: State, pid: string, c: unknown): boolean {
   if (typeof c !== 'object' || c === null || !('t' in c) || !Object.hasOwn(sim.players, pid)) return false;
   const cmd = c as Command;
-  if (cmd.t === 'go' || cmd.t === 'wait') return readyFloor(sim, S, pid, cmd.t === 'go');
+  if (cmd.t === 'go' || cmd.t === 'wait' || cmd.t === 'abandon') return readyFloor(sim, S, pid, VOTES[cmd.t]);
   if (cmd.t === 'dev') return devFloor(sim, S, pid, cmd);
   actFloor(sim, S, pid, cmd);
   return false;

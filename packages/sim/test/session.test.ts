@@ -2,7 +2,7 @@
 // from the card between nights, the dev menu's cheats, and messages that are not what they claim to be.
 import { describe, expect, it } from 'vitest';
 import { assert, isNight } from '../src/check.ts';
-import { FINAL_NIGHT } from '../src/config.ts';
+import { DEFAULT_NAME, FINAL_NIGHT } from '../src/config.ts';
 import { ENCOUNTERS } from '../src/encounters.ts';
 import { PAPERS } from '../src/log.ts';
 import { REST } from '../src/map.ts';
@@ -257,6 +257,52 @@ describe("commandFloor's dev cheats", () => {
     commandFloor(sim, S, 'a', { t: 'dev', do: 'home', i: 1.5 });
     commandFloor(sim, S, 'a', { t: 'dev', do: 'home', i: 99 });
     expect(S.m[1]).toEqual(there);
+  });
+});
+
+describe("commandFloor's abandon", () => {
+  // A crew partway through a run: night 1 won, with something the run carries.
+  function partway(...ids: string[]): { sim: Sim; S: State } {
+    const r = room(...ids);
+    allGo(r.sim, r.S);
+    night(r.S);
+    r.S.phase = 'win';
+    r.S.pinned = [2];
+    return r;
+  }
+
+  it('takes the crew back to the lobby with a new run once everyone has pressed it, and not before', () => {
+    const { sim, S } = partway('a', 'b');
+    commandFloor(sim, S, 'a', { t: 'abandon' });
+    commandFloor(sim, S, 'b', { t: 'go' });
+    expect(S.phase).toBe('win'); // one for each is no agreement
+    commandFloor(sim, S, 'b', { t: 'abandon' });
+    expect([S.phase, S.night, S.run, S.pinned, S.code]).toEqual(['lobby', 1, undefined, undefined, 'TEST']);
+    expect(S.players).toEqual([
+      { id: 'a', name: DEFAULT_NAME },
+      { id: 'b', name: DEFAULT_NAME },
+    ]);
+    expect(S.players[0]).toBe(sim.players.a);
+    allGo(sim, S);
+    night(S);
+    expect(S.night).toBe(1);
+  });
+
+  it('is only for a run partway through', () => {
+    const lobby = room('a');
+    expect(commandFloor(lobby.sim, lobby.S, 'a', { t: 'abandon' })).toBe(false);
+    expect(lobby.sim.players.a?.ready).toBeUndefined();
+    const over = partway('a');
+    over.S.phase = 'won';
+    commandFloor(over.sim, over.S, 'a', { t: 'abandon' });
+    expect(over.S.phase).toBe('won');
+  });
+
+  it('happens when the one everyone was waiting on leaves', () => {
+    const { sim, S } = partway('a', 'b');
+    commandFloor(sim, S, 'a', { t: 'abandon' });
+    leaveFloor(sim, S, 'b');
+    expect(S.phase).toBe('lobby');
   });
 });
 

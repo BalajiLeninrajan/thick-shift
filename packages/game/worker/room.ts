@@ -332,7 +332,8 @@ export class Room extends DurableObject<RoomEnv> {
     }
   }
 
-  // A night just ended. At 6 AM the channel's save moves on to the next night; once the run is over it goes.
+  // A night just ended, or the crew abandoned the run. At 6 AM the channel's save moves on to the next night; once the
+  // run is over or abandoned it goes, and the pages hear there is none to offer.
   keep(): void {
     const db = this.env.DB,
       S = this.night?.S;
@@ -341,9 +342,10 @@ export class Room extends DurableObject<RoomEnv> {
     if (S.phase === 'win') {
       this.saved = { night: S.night + 1, at: Date.now(), save: runSave(S) };
       done = writeSave(db, this.guild, this.channel, this.saved);
-    } else if (S.phase === 'won') {
+    } else if (S.phase === 'won' || S.phase === 'lobby') {
       this.saved = null;
       done = dropSave(db, this.guild, this.channel);
+      this.broadcast(JSON.stringify({ t: 'saved', night: 0, at: 0 } satisfies SavedMessage));
     } else return;
     this.ctx.waitUntil(done.catch(e => this.report('save', e)));
   }
@@ -501,7 +503,7 @@ export class Room extends DurableObject<RoomEnv> {
     if (was === 'play') {
       this.keep();
       this.survived();
-    }
+    } else if (S.phase === 'lobby') this.keep(); // the crew abandoned the run
     if (S.phase === 'play') this.track('night_started', {});
     else if (was === 'play') this.track('night_ended', { outcome: S.phase, killer: S.killer, ...payOf(S) });
   }
