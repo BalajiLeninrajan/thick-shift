@@ -11,7 +11,7 @@ exports[`crew nights > crew of 2 competent n2, seed 1 1`] = `
   "outcome": "dead",
   "peels": 2,
   "power": "0.000",
-  "stateDigest": "274812a91ad39cb0",
+  "stateDigest": "1cf44ef9d21804d8",
   "t": "356.000",
   "ticks": 3560,
 }
@@ -28,7 +28,7 @@ exports[`crew nights > crew of 3 competent n4, seed 1 1`] = `
   "outcome": "dead",
   "peels": 1,
   "power": "52.202",
-  "stateDigest": "f167af54164a9b7c",
+  "stateDigest": "9ba95d2fec9614d1",
   "t": "189.400",
   "ticks": 1894,
 }
@@ -45,7 +45,7 @@ exports[`crew nights > crew of 4 careless n1, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "92.955",
-  "stateDigest": "4798ac1304768bdc",
+  "stateDigest": "971ea32c04e0afcf",
   "t": "122.400",
   "ticks": 1224,
 }
@@ -62,7 +62,7 @@ exports[`crew nights > crew of 4 competent n5, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "77.281",
-  "stateDigest": "68b46d334044ebb7",
+  "stateDigest": "35b7bd36a4a9df7c",
   "t": "80.000",
   "ticks": 800,
 }
@@ -79,7 +79,7 @@ exports[`crew nights > crew of 6 competent n1, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "52.359",
-  "stateDigest": "53e66c063f63b9a9",
+  "stateDigest": "ba02b9c10927b5a6",
   "t": "251.000",
   "ticks": 2510,
 }

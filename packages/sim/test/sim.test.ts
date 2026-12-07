@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { assert, defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, MASCOTS } from '../src/config.ts';
+import { closeNight } from '../src/count.ts';
 import {
   BATTERY_SPOTS,
   BOOTH,
@@ -222,13 +223,16 @@ describe('restartFloor', () => {
     const { sim, S } = start(9, 2, 4);
     idle(sim, S, 0, 900);
     S.deaths = 2;
-    S.total = { fixed: 4, burnt: 1, flats: [['G0', 1]], peels: ['G1'] };
+    S.phase = 'dead';
+    closeNight(S, F.HOUR);
+    expect(S.run?.length).toBeGreaterThan(0);
     sim.rng = seeded(11);
     restartFloor(sim, S);
 
     expect(S.deaths).toBe(0);
-    expect(S.total).toEqual({ fixed: 0, burnt: 0, flats: [], peels: [] });
-    expect(S.total).not.toBe(S.tally);
+    expect(S.run).toEqual([]);
+    expect(Object.keys(S.tally.guards)).toEqual(S.players.map(p => p.id));
+    expect(S.tally.samples).toEqual([]);
     expect([S.phase, S.night, S.t, S.power]).toEqual(['play', 1, 0, 100]);
     S.players.forEach((p: Guard, i) => {
       expect(p).toMatchObject({ ...spawnPoint(i), bat: 1, flat: false });

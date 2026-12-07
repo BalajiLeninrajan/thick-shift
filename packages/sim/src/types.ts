@@ -3,6 +3,8 @@
 // socket
 // (packages/game/src/net.ts and packages/game/worker/room.ts). Types only: nothing here exists at runtime.
 
+import type { NightCounts, NightResult } from './stats.ts';
+
 /* ---------- small things ---------- */
 
 // A random number in [0, 1), as Math.random gives. The caller supplies it (see Sim in sim.ts).
@@ -120,14 +122,6 @@ export interface Toy {
   heard: boolean;
 }
 
-// What the end screens count. flats: [guard's name, mascot index]. peels: the peeler's name.
-export interface Tally {
-  fixed: number;
-  burnt: number;
-  flats: [name: string, by: MascotIndex][];
-  peels: string[];
-}
-
 // The dev menu's cheats (packages/game/src/dev.ts). Any guard in the room sets them with a dev command (devFloor in
 // session.ts), and the sim reads them.
 // rot and dread: -1 leaves them to the night. The dev menu sets all of them; the balance harness sets only some
@@ -222,8 +216,8 @@ export interface NightState extends LobbyState {
   round: number; // the last hour the night has counted, or -1
   waveAt: number; // S.t when the mascots next stir or settle
   faults: (Fault | null)[]; // one per breaker box (BOXES)
-  tally: Tally; // this night's
-  total: Tally; // the whole run's
+  tally: NightCounts; // this night's counts for the pay stub (count.ts)
+  run: NightResult[]; // every night of the run so far, failed ones too, a result each as it ended (pay.ts)
   batN: number; // the night's batteries, lying about or due back
   bats: number[]; // the BATTERY_SPOTS that have one lying there
   toys: Toy[];

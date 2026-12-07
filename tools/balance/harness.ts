@@ -1422,6 +1422,8 @@ export interface Outcome {
   lured: number;
   hits: number;
   encounters: Record<Encounter, number>; // how many times each encounter's event (encounters.ts) came up; the phone's once a ring
+  net: number; // the crew's net pay on the night's stub, cents (packages/sim/src/pay.ts)
+  par: number;
 }
 // How play() reports: trace 1 prints the night's events, 2 also where everyone is each second (brains: and what each
 // mascot is thinking). onStep is called with the state after every step, for the tests.
@@ -1519,6 +1521,8 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
     lured: 0,
     hits: 0,
     encounters: Object.fromEntries(ENCOUNTERS.map(e => [e, 0])) as Record<Encounter, number>,
+    net: 0,
+    par: 0,
   };
   const fail = (what: string) => {
     if (out.failures.length < 60) out.failures.push(`${sc.name}: seed ${seed}: ${what}`);
@@ -1638,8 +1642,16 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
     });
   }
   if (calm >= 20) out.calms++;
-  Object.assign(out, { win: S.phase === 'win' || S.phase === 'won', t: S.t, power: S.power, burnt: S.tally.burnt, fixed: S.tally.fixed });
+  Object.assign(out, {
+    win: S.phase === 'win' || S.phase === 'won',
+    t: S.t,
+    power: S.power,
+    burnt: S.tally.crew.burnt,
+    fixed: Object.values(S.tally.guards).reduce((n, g) => n + g.fixed, 0),
+  });
   if (S.phase === 'play') fail(`the night did not end`);
+  const stub = S.run.at(-1);
+  if (stub) Object.assign(out, { net: stub.net, par: stub.par });
   return out;
 }
 
