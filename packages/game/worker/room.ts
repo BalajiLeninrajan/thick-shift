@@ -278,7 +278,14 @@ export class Room extends DurableObject<RoomEnv> {
 
   send(): void {
     if (!this.night) return;
-    const msg = JSON.stringify({ t: 's', s: this.night.S } satisfies StateMessage);
+    // During a night the pages have no use for the run's pay stubs (S.run), which only the cards between nights
+    // show, so they stay out of the ten sends a second.
+    let s: State = this.night.S;
+    if (s.phase === 'play') {
+      const { run: _run, ...rest } = s;
+      s = rest;
+    }
+    const msg = JSON.stringify({ t: 's', s } satisfies StateMessage);
     for (const ws of this.open())
       try {
         ws.send(msg);
@@ -296,7 +303,7 @@ export class Room extends DurableObject<RoomEnv> {
     const was = this.phase;
     this.phase = S.phase;
     if (S.phase === 'play') this.track('night_started', {});
-    else if (was === 'play') this.track('night_ended', { outcome: S.phase, killer: S.killer });
+    else if (was === 'play') this.track('night_ended', { outcome: S.phase, killer: S.killer, ...payOf(S) });
   }
 
   track(event: string, properties: Record<string, unknown>): void {
@@ -326,4 +333,11 @@ export class Room extends DurableObject<RoomEnv> {
     if (!this.night) return Promise.resolve();
     return this.ctx.storage.put({ S: this.night.S, away: [...this.away.values()] }, { allowUnconfirmed: true });
   }
+}
+
+// The night's pay stub for PostHog, to check par against real crews: net pay and par in cents, and the grade.
+// Nothing for a night a dev cheat was used in.
+function payOf(S: State): Record<string, unknown> {
+  const r = S.run?.at(-1);
+  return r && !r.dev ? { net: r.net, par: r.par, grade: r.grade } : {};
 }

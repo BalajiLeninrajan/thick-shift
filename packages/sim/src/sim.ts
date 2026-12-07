@@ -599,9 +599,9 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
   sim.crankNoise = 0;
 }
 
-// Back to night 1 with the run's counts cleared.
+// Back to night 1 with the run's counts and stubs cleared.
 export function restartFloor(sim: Sim, S: State): void {
-  Object.assign(S, { deaths: 0, papers: [], pinned: [] });
+  Object.assign(S, { deaths: 0, run: [], papers: [], pinned: [] });
   startFloorNight(sim, S, 1);
 }
 
@@ -1019,7 +1019,7 @@ function endNight(S: NightState, by: MascotIndex | -1) {
   S.killer = by;
   S.deaths++;
   emit(S, 'scare');
-  closeNight(S);
+  closeNight(S, F.HOUR);
 }
 
 // Touching is being within F.CATCH with no wall between: a table between does not save anyone. One that has just
@@ -1632,7 +1632,7 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
     if (hour >= 6) {
       S.phase = S.night >= FINAL_NIGHT ? 'won' : 'win';
       emit(S, 'win');
-      closeNight(S);
+      closeNight(S, F.HOUR);
       return;
     }
     onHour(S, hour);

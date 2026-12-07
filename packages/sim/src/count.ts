@@ -1,11 +1,12 @@
 // What a night counts for the pay stub (pay.ts) and the player records: S.tally, a NightCounts (stats.ts). sim.ts
 // calls in here at a few places and nowhere decides anything on it, so nothing counted here changes how a night goes.
 // Most counts come off the events as they are emitted (tallyEvent); the rest are timers run each step (countStep).
-// When the night ends, closeNight settles them.
+// When the night ends, closeNight turns them into the night's result and adds it to S.run.
 
 import { DOORS, perMascot } from './config.ts';
 import { NOTICE } from './log.ts';
 import { BOOTH, dist, roomAt } from './map.ts';
+import { nightResult } from './pay.ts';
 import { type GuardCounts, MARKS_MAX, type Mark, type NightCounts } from './stats.ts';
 import type { NightState, SimEvent, State } from './types.ts';
 
@@ -41,16 +42,18 @@ const newGuard = (name: string): GuardCounts => ({
   pages: 0,
 });
 
-// What only lives as long as the room's object: which hunting mascots are close to which guards. A night picked up
-// after a restart starts it over, which costs a close shave at most.
+// What only lives as long as the room's object: which hunting mascots are close to which guards, and whether a dev
+// cheat was used. A night picked up after a restart starts these over, which costs a close shave at most; a cheat
+// still on shows in S.dev at the end.
 interface Loose {
   near: Set<string>;
+  dev: boolean;
 }
 const loose = new WeakMap<NightCounts, Loose>();
 const looseOf = (c: NightCounts): Loose => {
   const had = loose.get(c);
   if (had) return had;
-  const l = { near: new Set<string>() };
+  const l = { near: new Set<string>(), dev: false };
   loose.set(c, l);
   return l;
 };
@@ -77,9 +80,14 @@ const mark = (S: State, c: NightCounts, k: Mark['k'], i?: Mark['i']) => {
 };
 const sample = (S: NightState, c: NightCounts) => c.samples.push([Math.round(S.power), Math.round(S.cap)]);
 
-// A night starts: fresh counts.
+// A night starts: fresh counts, and the earlier results in the run lose their graphs so S stays small.
 export function openNight(S: NightState): void {
   S.tally = newCounts();
+  S.run ??= [];
+  for (const r of S.run) {
+    r.counts.samples = [];
+    r.counts.marks = [];
+  }
   for (const p of S.players) guardCounts(S, p.id);
 }
 
@@ -126,10 +134,20 @@ export function countReturned(S: State, id: string, thrower: string): void {
   if (thrower !== id) bump(S, id, 'returned');
 }
 
+// A dev cheat that leaves no mark in S.dev (a skip to 6 AM, say) was used this night.
+export function countCheat(S: State): void {
+  if (S.tally) looseOf(S.tally).dev = true;
+}
+const cheating = (S: State) => {
+  const d = S.dev;
+  return !!d && (!!d.god || !!d.power || !!d.freeze || !!d.wake || (d.speed ?? 1) > 1 || (d.rot ?? -1) >= 0 || (d.dread ?? -1) >= 0);
+};
+
 // One step's timers, after S.t has moved on by dt. hour: seconds per in-game hour (F.HOUR).
 export function countStep(S: NightState, dt: number, hour: number): void {
   const c = S.tally,
     shut = DOORS.filter(k => S.doors[k]).length;
+  if (cheating(S)) looseOf(c).dev = true;
   c.crew.doors += dt * shut;
   while (c.samples.length < SAMPLES && S.t >= ((c.samples.length + 1) * hour) / SAMPLES_PER_HOUR) sample(S, c);
   for (const p of S.players) {
@@ -159,8 +177,9 @@ export function countStep(S: NightState, dt: number, hour: number): void {
   }
 }
 
-// The night is over, at 6 AM or with everyone flat: settle the counts.
-export function closeNight(S: NightState): void {
+// The night is over, at 6 AM or with everyone flat: settle the counts, work out the stub and add it to the run.
+// hour: as for countStep.
+export function closeNight(S: NightState, hour: number): void {
   const c = S.tally;
   c.crew.capLost = tenth(100 - S.cap);
   if (S.phase !== 'dead' && c.samples.length < SAMPLES) sample(S, c);
@@ -170,4 +189,7 @@ export function closeNight(S: NightState): void {
     for (const k of ['worked', 'shut', 'desk'] as const) g[k] = tenth(g[k]);
   }
   c.crew.doors = tenth(c.crew.doors);
+  const dev = looseOf(c).dev || cheating(S);
+  S.run ??= [];
+  S.run.push(nightResult(c, { night: S.night, crew: S.players.length, outcome: S.phase === 'dead' ? 'dead' : 'win', t: tenth(S.t), dev, hour }));
 }

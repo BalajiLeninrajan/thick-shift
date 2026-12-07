@@ -4,6 +4,7 @@
 
 import { isNight, isPlaced } from './check.ts';
 import { DEFAULT_NAME, FINAL_NIGHT } from './config.ts';
+import { countCheat } from './count.ts';
 import { fireEncounter, isEncounter } from './encounters.ts';
 import { dropPage, PAPERS } from './log.ts';
 import { REST } from './map.ts';
@@ -131,9 +132,11 @@ function devFloor(sim: Sim, S: State, pid: string, d: DevCommand): boolean {
   if ('do' in d && d.do === 'night') {
     if (!Number.isInteger(d.i) || d.i < 1 || d.i > FINAL_NIGHT) return false;
     startFloorNight(sim, S, d.i);
+    countCheat(S); // a night jumped to is a dev night, and so is the run it ends
     return true;
   }
   if (S.phase !== 'play') return false;
+  countCheat(S); // the night's stub is marked as a dev night
   const me = sim.players[pid];
   if ('fire' in d) {
     if (isNight(S) && me && isPlaced(me) && isEncounter(d.fire)) fireEncounter(sim, S, d.fire, me);

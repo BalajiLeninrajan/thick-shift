@@ -11,7 +11,7 @@ exports[`solo nights > solo careless n3, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "96.166",
-  "stateDigest": "007cb1f1327fafd2",
+  "stateDigest": "e8379e320e42412d",
   "t": "63.100",
   "ticks": 631,
 }
@@ -28,7 +28,7 @@ exports[`solo nights > solo competent n1, seed 1 1`] = `
   "outcome": "win",
   "peels": 0,
   "power": "59.960",
-  "stateDigest": "20de2878233926e6",
+  "stateDigest": "150a87c36dee3a6d",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -45,7 +45,7 @@ exports[`solo nights > solo competent n3, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "83.991",
-  "stateDigest": "983c725b7d916c72",
+  "stateDigest": "9e37395ff33aefe8",
   "t": "130.300",
   "ticks": 1303,
 }
@@ -62,7 +62,7 @@ exports[`solo nights > solo competent n5, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "0901470e02388c39",
+  "stateDigest": "a9311315491b517d",
   "t": "305.500",
   "ticks": 3055,
 }
@@ -79,7 +79,7 @@ exports[`solo nights > solo competent, hides n3, seed 5 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "57.238",
-  "stateDigest": "e1412828d95ecc7f",
+  "stateDigest": "aa1264a6494f508b",
   "t": "193.700",
   "ticks": 1937,
 }
@@ -96,7 +96,7 @@ exports[`solo nights > solo expert n5, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "59.416",
-  "stateDigest": "92b880493c13617d",
+  "stateDigest": "d47ba2937ec9ddd4",
   "t": "113.900",
   "ticks": 1139,
 }

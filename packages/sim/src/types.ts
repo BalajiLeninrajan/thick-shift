@@ -3,7 +3,7 @@
 // socket
 // (packages/game/src/net.ts and packages/game/worker/room.ts). Types only: nothing here exists at runtime.
 
-import type { NightCounts } from './stats.ts';
+import type { NightCounts, NightResult } from './stats.ts';
 
 /* ---------- small things ---------- */
 
@@ -217,6 +217,7 @@ export interface NightState extends LobbyState {
   waveAt: number; // S.t when the mascots next stir or settle
   faults: (Fault | null)[]; // one per breaker box (BOXES)
   tally: NightCounts; // this night's counts for the pay stub (count.ts)
+  run: NightResult[]; // every night of the run so far, failed ones too, a result each as it ended (pay.ts)
   batN: number; // the night's batteries, lying about or due back
   bats: number[]; // the BATTERY_SPOTS that have one lying there
   toys: Toy[];
