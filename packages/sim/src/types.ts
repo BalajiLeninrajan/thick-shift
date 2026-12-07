@@ -219,9 +219,11 @@ export interface NightState extends LobbyState {
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
 }
-// A page of Wes's log lying where it turned up or was dropped. id: its shift.
+// A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
+// it is taped to, which it goes round with; then x and z are only where it started.
 export interface Paper extends Point {
   id: number;
+  on?: MascotIndex;
 }
 // S as it is sent and received: a lobby state, or a night's.
 export type State = LobbyState & Partial<Omit<NightState, keyof LobbyState>>;

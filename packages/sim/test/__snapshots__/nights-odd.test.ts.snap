@@ -45,7 +45,7 @@ exports[`odd nights > x4 camp the charger n3, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "51.722",
-  "stateDigest": "68c0cf260e79bda5",
+  "stateDigest": "c0b3825542a6149c",
   "t": "53.700",
   "ticks": 537,
 }
@@ -96,7 +96,7 @@ exports[`odd nights > x4 turtle: doors shut, nobody moves n3, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "1cddeed2ad023b9f",
+  "stateDigest": "c449a5c9841a0dc0",
   "t": "171.400",
   "ticks": 1714,
 }

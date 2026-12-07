@@ -1,5 +1,6 @@
 // What is written on the paper in the booth. Head office's memos name only rules and events the game has.
 
+import { NOTICE, PHOTOS } from '@thick-shift/sim/log';
 import type { NightState } from '@thick-shift/sim/types';
 import type { Readable } from './types';
 
@@ -18,8 +19,11 @@ const MEMOS = [
 ] as const;
 const memoFor = (night: number): string => MEMOS[Math.min(night, MEMOS.length) - 1] ?? MEMOS[0];
 
-// The rest of Wes's log, by shift: the pages packages/sim/src/log.ts spreads round the building.
+// The rest of Wes's log, by shift: the pages packages/sim/src/log.ts spreads round the building. And the death notice
+// his mother put in the paper, which only says what an ordinary one would.
 const PAGES: Record<number, string> = {
+  [NOTICE]:
+    "HALE, Wesley James (Wes), 30, of Westfield, on 19 November 2007. Son of Margaret. Brother of the late Amy. Wes was a strong swimmer and worked nights. Service at St Anne's, Friday 30 November, 11 AM. Family flowers only. Correspondence from his employer to the family's solicitor.",
   1: 'First night. The manager showed me the breaker boxes and was gone before midnight. The mascots are bigger than they look on the posters.',
   2: 'Biggs waved at the camera tonight. I waved back before I thought about it. Not doing that again.',
   3: 'The desk chair was warm when I got back from the generator. Nobody else is here. I checked every room.',
@@ -52,8 +56,11 @@ const PAGES: Record<number, string> = {
   30: "Head office rang the booth. They said I'm doing wonderfully and there's always room for one more on the rack. I said thank you.",
   32: "The Arcade box is sparking again. I've reported it eleven times. Head office says keep fixing it until the electrician comes Monday. Going down there now.",
 };
-// A page's first sentence, for the toast when someone picks it up.
-export const firstLine = (shift: number): string => (PAGES[shift] ?? '').split('. ')[0] ?? '';
+// A page's first sentence, for the toast when someone picks it up. A polaroid has none.
+export const firstLine = (id: number): string => (PAGES[id] ?? '').split('. ')[0] ?? '';
+// What a paper is, and what the toasts and prompts call it.
+export const kind = (id: number): string => (id >= PHOTOS ? 'polaroid' : id === NOTICE ? 'cutting' : 'page');
+export const paperName = (id: number, article = 'a'): string => (id < NOTICE ? `shift ${id}` : `${article} ${kind(id)}`);
 
 // The threads the board's red string follows, each a list of shifts in order: the waving, the costume rack, the
 // wiring, and Wes's own life.
@@ -73,8 +80,9 @@ export const PAPERS: Record<Readable, { name: string; head: (S: NightState) => s
     head: () => 'The board',
     text: S =>
       S.pinned
+        .filter(id => PAGES[id])
         .toSorted((a, b) => a - b)
-        .map(id => `Shift ${id}. ${PAGES[id]}`)
-        .join('\n\n') || 'Nothing pinned yet.',
+        .map(id => `${id === NOTICE ? 'Westfield Gazette, deaths' : `Shift ${id}`}. ${PAGES[id]}`)
+        .join('\n\n') || 'Nothing to read on it yet.',
   },
 };

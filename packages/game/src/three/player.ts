@@ -8,6 +8,7 @@
 import { F, TOY } from '@thick-shift/sim';
 import { assert, defined, isNight, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, STAMINA } from '@thick-shift/sim/config';
+import { paperAt } from '@thick-shift/sim/log';
 import {
   angDiff,
   BATTERY_SPOTS,
@@ -32,7 +33,7 @@ import type { DoorKey, Guard, NightState, Player, State } from '@thick-shift/sim
 import * as THREE from 'three';
 import { unlockAudio } from '../audio';
 import { typing } from '../dom';
-import { PAPERS } from '../lore';
+import { kind, PAPERS, paperName } from '../lore';
 import { send } from '../net';
 import { currentState, FLAT_EYE, game, myPlayer } from '../state';
 import type { Me, Prefs, Target, Task } from '../types';
@@ -465,8 +466,9 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     // Any Mini Biggs on the floor, into empty hands.
     if (!mine.toy) for (const t of S.toys) if (S.t >= t.land) list.push({ what: 'toy', id: t.id, at: t, label: 'Pick up the Mini Biggs', hold: 0 });
     // The log's pages on the floor, into empty hands, and the one in hand onto the board.
-    if (mine.paper === undefined) for (const q of S.papers) list.push({ what: 'page', id: q.id, at: q, label: 'Pick up the page', hold: 0 });
-    else list.push({ what: 'pin', at: BOARD, label: `Pin shift ${mine.paper} to the board`, hold: 0 });
+    if (mine.paper === undefined)
+      for (const q of S.papers) list.push({ what: 'page', id: q.id, at: paperAt(S, q), label: `Pick up the ${kind(q.id)}`, hold: 0 });
+    else list.push({ what: 'pin', at: BOARD, label: `Pin ${paperName(mine.paper, 'the')} to the board`, hold: 0 });
     // The booth's carton, while it has any left.
     if (!mine.toy && S.toyBox > 0) list.push({ what: 'carton', at: TOY_BOX, label: `Take a Mini Biggs from the box (${S.toyBox} left)`, hold: 0 });
     HIDES.forEach((h, i) => {

@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { DRESSING, FOOT } from '../src/dressing.ts';
+import { KEEPSAKES } from '../src/log.ts';
 import * as M from '../src/map.ts';
 import type { Point } from '../src/types.ts';
 
@@ -86,6 +87,9 @@ describe('the floor plan', () => {
       if (!M.walkable(b.x, b.z, M.PLAYER_R)) bad.push(`page spot ${i} at ${at(b)} is inside something`);
       else reach(bad, b, `page spot ${i}`);
     });
+    for (const k of KEEPSAKES)
+      if (!M.walkable(k.x, k.z, M.PLAYER_R)) bad.push(`keepsake ${k.id} at ${at(k)} is inside something`);
+      else reach(bad, k, `keepsake ${k.id}`);
     M.REST.forEach((r, i) => {
       if (!M.walkable(r.x, r.z, M.MASCOT_R)) bad.push(`resting mark ${i} at ${at(r)} is blocked`);
       else reach(bad, r, `resting mark ${i}`);

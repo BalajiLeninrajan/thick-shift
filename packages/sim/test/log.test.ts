@@ -1,8 +1,10 @@
 // Wes's lost log (src/log.ts): pages turning up from night 2, carried one at a time, dropped by a flattened guard and
 // pinned to the board, all kept for the run.
 import { describe, expect, it } from 'vitest';
-import { assert, isNight } from '../src/check.ts';
-import { BOARD } from '../src/map.ts';
+import { assert, defined, isNight } from '../src/check.ts';
+import { FLAN, SQUISH } from '../src/config.ts';
+import { KEEPSAKES, NOTICE, PHOTOS } from '../src/log.ts';
+import { BOARD, REST } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { commandFloor, joinFloor, leaveFloor } from '../src/session.ts';
 import { actFloor, newSim, newState, restartFloor, type Sim, startFloorNight } from '../src/sim.ts';
@@ -33,12 +35,30 @@ describe('the log', () => {
   it('turns up two pages a night from night 2, once each, and none again when a night is played again', () => {
     const { sim, S } = night(1, 'a');
     expect(S.papers).toEqual([]);
+    const pages = () => S.papers.filter(q => q.id < NOTICE).length;
     startFloorNight(sim, S, 2);
-    expect(S.papers.length).toBe(2);
+    expect(pages()).toBe(2);
     startFloorNight(sim, S, 2);
-    expect(S.papers.length).toBe(2);
+    expect(pages()).toBe(2);
     startFloorNight(sim, S, 4);
-    expect(new Set(S.papers.map(q => q.id)).size).toBe(6);
+    expect(pages()).toBe(6);
+    expect(new Set(S.papers.map(q => q.id)).size).toBe(S.papers.length);
+  });
+
+  it('turns up each keepsake on its own night, and the one taped to Flan goes where she goes', () => {
+    const { sim, S } = night(2, 'a');
+    expect(S.papers.filter(q => q.id >= NOTICE).map(q => q.id)).toEqual([PHOTOS + SQUISH]);
+    startFloorNight(sim, S, 5);
+    expect(S.papers.filter(q => q.id >= NOTICE).map(q => q.id)).toEqual(KEEPSAKES.map(k => k.id));
+    const flan = defined(S.m[FLAN], 'Flan'),
+      a = guard(S, 'a');
+    Object.assign(flan, { x: 30, z: 20 });
+    Object.assign(a, { x: REST[FLAN].x, z: REST[FLAN].z });
+    actFloor(sim, S, 'a', { t: 'use', what: 'page', id: PHOTOS + FLAN });
+    expect(a.paper).toBeUndefined();
+    Object.assign(a, { x: 30, z: 20.5 });
+    actFloor(sim, S, 'a', { t: 'use', what: 'page', id: PHOTOS + FLAN });
+    expect(a.paper).toBe(PHOTOS + FLAN);
   });
 
   it('takes a page into empty hands only, pins it at the board, and keeps it for the run', () => {

@@ -8,7 +8,7 @@ import { angDiff, BOXES, dist, EYE, ROOMS3, reaches, roomAt } from '@thick-shift
 import type { EventType, Player, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { query } from '../dom';
-import { firstLine } from '../lore';
+import { firstLine, paperName } from '../lore';
 import { client, currentState, game, LINGER_S, myPlayer } from '../state';
 import type { EventOf } from '../types';
 import { createActors } from './actors';
@@ -153,12 +153,13 @@ function create() {
       hud.ping(e.x.id);
       if (!isMe(e.x.id)) hud.say(`${guard(e.x.id)?.name || 'Someone'} is calling from the floor ${where(e.x)}.`, 'call', 4);
     },
-    // A page of the log: everyone hears who has it and how it starts, and who put one up.
+    // A page of the log or a keepsake: everyone hears who has it and how it starts, and who put one up.
     page(e: EventOf<'page'>): void {
-      hud.say(`${who(e.x.by)} found shift ${e.x.id}: "${firstLine(e.x.id)}"`, 'info', 6);
+      const line = firstLine(e.x.id);
+      hud.say(`${who(e.x.by)} found ${paperName(e.x.id)}${line && `: "${line}"`}`, 'info', line ? 6 : 3);
     },
     pin(e: EventOf<'pin'>): void {
-      hud.say(`${who(e.x.by)} pinned shift ${e.x.id} to the board.`, 'info', 3);
+      hud.say(`${who(e.x.by)} pinned ${paperName(e.x.id)} to the board.`, 'info', 3);
     },
     bat(e: EventOf<'bat'>): void {
       if (isMe(e.x.by)) hud.say('Fresh battery.', 'torch', 2.5);

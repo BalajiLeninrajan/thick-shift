@@ -7,6 +7,7 @@ import { lightsF } from '@thick-shift/sim';
 import { defined, isNight, isPlaced } from '@thick-shift/sim/check';
 import { DOORS } from '@thick-shift/sim/config';
 import { GEN_BACK } from '@thick-shift/sim/dressing';
+import { NOTICE, PHOTOS } from '@thick-shift/sim/log';
 import {
   BATTERY_SPOTS,
   BOARD,
@@ -23,12 +24,12 @@ import {
   roomAt,
   WALL_MAP,
 } from '@thick-shift/sim/map';
-import type { DoorKey, NightState, Point, State } from '@thick-shift/sim/types';
+import type { DoorKey, MascotIndex, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { THREADS } from '../../lore';
 import type { WorldParts } from '../../types';
 import { buildDesk, sheet } from './desk';
-import { createPages } from './pages';
+import { createPages, photoImage, photosIn } from './pages';
 import { prop } from './props';
 import { floorY } from './shell';
 import { roomData } from './sight';
@@ -106,7 +107,8 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
     cork = canvas(W, H),
     r = rand(41),
     tex = new THREE.CanvasTexture(c.canvas),
-    page = sheet(false).image;
+    page = sheet(false).image,
+    cutting = sheet(true).image;
   tex.colorSpace = THREE.SRGBColorSpace;
   cork.fillStyle = '#9c6b3f';
   cork.fillRect(0, 0, W, H);
@@ -120,24 +122,34 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.05), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
   face.position.z = 0.02;
   mount(scene, 'board', BOARD, 1.45).add(face);
-  // Where slot i's pin goes in: four along the top, four along the bottom, the middle left clear.
-  const pin = (i: number): Point => ({ x: 150 + (i % 4) * 241, z: i < 4 ? 70 : 540 });
+  // Where a pin goes in: the i-th page out along the top four and then the bottom four, and the keepsakes in their own
+  // places across the middle, the death notice in the centre.
+  const pin = (id: number, i: number): Point =>
+    id < NOTICE ? { x: 150 + (i % 4) * 241, z: i < 4 ? 70 : 540 } : { x: id === NOTICE ? 512 : ([110, 300, 724, 914][id - PHOTOS] ?? 512), z: 300 };
+  // What hangs from each pin, and how big: a page, the cutting, or a polaroid once its picture has loaded.
+  const look = (id: number): [CanvasImageSource | undefined, number, number] =>
+    id < NOTICE ? [page, 128, 160] : id === NOTICE ? [cutting, 102, 96] : [photoImage((id - PHOTOS) as MascotIndex), 150, 134];
   let drawn = '';
   return {
     face,
     update(S) {
-      // The pages out change only when a night starts, and the pinned ones only grow, so these two say when to redraw.
-      const key = `${S.night}|${S.pinned.length}`;
+      // The pages out change only when a night starts, and the pinned ones only grow, so these say when to redraw, with
+      // how many pictures have loaded.
+      const key = `${S.night}|${S.pinned.length}|${photosIn}`;
       if (key === drawn) return;
       drawn = key;
       const out = [...S.pinned, ...S.papers.map(q => q.id), ...S.players.flatMap(p => (p.paper === undefined ? [] : [p.paper]))].sort((a, b) => a - b);
       c.drawImage(cork.canvas, 0, 0);
-      const up = new Map(out.flatMap((id, i) => (S.pinned.includes(id) ? [[id, pin(i)] as const] : [])));
-      for (const [id, at] of up) {
+      const pages = out.filter(id => id < NOTICE),
+        at = new Map(out.map(id => [id, pin(id, pages.indexOf(id))])),
+        up = new Map([...at].filter(([id]) => S.pinned.includes(id)));
+      for (const [id, { x, z }] of up) {
+        const [img, w, h] = look(id);
+        if (!img) continue;
         c.save();
-        c.translate(at.x, at.z + 80);
+        c.translate(x, z + h / 2);
         c.rotate((((id * 37) % 11) - 5) * 0.012);
-        c.drawImage(page, -64, -80, 128, 160);
+        c.drawImage(img, -w / 2, -h / 2, w, h);
         c.restore();
       }
       c.strokeStyle = '#d02a1c';
@@ -154,9 +166,9 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
         }
       }
       c.fillStyle = '#b3261e';
-      for (const at of out.map((_, i) => pin(i))) {
+      for (const { x, z } of at.values()) {
         c.beginPath();
-        c.arc(at.x, at.z, 9, 0, Math.PI * 2);
+        c.arc(x, z, 9, 0, Math.PI * 2);
         c.fill();
       }
       tex.needsUpdate = true;
