@@ -2,18 +2,16 @@
 // Everything here is derived from game/client state once per frame.
 
 import { clockF } from '@thick-shift/sim';
-import { defined } from '@thick-shift/sim/check';
-import { DEFAULT_NAME, FINAL_NIGHT, MASC, MASCOTS, NAME_MAX } from '@thick-shift/sim/config';
-import type { NightCounts } from '@thick-shift/sim/stats';
+import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/config';
 import type { State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
-import { byId } from './dom';
+import { byId, esc } from './dom';
 import { host, join, send } from './net';
 import { client, game, myPlayer, platform } from './state';
+import { nightStub } from './stub';
 import type { OverlayScreen } from './types';
 
 const q = new URLSearchParams(location.search);
-export const esc = (s: unknown): string => String(s).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 
 export const card = (body: string, footer = '', cls = ''): string =>
   `<div class="panel ts-card ${cls}"><div class="panel-body cn-stack cn-gap-16">${body}</div>${footer && `<div class="panel-footer cn-cluster">${footer}</div>`}</div>`;
@@ -100,25 +98,11 @@ const RULES = [
   '<b>Torch the mascots.</b> The beam holds them back while the battery lasts.',
   "<b>Don't get touched.</b> A friend can peel you up. Everyone flat ends the night.",
 ];
-// The night's counts as a list (S.tally, packages/sim/src/count.ts), with who flattened each guard.
-function floorStats(c: NightCounts): string {
-  const guards = Object.values(c.guards);
-  const flats = guards
-    .filter(g => g.flats.some(n => n > 0))
-    .map(
-      g =>
-        `${esc(g.name)} (${MASCOTS.filter(i => g.flats[i] > 0)
-          .map(i => esc(MASC[i].name))
-          .join(', ')})`
-    )
-    .join(', ');
-  const peels = guards
-    .filter(g => g.peels > 0)
-    .map(g => `${esc(g.name)}${g.peels > 1 ? ` ${g.peels}` : ''}`)
-    .join(', ');
-  const fixed = guards.reduce((n, g) => n + g.fixed, 0);
-  return `<dl class="kv"><dt>Faults fixed</dt><dd class="cn-tabular">${fixed}</dd><dt>Left to burn</dt><dd class="cn-tabular">${c.crew.burnt}</dd>
-    <dt>Flattened</dt><dd>${flats || 'Nobody'}</dd><dt>Peeled a friend up</dt><dd>${peels || 'Nobody'}</dd></dl>`;
+// The stub of the night that just ended, the last in S.run (packages/sim/src/pay.ts). The room leaves S.run out of
+// what it sends during a night, and sends all of S as the night ends.
+function lastStub(S: State): string {
+  const r = S.run?.at(-1);
+  return r ? nightStub(r) : '';
 }
 
 function nightScreen(S: State): OverlayScreen {
@@ -127,7 +111,7 @@ function nightScreen(S: State): OverlayScreen {
   // The catch has the screen until client.holdUntil (see main.ts).
   const scaring = performance.now() < client.holdUntil;
   const ready = S.players.map(p => (p.ready ? 1 : 0)).join('');
-  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring].join('|');
+  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length].join('|');
   const wire = (): void => {
     const go = document.getElementById('go'),
       wait = document.getElementById('wait');
@@ -167,18 +151,14 @@ function nightScreen(S: State): OverlayScreen {
     };
   }
   if (S.phase === 'win') {
-    // S.tally is optional only for a lobby state, and from here on S is a night's.
-    const tally = defined(S.tally, "the night's tally");
-    const note = S.players.some(p => p.flat)
-      ? 'Anyone still down gets back up at dawn.'
-      : Object.values(tally.guards).some(g => g.flats.some(n => n > 0))
-        ? 'Everyone made it back up.'
-        : 'Nobody got flattened.';
+    // From the stub rather than S.tally, which a room saved before the pay stub has in an older shape.
+    const flattened = Object.values(S.run?.at(-1)?.counts.guards ?? {}).some(g => g.flats.some(n => n > 0));
+    const note = S.players.some(p => p.flat) ? 'Anyone still down gets back up at dawn.' : flattened ? 'Everyone made it back up.' : 'Nobody got flattened.';
     return {
       key,
       wire,
       html: card(
-        `<h1 class="ts-logo">6 AM</h1><p class="lede cn-m-0">Night ${S.night} of ${FINAL_NIGHT} survived</p><p class="cn-meta cn-m-0">${note} Guards: ${who}</p>${floorStats(tally)}${waiting(S)}${netBanner()}`,
+        `<h1 class="ts-logo">6 AM</h1><p class="lede cn-m-0">Night ${S.night} of ${FINAL_NIGHT} survived</p><p class="cn-meta cn-m-0">${note} Guards: ${who}</p>${lastStub(S)}${waiting(S)}${netBanner()}`,
         goButton(S, `Start night ${S.night + 1}`, `Ready for night ${S.night + 1}`)
       ),
     };
@@ -192,7 +172,7 @@ function nightScreen(S: State): OverlayScreen {
       <h1 class="ts-logo">Shift over</h1>
       <p class="lede cn-m-0">You walked all ${FINAL_NIGHT} nights at the Mascot Depot.</p>
       <p class="cn-meta cn-m-0">The sun is up and the mascots are back on their stage. Guards: ${who}</p>
-      ${floorStats(defined(S.tally, "the last night's tally"))}
+      ${lastStub(S)}
       <p class="cn-meta cn-m-0">${S.deaths ? `The whole crew went down ${S.deaths === 1 ? 'once' : `${S.deaths} times`} along the way.` : 'The whole crew never went down at once.'}</p>
       ${waiting(S)}
       ${netBanner()}`,
@@ -204,7 +184,7 @@ function nightScreen(S: State): OverlayScreen {
       key,
       wire,
       html: card(
-        `<h1 class="ts-logo ts-logo-bad">Flattened</h1><p class="lede cn-m-0">Everyone is on the floor. ${esc(S.killer === -1 ? 'Something' : MASC[S.killer].name)} got the last of you.</p><p class="cn-meta cn-m-0">Night ${S.night}, ${clockF(S)}.</p>${floorStats(defined(S.tally, "the night's tally"))}${waiting(S)}${netBanner()}`,
+        `<h1 class="ts-logo ts-logo-bad">Flattened</h1><p class="lede cn-m-0">Everyone is on the floor. ${esc(S.killer === -1 ? 'Something' : MASC[S.killer].name)} got the last of you.</p><p class="cn-meta cn-m-0">Night ${S.night}, ${clockF(S)}. The stub is docked, and the night starts again.</p>${lastStub(S)}${waiting(S)}${netBanner()}`,
         goButton(S, `Retry night ${S.night}`, `Ready to retry night ${S.night}`),
         'ts-card-slow'
       ),

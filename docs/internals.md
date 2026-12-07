@@ -27,6 +27,7 @@ packages/game/          the game, shared by the web and Discord apps (@thick-shi
     net.ts              starting and joining rooms, and a night played solo when there is no room
     audio.ts            recorded and synthesised sound, and the ambience
     ui.ts               overlay screens: title, lobby, and the cards between nights
+    stub.ts             the pay stub on those cards: its lines, the grade and the awards
     dev.ts              dev menu, loaded only with ?dev
     main.ts             start() and the frame loop
     three/              the game: building, actors, HUD, input, sound and picture (below)
@@ -217,7 +218,7 @@ Input is in `three/player.ts`. The mouse is captured on the first click. Esc rel
 
 The lobby lists the rules, where every guard reads them while the others join. In the night there are no tutorial tips: the toasts only say what just happened, and the controls are on the click-to-play panel and the pause screen.
 
-The end screens are in `ui.ts`. They read `S.tally`: faults fixed and faults left to burn, who was flattened and by which mascot, and who peeled someone up.
+The end screens are in `ui.ts`, with the stub drawn by `stub.ts` from the last entry in `S.run`: the lines, net pay, par and the grade, and the awards. Flattened shows the docked stub, and Shift over shows night 5's. Nothing about pay shows during a night: the toasts only say what just happened.
 
 ## Sound in the building
 

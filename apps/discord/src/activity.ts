@@ -6,11 +6,11 @@
 // SDK their own chunk, so elsewhere the SDK is never fetched.
 import { DiscordSDK } from '@discord/embedded-app-sdk';
 import { unlockAudio } from '@thick-shift/game/audio';
-import { byId, errorText } from '@thick-shift/game/dom';
+import { byId, errorText, esc } from '@thick-shift/game/dom';
 import { host } from '@thick-shift/game/net';
 import { game, platform } from '@thick-shift/game/state';
 import type { Invite, OverlayScreen } from '@thick-shift/game/types';
-import { card, esc, guardName, INTRO, messageScreen } from '@thick-shift/game/ui';
+import { card, guardName, INTRO, messageScreen } from '@thick-shift/game/ui';
 
 // All '' until Discord answers. guard: this player's guard id in the room, or '' if they did not sign in.
 const discord = { room: '', name: '', guard: '' };
