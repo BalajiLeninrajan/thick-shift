@@ -676,6 +676,15 @@ export function createSound() {
         noise(1.6, 0.5, { band: 4200, q: 0.7, attack: 0.02 });
       });
     },
+    // Greg shorting a box: the crash already sounded, so this is the box going, loud.
+    short(x: EventData['short'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        noise(0.12, 0.7, { band: 3000, q: 0.8 });
+        noise(0.5, 0.35, { band: 6000, q: 1.5, at: 0.05 });
+        tone(50, 0.7, 'sawtooth', 0.12, { to: 30 });
+        fizz();
+      });
+    },
     peel(x: EventData['peel'], S: State, r: Rig): void {
       const rip = () => {
         noise(0.5, 0.6, { band: 600, band2: 3600, q: 2.5, attack: 0.3 });

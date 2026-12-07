@@ -3,9 +3,9 @@
 // Each starts as a plain stand-in and is swapped for its model from the prop
 // kit when that arrives; if it never does, the stand-ins are the game.
 
-import { crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
+import { crankFree, lightsF, OVERHEAT, shortAhead } from '@thick-shift/sim';
 import { defined, isNight, isPlaced } from '@thick-shift/sim/check';
-import { DOORS } from '@thick-shift/sim/config';
+import { DOORS, GREG } from '@thick-shift/sim/config';
 import { GEN_BACK } from '@thick-shift/sim/dressing';
 import { NOTICE, PHOTOS } from '@thick-shift/sim/log';
 import {
@@ -24,7 +24,7 @@ import {
   roomAt,
   WALL_MAP,
 } from '@thick-shift/sim/map';
-import type { DoorKey, MascotIndex, NightState, Point, State } from '@thick-shift/sim/types';
+import type { DoorKey, Mascot, MascotIndex, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { THREADS } from '../../lore';
 import type { WorldParts } from '../../types';
@@ -320,6 +320,9 @@ export function createUsables(scene: THREE.Scene): {
   genBody.position.set(0, 0.5, -GEN_BACK);
   crank.position.set(0, 0.7, 0.45 - GEN_BACK);
   gen.add(genBody, crank);
+  // Greg as the last state had him, and the box his charge is heading for (shortAhead).
+  let gregWas: Mascot | undefined,
+    struck = -1;
   // Steam off the generator once it has been cranked a while with every booth door shut (OVERHEAT in the sim's
   // encounters.ts), and while its handle is locked after: puffs rising from the top and fading as they go.
   const steamMat = new THREE.SpriteMaterial({ color: 0xdfe6ee, depthWrite: false, opacity: 0, map: dot }),
@@ -420,12 +423,20 @@ export function createUsables(scene: THREE.Scene): {
       const pulse = 0.6 + 0.4 * Math.sin(t * 6);
       // A short: bursts of light at random, never steady.
       const crackle = (i: number): number => (Math.sin(t * 37 + i * 9.1) * Math.sin(t * 23.7 + i * 3.3) > 0.2 ? 1 : 0.15) * (0.7 + 0.3 * Math.sin(t * 90 + i));
+      // The box Greg's charge is heading for buzzes: its lamp stutters white and it spits sparks (shortAhead). Each
+      // state brings a new Greg, so the walk along his line is done once a state, not once a frame.
+      const greg = S.m[GREG];
+      if (greg !== gregWas) {
+        gregWas = greg;
+        struck = greg ? shortAhead(S, greg) : -1;
+      }
       boxes.forEach((c, i) => {
         const f = S.faults[i];
-        c.lamp.color.setHex(f ? (pulse > 0.6 ? 0xff2020 : AMBER) : S.power > 0 ? DONE : OFF);
+        if (i === struck) c.lamp.color.setHex(crackle(i + 7) > 0.5 ? 0xffffff : AMBER);
+        else c.lamp.color.setHex(f ? (pulse > 0.6 ? 0xff2020 : AMBER) : S.power > 0 ? DONE : OFF);
         c.door.rotation.y += ((f ? -1.6 : 0) - c.door.rotation.y) * Math.min(1, dt * 8);
         c.sparks.forEach((s, k) => {
-          s.visible = !!f && crackle(i * 3 + k) > 0.5;
+          s.visible = (!!f || i === struck) && crackle(i * 3 + k) > 0.5;
           if (s.visible) s.position.set(Math.sin(t * 17 + k * 2) * 0.18, Math.cos(t * 13 + k * 5) * 0.25, 0.2 + k * 0.03);
         });
       });

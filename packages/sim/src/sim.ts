@@ -38,7 +38,7 @@
 // win 68 to 90% of night 1s and 3 to 33% of night 3s (see "Balance" in docs/internals.md).
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
-import { adoptEncounters, crankFree, ENCOUNTER_STATE, stepEncounters } from './encounters.ts';
+import { adoptEncounters, crankFree, ENCOUNTER_STATE, onCrash, stepEncounters } from './encounters.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
   angDiff,
@@ -142,7 +142,19 @@ const CRANK = 0.7,
 // to have on its hands (see drainPower). With the power out the open faults eat outLeak times their leak out of
 // what the crank puts back. A bang on a booth door breaks one in the room outside it `bang` of the time.
 // Tuned against the harness so that ignoring them, or leaving them to one guard while the rest stay in, loses.
-const FAULT = { every: 50, crew: 0.5, first: 18, leak: [0.01, 0.06] as const, ripen: 50, scar: 65, cap: 0.2, dark: 25, bang: 0.35, outLeak: 3, pile: 0.4 };
+export const FAULT = {
+  every: 50,
+  crew: 0.5,
+  first: 18,
+  leak: [0.01, 0.06] as const,
+  ripen: 50,
+  scar: 65,
+  cap: 0.2,
+  dark: 25,
+  bang: 0.35,
+  outLeak: 3,
+  pile: 0.4,
+};
 // How many points of ceiling count as an hour's worth of neglect, for the night's heat and the mascots' speed.
 const CAP_SCALE = 25;
 // The box nearest each booth door from outside, for the bang that breaks one.
@@ -162,7 +174,9 @@ const BANG_BOX: Record<DoorKey, number> = { L: 5, R: 7, V: 6 };
 // dark rooms and burnt ceiling included. At 4.2 she outran a walk from night 1 and nearly matched a sprint late on.
 // Squish was 3.6, 1.4 times that in the ducts: 3.9 m/s there on night 1 against a guard's 3 m/s walk. At 3.2 and 1.25
 // it is under a walk in the open on night 1 and about a walk in the ducts.
+const CHARGE_TIME = 2.4; // seconds a charge lasts
 const SPEED = { roam: 1.5, search: 2.3, hunt: [2.7, 2.4, 3.2, 2.6] satisfies PerMascot<number>, unwatched: 3.5, ducts: 1.25, charge: 7, dark: 1.15, out: 2 };
+export const CHARGE_RUN = SPEED.charge * CHARGE_TIME; // metres: the farthest a charge goes
 const KEEN: [number, number] = [0.78, 0.025]; // the share of those speeds they manage on night 1, and what each later night adds (with ROT and heat, the night-5 targets)
 // How much of its speed a mascot keeps in a torch beam, by rot stage.
 const LIT_SPEED = [0, 0.2, 0.4] as const;
@@ -619,7 +633,7 @@ const crewRate = (S: NightState) => 1 + FAULT.crew * (Math.max(1, S.players.leng
 const leakOf = (S: NightState, f: { at: number }) => (FAULT.leak[0] + (FAULT.leak[1] - FAULT.leak[0]) * Math.min(1, (S.t - f.at) / FAULT.ripen)) * crewShare(S);
 
 // A fault breaks out in a box nobody is standing at; or, from a bang, in the box by that door.
-function breakOut(sim: Sim, S: NightState, at?: number) {
+export function breakOut(sim: Sim, S: NightState, at?: number) {
   let i = at;
   if (i == null || S.faults[i]) {
     const free = BOXES.map((_, j) => j).filter(j => !S.faults[j]);
@@ -1280,7 +1294,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
     b.timer -= dt;
     if (b.timer <= 0) {
       m.st = 'charge';
-      b.timer = 2.4;
+      b.timer = CHARGE_TIME;
       b.dir = { x: Math.sin(m.yaw), z: Math.cos(m.yaw) };
     }
     return;
@@ -1302,6 +1316,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
       b.timer = 4;
       b.cool = CHARGE_GAP;
       emit(S, 'crash', { x: m.x, z: m.z });
+      onCrash(sim, S, m);
     } else if (b.timer <= 0) {
       m.st = 'hunt';
       b.cool = CHARGE_GAP;

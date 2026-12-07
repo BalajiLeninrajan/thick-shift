@@ -145,7 +145,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat';
+export type Encounter = 'overheat' | 'short';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -182,6 +182,7 @@ export interface EventData {
   pin: { id: number; by: string }; // and pinned to the board
   // The encounters (encounters.ts).
   overheat: undefined; // the generator overheated, and its handle is locked until S.locked
+  short: { i: number; x: number; z: number }; // Greg's charge ended at box i, and shorted it
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.

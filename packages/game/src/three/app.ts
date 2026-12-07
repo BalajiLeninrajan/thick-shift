@@ -3,7 +3,7 @@
 
 import { dreadF } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
-import { MASC } from '@thick-shift/sim/config';
+import { GREG, MASC } from '@thick-shift/sim/config';
 import { angDiff, BOXES, dist, EYE, ROOMS3, reaches, roomAt } from '@thick-shift/sim/map';
 import type { EventType, Player, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
@@ -127,7 +127,10 @@ function create() {
   const SAY = {
     // A fault broke out, and where.
     fault(e: EventOf<'fault'>): void {
-      if (!currentState().faults?.[e.x.i]) return;
+      const S = currentState();
+      if (!S.faults?.[e.x.i]) return;
+      // Greg shorted it: the short says so.
+      if (S.evs.some(o => o.type === 'short' && o.id > e.id && o.x.i === e.x.i)) return;
       hud.say(`Fault in the ${roomOfBox(e.x.i)}.`, 'fault', 4);
     },
     fix(e: EventOf<'fix'>): void {
@@ -191,6 +194,9 @@ function create() {
     },
     // The encounters (the sim's encounters.ts).
     overheat: (): void => hud.say('The generator overheated.', 'power', 4),
+    short(e: EventOf<'short'>): void {
+      hud.say(`${MASC[GREG].name} hit the box in the ${roomOfBox(e.x.i)}.`, 'fault', 5);
+    },
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
   // with a plain EventType could not.

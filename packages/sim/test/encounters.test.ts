@@ -2,12 +2,12 @@
 // either alone does not, its way out works, and S.dev.off switches it off.
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
-import { BIGGS } from '../src/config.ts';
+import { BIGGS, GREG } from '../src/config.ts';
 import { OVERHEAT } from '../src/encounters.ts';
-import { GENERATOR } from '../src/map.ts';
+import { BOXES, GENERATOR, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
-import { actFloor, brainOf, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
+import { actFloor, brainOf, darkRoom, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
 import type { Encounter, EventType, GuardAct, NightState, SimEvent } from '../src/types.ts';
 import { eventsSince } from './nights.ts';
 
@@ -92,5 +92,43 @@ describe('generator overheat', () => {
     const b = cranking();
     off(b.S, 'overheat');
     expect(step(b.sim, b.S, b.now, 300, 'overheat')).toBe(0);
+  });
+});
+
+describe('Greg shorts a box', () => {
+  // Greg charging east at box 1, in Backstage's east wall, `dz` metres along the wall from it.
+  function charge(dz: number) {
+    const night = start();
+    const { sim, S } = night;
+    const box = defined(BOXES[1], 'box 1'),
+      m = defined(S.m[GREG], 'Greg'),
+      b = brainOf(sim, GREG);
+    put(sim, S, spawnPoint(0));
+    Object.assign(m, { x: box.x - 4, z: box.z + dz, yaw: Math.PI / 2, st: 'charge' });
+    Object.assign(b, { woke: true, dir: { x: 1, z: 0 }, timer: 2.4 });
+    return { ...night, box };
+  }
+
+  it('breaks a fault out in a box beside the wall it hits, with the room already dark', () => {
+    const { sim, S, now, box } = charge(0.5);
+    expect(step(sim, S, now, 15, 'short')).toBe(1);
+    expect(S.faults[1]).not.toBeNull();
+    expect(darkRoom(S, box.room)).toBe(true);
+  });
+
+  it('sets a fault already in the box burning', () => {
+    const { sim, S, now } = charge(0.5);
+    S.faults[1] = { k: 0, at: S.t, burnt: false };
+    step(sim, S, now, 15, 'short');
+    expect(S.faults[1]?.burnt).toBe(true);
+  });
+
+  it('leaves the box alone when the wall it hits is further along, or when switched off', () => {
+    const a = charge(-3);
+    expect(step(a.sim, a.S, a.now, 15, 'short')).toBe(0);
+    const b = charge(0.5);
+    off(b.S, 'short');
+    expect(step(b.sim, b.S, b.now, 15, 'short')).toBe(0);
+    expect(b.S.faults[1]).toBeNull();
   });
 });
