@@ -9,6 +9,7 @@ import {
   actFloor,
   angDiff,
   assert,
+  BURN,
   brainOf,
   COMING,
   DOORS,
@@ -1627,7 +1628,8 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
       fail(`everyone is flat and the night goes on`);
       break;
     }
-    if (S.t > 6 * F.HOUR + 1) {
+    // On the last night the run's fire goes on past 6 AM (ending.ts).
+    if (S.t > 6 * F.HOUR + (S.burn >= 0 ? BURN.end : 0) + 1) {
       fail(`past 6 AM and still playing`);
       break;
     }

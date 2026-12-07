@@ -40,6 +40,7 @@ import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
 import { closeNight, countBullseye, countReturned, countStep, openNight, tallyEvent } from './count.ts';
 import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, lastLight, onCrash, onHour, stepEncounters } from './encounters.ts';
+import { dawn, endRun, stepBurn } from './ending.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
   angDiff,
@@ -517,6 +518,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
     killer: -1,
     crank: false,
     round: -1,
+    burn: -1,
     ...ENCOUNTER_STATE,
   });
   S.m = MASCOTS.map(i => ({ i, x: REST[i].x, z: REST[i].z, yaw: REST[i].yaw, st: 'rest', rot: 0, lit: false, ire: 0 }));
@@ -571,6 +573,7 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
   // A night saved before the log has none of it.
   S.papers ||= [];
   S.pinned ||= [];
+  S.burn ??= -1; // and one saved before the fire has none of that
   // A night saved before the pay stub has the old tally, so its counts start now.
   if (!S.tally?.crew) openNight(S);
   adoptEncounters(S);
@@ -1015,6 +1018,7 @@ function flatten(sim: Sim, S: NightState, p: Guard, m: Mascot, b: Brain) {
   b.dest = pickDest(sim, S, m, b, b.away);
 }
 function endNight(S: NightState, by: MascotIndex | -1) {
+  if (S.burn >= 0) return endRun(S, 'fire');
   S.phase = 'dead';
   S.killer = by;
   S.deaths++;
@@ -1629,14 +1633,16 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
   if (hour > S.round) {
     if (S.round >= 0) emit(S, 'hour');
     S.round = hour;
-    if (hour >= 6) {
-      S.phase = S.night >= FINAL_NIGHT ? 'won' : 'win';
+    if (hour < 6) onHour(S, hour);
+    else if (S.night >= FINAL_NIGHT) dawn(S);
+    else {
+      S.phase = 'win';
       emit(S, 'win');
       closeNight(S, F.HOUR);
-      return;
     }
-    onHour(S, hour);
   }
+  stepBurn(sim, S);
+  if (S.phase !== 'play') return;
   countStep(S, dt, F.HOUR);
   stepFaults(sim, S, dt);
   stepEncounters(sim, S, dt);

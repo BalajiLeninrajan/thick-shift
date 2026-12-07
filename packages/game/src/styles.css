@@ -417,3 +417,8 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
   .ts-f-rotate { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--crust); pointer-events: auto; text-shadow: none; }
   .ts-f-rotate svg { color: var(--subtext-0); }
 }
+
+/* The run's ending (three/ending.ts): a small picture blown up with its pixels showing, then a page. */
+.ts-film { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #000; cursor: pointer; }
+.ts-film canvas { width: min(100vw, 177.78vh); height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; }
+.ts-film-page { display: grid; gap: 1em; max-width: min(34em, 88vw); color: #d8d4c8; font-family: var(--mono); line-height: 1.6; animation: ts-card-fade 1.2s ease-out both; }

@@ -28,7 +28,8 @@ export type Doors = Record<DoorKey, boolean>;
 
 /* ---------- the state S ---------- */
 
-// 'lobby' until every guard is ready for night 1, then 'play'. A night ends in 'win', 'dead' or, after the last one, 'won'.
+// 'lobby' until every guard is ready for night 1, then 'play'. A night ends in 'win' or 'dead', and the last one in 'won'
+// with S.ending saying how (ending.ts).
 export type Phase = 'lobby' | 'play' | 'win' | 'dead' | 'won';
 
 // What a guard's hands are on: the generator's crank or the charging dock while they hold the use key, a breaker box,
@@ -182,6 +183,8 @@ export interface EventData {
   squeak: { i: MascotIndex; x: number; z: number }; // mascot i stepped on the Mini Biggs lying at x, z
   lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
   party: undefined; // the Stage feed shows the party, for whoever is watching it
+  fire: undefined; // 6 AM on the last night, and the breaker boxes start going (ending.ts)
+  end: { how: Ending }; // the run is over
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.
@@ -229,7 +232,10 @@ export interface NightState extends LobbyState {
   boil: number; // seconds the generator has been cranked with every booth door shut
   locked: number; // S.t until which its handle will not turn, after it overheated
   ring: number; // S.t of the booth phone's next ring while it rings, or -1
+  burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
+  ending?: Ending; // how the run ended, once S.phase is 'won'
 }
+export type Ending = 'fire';
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.
 export interface Paper extends Point {
@@ -315,7 +321,7 @@ export type Action =
 
 // The dev menu's cheats (packages/game/src/dev.ts), which devFloor runs: switch cheats on or off (set), a one-off
 // change to the night (do), or one for a mascot (i, its MASC index). Like an action, it comes off the wire.
-export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'low' | 'out' | 'bat' | 'peel' | 'page' | 'board';
+export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'low' | 'out' | 'bat' | 'peel' | 'page' | 'board' | 'fire';
 export type DevCommand =
   | { t: 'dev'; set: Partial<Dev> }
   | { t: 'dev'; do: DevDo }

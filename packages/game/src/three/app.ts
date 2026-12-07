@@ -1,7 +1,7 @@
 // The renderer and the frame. main.ts imports this file while the lobby is up,
 // or the first time a night is drawn, so the title screen never waits on three.js.
 
-import { dreadF, SQUEAK } from '@thick-shift/sim';
+import { burnF, dreadF, SQUEAK } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { GREG, MASC } from '@thick-shift/sim/config';
 import { angDiff, BOXES, dist, EYE, ROOMS3, reaches, roomAt } from '@thick-shift/sim/map';
@@ -27,7 +27,10 @@ import { buildWorld } from './world';
 
 let app: ReturnType<typeof create> | null = null;
 const FOG = 0.037,
-  FOG_DREAD = 0.03; // fog density on a quiet night, and what a bad one adds
+  FOG_DREAD = 0.03, // fog density on a quiet night, and what a bad one adds
+  FOG_FIRE = 0.09; // and what the run's fire adds by its end, as the fog goes from the dark to the smoke's colour
+const DARK = new THREE.Color(0x030305),
+  SMOKE = new THREE.Color(0x4a1a06);
 const HUNTING: ReadonlySet<string> = new Set(['hunt', 'windup', 'charge', 'search']);
 
 function create() {
@@ -42,8 +45,8 @@ function create() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x030305);
-  const fog = new THREE.FogExp2(0x030305, FOG);
+  const fog = new THREE.FogExp2(DARK.getHex(), FOG);
+  scene.background = fog.color;
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.06, 90);
   scene.add(camera);
@@ -128,7 +131,8 @@ function create() {
     // A fault broke out, and where.
     fault(e: EventOf<'fault'>): void {
       const S = currentState();
-      if (!S.faults?.[e.x.i]) return;
+      // The run's fire breaks them all, and says so once with 'fire'.
+      if (!S.faults?.[e.x.i] || (S.burn ?? -1) >= 0) return;
       // Greg shorted it: the short says so.
       if (S.evs.some(o => o.type === 'short' && o.id > e.id && o.x.i === e.x.i)) return;
       hud.say(`Fault in the ${roomOfBox(e.x.i)}.`, 'fault', 4);
@@ -207,6 +211,7 @@ function create() {
     squeak(e: EventOf<'squeak'>): void {
       if (dist(e.x, player.me) < SQUEAK.heard) hud.say(`Something stepped on a Mini Biggs ${where(e.x)}.`, 'toy', 4);
     },
+    fire: (): void => hud.say('The boxes are going, one after another.', 'burnt', 8),
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
   // with a plain EventType could not.
@@ -262,7 +267,9 @@ function create() {
       cams.update(S, player.me, watching, now, camera.position, dt);
       const dread = dreadF(S);
       fear = threat();
-      fog.density = FOG + FOG_DREAD * dread;
+      const smoke = burnF(S);
+      fog.density = FOG + FOG_DREAD * dread + FOG_FIRE * smoke;
+      fog.color.lerpColors(DARK, SMOKE, smoke);
       world.update(S, t, dt, eye, watching ? 0 : player.torch.intensity / TORCH_FULL, dread, fear);
       actors.sync(S, dt, player.me, player.torch, eye); // also runs the catch, which takes the camera
       // The end card (ui.ts) waits until LINGER_S after the catch is over, however long a slow machine takes over it.

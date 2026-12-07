@@ -15,6 +15,9 @@ const debugWindow = window as Window & { ts?: { game: object; client: object; fl
 // The end card waits out the catch and the look up at it afterwards. three/app.ts pushes holdUntil on while its catch
 // is still playing, however long a slow machine takes over it.
 let lastEv = -1; // id of the last event we reacted to
+// The run's ending (three/ending.ts), fetched as the fire starts so it is ready when the run is over. A film that
+// fails to load leaves the end card, which is all of it that matters.
+const film = () => import('./three/ending');
 function reactToEvents(S: State): void {
   // A page that arrives part way through has missed what already happened (three/app.ts and sound.ts do the same).
   if (lastEv < 0) lastEv = S.evId;
@@ -22,6 +25,12 @@ function reactToEvents(S: State): void {
     if (e.id <= lastEv) continue;
     lastEv = e.id;
     if (e.type === 'win') win();
+    if (e.type === 'fire') film().catch(() => {});
+    if (e.type === 'end')
+      film().then(
+        m => m.play(e.x.how),
+        () => {}
+      );
     if (e.type === 'scare') client.holdUntil = performance.now() + (CATCH_S + LINGER_S) * 1000;
   }
 }

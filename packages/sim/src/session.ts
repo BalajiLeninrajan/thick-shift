@@ -6,6 +6,7 @@ import { isNight, isPlaced } from './check.ts';
 import { DEFAULT_NAME, FINAL_NIGHT } from './config.ts';
 import { countCheat } from './count.ts';
 import { fireEncounter, isEncounter } from './encounters.ts';
+import { burn } from './ending.ts';
 import { dropPage, PAPERS } from './log.ts';
 import { REST } from './map.ts';
 import { actFloor, emit, F, hourF, restartFloor, type Sim, startFloorNight } from './sim.ts';
@@ -105,6 +106,13 @@ const DO: Record<DevDo, (sim: Sim, S: State, me: Player | undefined) => void> = 
     for (const p of S.players) delete p.paper;
     S.papers = [];
     S.pinned = [...PAPERS];
+  },
+  // Start the run's fire on any night, at 6 AM so the night cannot end first.
+  fire(_sim, S) {
+    if (!isNight(S) || S.burn >= 0) return;
+    S.round = 6;
+    S.t = Math.max(S.t, 6 * F.HOUR);
+    burn(S);
   },
 };
 const isDo = (v: unknown): v is DevDo => typeof v === 'string' && Object.hasOwn(DO, v);
