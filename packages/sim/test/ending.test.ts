@@ -1,11 +1,17 @@
-// How a run ends (packages/sim/src/ending.ts): 6 AM on the last night starts the fire instead of ending the night,
-// the boxes go one after another, and the fire takes the crew at the end of it, or as soon as they are all down.
+// How a run ends (packages/sim/src/ending.ts): 6 AM on the last night ends the run in flowers for a crew that pinned
+// everything that turned up with every night graded A or S, and otherwise starts the fire instead of ending the night. The boxes go one after
+// another, and the fire takes the crew at the end of it, or as soon as they are all down.
 import { describe, expect, it } from 'vitest';
+import { defined } from '../src/check.ts';
 import { FINAL_NIGHT } from '../src/config.ts';
-import { BURN } from '../src/ending.ts';
+import { newCounts } from '../src/count.ts';
+import { BURN, topGraded } from '../src/ending.ts';
+import { allPinned } from '../src/log.ts';
+import { nightResult } from '../src/pay.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
 import { F, newSim, newState, startFloorNight, stepFloor } from '../src/sim.ts';
+import type { Grade, NightResult } from '../src/stats.ts';
 import type { NightState } from '../src/types.ts';
 
 // Night n, a tenth of a second short of 6 AM, with the mascots held still.
@@ -57,5 +63,45 @@ describe('the fire', () => {
     expect(S.phase).toBe('won');
     expect(S.ending).toBe('fire');
     expect(S.deaths).toBe(0);
+  });
+});
+
+describe('the true ending', () => {
+  // Night n's result, won and graded g, or lost.
+  const result = (n: number, g: Grade | 'lost' = 'S', dev = false): NightResult => ({
+    ...nightResult(newCounts(), { night: n, crew: 1, outcome: g === 'lost' ? 'dead' : 'win', t: 6 * F.HOUR, dev, hour: F.HOUR }),
+    ...(g === 'lost' ? {} : { grade: g }),
+  });
+  const run = (...grades: (Grade | 'lost')[]) => grades.map((g, i) => result(Math.min(i + 1, FINAL_NIGHT), g));
+
+  it('needs every night won graded A or S, and not a lost try', () => {
+    expect(topGraded(run('S', 'A', 'S', 'A', 'S'))).toBe(true);
+    expect(topGraded([...run('S', 'A', 'S'), result(4, 'lost'), result(4), result(5)])).toBe(true);
+    expect(topGraded(run('S', 'A', 'B', 'S', 'S'))).toBe(false);
+  });
+
+  it('turns down a run with a dev cheat in it, or one that did not start at night 1', () => {
+    expect(topGraded([...run('S', 'S', 'S', 'S'), result(5, 'S', true)])).toBe(false);
+    expect(topGraded(run('S', 'S', 'S', 'S', 'S').slice(1))).toBe(false);
+  });
+
+  it('needs everything that turned up on the board, and nothing lying about or in hand', () => {
+    const { S } = dawnOf(FINAL_NIGHT);
+    S.pinned.push(...S.papers.map(q => q.id));
+    S.papers = [];
+    expect(allPinned(S)).toBe(true);
+    defined(S.players[0], 'the guard').paper = 1;
+    expect(allPinned(S)).toBe(false);
+    delete defined(S.players[0], 'the guard').paper;
+    S.papers.push({ id: 1, x: 0, z: 0 });
+    expect(allPinned(S)).toBe(false);
+  });
+
+  it('burns a run with a cheat in it at 6 AM, with everything pinned', () => {
+    const { S, step } = dawnOf(FINAL_NIGHT);
+    S.papers = [];
+    step(1);
+    expect(S.burn).toBeGreaterThanOrEqual(0);
+    expect(S.run?.at(-1)?.night).toBe(FINAL_NIGHT);
   });
 });

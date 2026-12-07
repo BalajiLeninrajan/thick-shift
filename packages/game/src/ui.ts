@@ -198,6 +198,8 @@ function nightScreen(S: State): OverlayScreen {
 const ENDS: Record<Ending, (night: number) => string> = {
   fire: night =>
     `<h1 class="ts-logo ts-logo-bad">Burned down</h1><p class="lede cn-m-0">At 6 AM on night ${night} the breaker boxes went one after another. The Mascot Depot burned down with the night team inside.</p>`,
+  flowers: () =>
+    `<h1 class="ts-logo">Shift over</h1><p class="lede cn-m-0">You walked all ${FINAL_NIGHT} nights at the Mascot Depot and put Wes's log back together. In the morning you took flowers to his grave, beside Amy's.</p>`,
 };
 
 function currentScreen(): OverlayScreen {

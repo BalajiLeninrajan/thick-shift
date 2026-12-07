@@ -6,7 +6,7 @@ import { isNight, isPlaced } from './check.ts';
 import { DEFAULT_NAME, FINAL_NIGHT } from './config.ts';
 import { countCheat } from './count.ts';
 import { fireEncounter, isEncounter } from './encounters.ts';
-import { burn } from './ending.ts';
+import { burn, endRun } from './ending.ts';
 import { dropPage, PAPERS } from './log.ts';
 import { REST } from './map.ts';
 import { actFloor, emit, F, hourF, restartFloor, type Sim, startFloorNight } from './sim.ts';
@@ -113,6 +113,10 @@ const DO: Record<DevDo, (sim: Sim, S: State, me: Player | undefined) => void> = 
     S.round = 6;
     S.t = Math.max(S.t, 6 * F.HOUR);
     burn(S);
+  },
+  // Straight to the true ending, on any night. Not through dawn(), whose gate turns down any run with a cheat in it.
+  flowers(_sim, S) {
+    if (isNight(S)) endRun(S, 'flowers');
   },
 };
 const isDo = (v: unknown): v is DevDo => typeof v === 'string' && Object.hasOwn(DO, v);

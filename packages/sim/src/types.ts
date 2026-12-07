@@ -235,7 +235,7 @@ export interface NightState extends LobbyState {
   burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
   ending?: Ending; // how the run ended, once S.phase is 'won'
 }
-export type Ending = 'fire';
+export type Ending = 'fire' | 'flowers';
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.
 export interface Paper extends Point {
@@ -321,7 +321,7 @@ export type Action =
 
 // The dev menu's cheats (packages/game/src/dev.ts), which devFloor runs: switch cheats on or off (set), a one-off
 // change to the night (do), or one for a mascot (i, its MASC index). Like an action, it comes off the wire.
-export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'low' | 'out' | 'bat' | 'peel' | 'page' | 'board' | 'fire';
+export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'low' | 'out' | 'bat' | 'peel' | 'page' | 'board' | 'fire' | 'flowers';
 export type DevCommand =
   | { t: 'dev'; set: Partial<Dev> }
   | { t: 'dev'; do: DevDo }

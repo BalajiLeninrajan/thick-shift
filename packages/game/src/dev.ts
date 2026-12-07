@@ -41,6 +41,7 @@ const ACTIONS: [DevDo, string][] = [
   ['page', 'Hand me the next page'],
   ['board', 'Pin every page'],
   ['fire', 'End the run in fire'],
+  ['flowers', 'End the run in flowers'],
 ];
 const NIGHTS = Array.from({ length: FINAL_NIGHT }, (_, i) => i + 1);
 // The night's cheats as the last state had them, with a missing field off.

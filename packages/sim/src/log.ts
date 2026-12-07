@@ -54,6 +54,10 @@ export function spreadPages(rng: Rng, S: NightState, n: number, all: Player[]): 
   }
 }
 
+// Is everything that turned up this run on the board? Asked by what is still out, not by what is pinned, because no
+// run turns up every page.
+export const allPinned = (S: NightState): boolean => !S.papers.length && S.players.every(p => p.paper === undefined);
+
 // A guard who goes flat or leaves the room drops what they carry where they are.
 export function dropPage(S: State, p: Player | undefined): void {
   if (!p || !isPlaced(p) || p.paper === undefined) return;

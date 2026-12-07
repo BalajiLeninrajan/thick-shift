@@ -4,7 +4,7 @@
 
 import type { Ending } from '@thick-shift/sim/types';
 import * as THREE from 'three';
-import { canvas } from './world/tex';
+import { canvas, cycle } from './world/tex';
 
 const W = 320,
   H = 180,
@@ -28,6 +28,18 @@ function put(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material,
   scene.add(m);
   return m;
 }
+// Lines of capitals painted across a plate, evenly down it: the Depot's sign and the headstones.
+function writing(w: number, h: number, bg: string, ink: string, font: string, lines: string[]): THREE.CanvasTexture {
+  const c = canvas(w, h);
+  c.fillStyle = bg;
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = ink;
+  c.font = font;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const [i, line] of lines.entries()) c.fillText(line, w / 2, (h * (i + 1)) / (lines.length + 1));
+  return new THREE.CanvasTexture(c.canvas);
+}
 function sky(scene: THREE.Scene, color: number, far: number): void {
   scene.background = new THREE.Color(color);
   scene.fog = new THREE.Fog(color, far / 4, far);
@@ -44,14 +56,8 @@ function fire(): Film {
   scene.add(glow);
   put(scene, new THREE.PlaneGeometry(140, 140), flat(0x18181c), 0, 0, 0).rotation.x = -Math.PI / 2;
   put(scene, new THREE.BoxGeometry(20, 6, 10), flat(0x45454e), 0, 3, -5);
-  const c = canvas(256, 40);
-  c.fillStyle = '#20202a';
-  c.fillRect(0, 0, 256, 40);
-  c.fillStyle = '#d8c060';
-  c.font = 'bold 28px sans-serif';
-  c.textAlign = 'center';
-  c.fillText('MASCOT DEPOT', 128, 30);
-  put(scene, new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c.canvas) }), 0, 5.2, 0.02);
+  const sign = writing(256, 40, '#20202a', '#d8c060', 'bold 28px sans-serif', ['MASCOT DEPOT']);
+  put(scene, new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: sign }), 0, 5.2, 0.02);
   const lit = new THREE.MeshBasicMaterial({ color: 0xff7a26 }),
     pane = new THREE.PlaneGeometry(2, 1.4);
   for (const x of [-7, -4, 4, 7]) put(scene, pane, lit, x, 2.6, 0.02);
@@ -91,7 +97,77 @@ function fire(): Film {
   };
 }
 
-const FILMS: Record<Ending, () => Film> = { fire };
+// Morning in the churchyard. Flowers go down in front of Wes's stone and Amy's, and a green balloon tied to hers lets
+// go.
+function flowers(): Film {
+  const scene = new THREE.Scene(),
+    camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 60);
+  sky(scene, 0x9aa3a8, 40);
+  scene.add(new THREE.HemisphereLight(0xd8dce0, 0x3a4030, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff2d8, 1.2);
+  sun.position.set(-4, 6, 5);
+  scene.add(sun);
+  put(scene, new THREE.PlaneGeometry(80, 80), flat(0x4f5f3a), 0, 0, 0).rotation.x = -Math.PI / 2;
+  const GRANITE = 0x8a8a86,
+    granite = flat(GRANITE),
+    stone = (x: number, w: number, h: number, lines: string[]) => {
+      put(scene, new THREE.BoxGeometry(w, h, 0.22), granite, x, h / 2, 0);
+      const face = writing(128, Math.round((128 * h) / w), new THREE.Color(GRANITE).getStyle(), '#2a2a28', 'bold 11px serif', lines);
+      put(scene, new THREE.PlaneGeometry(w * 0.9, h * 0.9), new THREE.MeshLambertMaterial({ map: face }), x, h / 2, 0.111);
+    };
+  stone(-0.75, 1, 1.3, ['WESLEY JAMES HALE', '', '3 MARCH 1977', '19 NOVEMBER 2007']);
+  stone(0.75, 0.7, 0.85, ['AMY HALE', '', 'AGED FIVE']);
+  // The rest of the churchyard, going off into the mist, and two bare trees.
+  const old = new THREE.BoxGeometry(0.8, 1, 0.2);
+  for (let i = 0; i < 14; i++) put(scene, old, granite, -9 + (i % 7) * 3 + (i % 2), 0.5, -4 - Math.floor(i / 7) * 5).rotation.y = (i % 3) * 0.2 - 0.2;
+  const bark = flat(0x2a2622);
+  for (const x of [-5, 6]) put(scene, new THREE.CylinderGeometry(0.12, 0.25, 5, 5), bark, x, 2.5, -7);
+  // A bunch in front of each stone, put down one after the other.
+  const head = new THREE.IcosahedronGeometry(0.06, 0),
+    stem = new THREE.CylinderGeometry(0.01, 0.01, 0.3, 3),
+    leaf = flat(0x3c6a2c),
+    petals = [0xf2e6a0, 0xf4f4f0, 0xc8343a, 0xe89ab8].map(flat);
+  const bunch = (x: number) => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 9; i++) {
+      const r = 0.05 + (i % 3) * 0.04,
+        stalk = new THREE.Mesh(stem, leaf),
+        bloom = new THREE.Mesh(head, cycle(petals, i));
+      stalk.position.set(Math.cos(i * 2.4) * r, 0.15, Math.sin(i * 2.4) * r);
+      bloom.position.set(stalk.position.x, 0.3, stalk.position.z);
+      g.add(stalk, bloom);
+    }
+    g.position.set(x, 0, 0.45);
+    g.visible = false;
+    scene.add(g);
+    return g;
+  };
+  const his = bunch(-0.75),
+    hers = bunch(0.75);
+  const balloon = new THREE.Group();
+  balloon.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), flat(0x5f9f5a)).translateY(1.1));
+  balloon.add(new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 1, 3), flat(0xdddddd)).translateY(0.5));
+  balloon.position.set(1.1, 0, 0.1);
+  scene.add(balloon);
+  return {
+    scene,
+    camera,
+    seconds: 14,
+    step(t, k) {
+      camera.position.set(0.4 - 0.4 * k, 1.5 - 0.4 * k, 7 - 4 * k);
+      camera.lookAt(0, 0.7, 0);
+      his.visible = k > 0.3;
+      hers.visible = k > 0.45;
+      const up = Math.max(0, k - 0.65) * 14;
+      balloon.position.y = up * up * 0.4;
+      balloon.rotation.z = Math.sin(t * 2) * 0.08;
+    },
+    head: 'The card with the flowers',
+    text: 'For Amy, from Wes. For Wes, from the guys.',
+  };
+}
+
+const FILMS: Record<Ending, () => Film> = { fire, flowers };
 
 export function play(how: Ending): void {
   const film = FILMS[how](),
