@@ -30,6 +30,8 @@ export const KEEPSAKES: (Paper & { night: number })[] = [
   { id: PHOTOS + FLAN, night: 5, x: REST[FLAN].x, z: REST[FLAN].z, on: FLAN },
   { id: NOTICE, night: 5, x: 0.8, z: 14.4 },
 ];
+// Every page and keepsake that goes on the board, in the order the dev menu hands them out.
+export const PAPERS = [...SHIFTS, ...KEEPSAKES.map(k => k.id)];
 // Where a paper is now: on the mascot it is taped to, or where it lies.
 export const paperAt = (S: NightState, q: Paper): Point => (q.on === undefined ? q : (S.m[q.on] ?? q));
 

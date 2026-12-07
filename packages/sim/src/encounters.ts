@@ -71,7 +71,9 @@ function overheat(sim: Sim, S: NightState, dt: number) {
     return;
   }
   S.boil += dt;
-  if (S.boil < OVERHEAT.boil) return;
+  if (S.boil >= OVERHEAT.boil) boilOver(sim, S);
+}
+function boilOver(sim: Sim, S: NightState) {
   S.boil = 0;
   S.locked = S.t + OVERHEAT.lock;
   emit(S, 'overheat');
@@ -100,9 +102,10 @@ export function shortAhead(S: State, m: Mascot): number {
 // Greg has just hit a wall (the charge in runMascot). A box within SHORT of him shorts: a fault breaks out there
 // already old enough to have put its room's lights out, or one already open starts burning.
 export function onCrash(sim: Sim, S: NightState, m: Mascot): void {
-  if (!live(S, 'short') || m.i !== GREG) return;
-  const i = boxNear(m),
-    box = BOXES[i];
+  if (live(S, 'short') && m.i === GREG) shortBox(sim, S, boxNear(m));
+}
+function shortBox(sim: Sim, S: NightState, i: number) {
+  const box = BOXES[i];
   if (!box) return;
   const was = S.faults[i];
   if (was) was.at = Math.min(was.at, S.t - FAULT.scar);
@@ -203,4 +206,19 @@ export function onHour(S: NightState, hour: number): void {
     return !!m && (m.st !== 'rest' || dist(m, REST[i]) > 1.5);
   };
   if (standing(S).some(atDesk) && offStage(BIGGS) && offStage(FLAN)) emit(S, 'party');
+}
+
+/* ---------- the dev menu ---------- */
+
+// Encounter e now, whatever its trigger and even switched off, at the breaker box or mascot nearest guard p.
+export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): void {
+  const nearest = (list: readonly Point[]): number => list.reduce((best, q, i) => (dist(q, p) < dist(list[best] ?? q, p) ? i : best), 0),
+    m = S.m[nearest(S.m)];
+  if (e === 'overheat') boilOver(sim, S);
+  else if (e === 'short') shortBox(sim, S, nearest(BOXES));
+  else if (e === 'phone') {
+    emit(S, 'phone', { n: 2 });
+    noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
+  } else if (e === 'party') emit(S, 'party');
+  else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
 }

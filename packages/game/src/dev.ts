@@ -4,7 +4,7 @@
 // Every control sends a dev command (devFloor in packages/sim/src/session.ts) to whoever runs the night, so anyone in
 // the room can use it and everyone sees the effect. Switches live in S.dev, where the sim reads them.
 
-import { clockF, DEV_OFF, dreadF, ENCOUNTERS, F } from '@thick-shift/sim';
+import { clockF, DEV_OFF, dreadF, ENCOUNTERS, F, FINAL_NIGHT } from '@thick-shift/sim';
 import { MASC } from '@thick-shift/sim/config';
 import type { Dev, DevCommand, DevDo, Encounter } from '@thick-shift/sim/types';
 import { byId } from './dom';
@@ -19,14 +19,14 @@ const SWITCHES = [
   ['freeze', 'Freeze mascots'],
   ['wake', 'Wake every mascot now'],
 ] as const;
-// The encounters (the sim's encounters.ts), each on unless switched off in S.dev.off.
+// The encounters (the sim's encounters.ts), each on unless switched off in S.dev.off. Fire sets one off now, near you.
 const ENCOUNTER_NAME: Record<Encounter, string> = {
   overheat: 'Generator overheats',
-  short: 'Greg shorts a box',
-  phone: 'Booth phone',
-  squeak: 'Squeaky step',
-  lastlight: 'Last light',
-  party: 'Party on the Stage feed',
+  short: 'Greg shorts a box (the nearest)',
+  phone: 'Booth phone (one ring)',
+  squeak: 'Squeaky step (the nearest mascot)',
+  lastlight: 'Last light (the nearest mascot)',
+  party: 'Party on the Stage feed (watch it)',
 };
 // The buttons: the dev command each sends, and its label. Each does nothing outside a night.
 const ACTIONS: [DevDo, string][] = [
@@ -34,12 +34,14 @@ const ACTIONS: [DevDo, string][] = [
   ['late', 'Skip to 5:50'],
   ['win', 'Win night'],
   ['next', 'Next night'],
-  ['final', 'Jump to last night'],
   ['low', 'Power to 5%'],
   ['out', 'Power out'],
   ['bat', 'Fill every torch'],
   ['peel', 'Peel everyone up'],
+  ['page', 'Hand me the next page'],
+  ['board', 'Pin every page'],
 ];
+const NIGHTS = Array.from({ length: FINAL_NIGHT }, (_, i) => i + 1);
 // The night's cheats as the last state had them, with a missing field off.
 const cheats = (): Dev => ({ ...DEV_OFF, ...game.S?.dev });
 const dev = (c: DevCommand): void => {
@@ -64,7 +66,11 @@ const HTML = `
   </div>
   <div class="cn-stack">
     <span class="cn-label">Encounters</span>
-    ${ENCOUNTERS.map(e => toggle(`dv-e-${e}`, ENCOUNTER_NAME[e])).join('')}
+    ${ENCOUNTERS.map(e => `<div class="cn-row cn-between">${toggle(`dv-e-${e}`, ENCOUNTER_NAME[e])}${button(`dv-f-${e}`, 'Fire')}</div>`).join('')}
+  </div>
+  <div class="cn-stack">
+    <span class="cn-label">Go to night</span>
+    <div class="segmented" id="dv-night">${NIGHTS.map(n => `<button data-v="${n}" aria-pressed="false"><b>${n}</b></button>`).join('')}</div>
   </div>
   <div class="cn-stack">
     <span class="cn-label">Rot stage</span>
@@ -89,10 +95,22 @@ function bind(el: HTMLDialogElement): void {
     const box = input(`dv-${key}`);
     box.onchange = () => set({ [key]: box.checked });
   }
-  for (const e of ENCOUNTERS) input(`dv-e-${e}`).onchange = () => set({ off: ENCOUNTERS.filter(o => !input(`dv-e-${o}`).checked) });
-  byId('dv-rot').onclick = e => {
+  for (const e of ENCOUNTERS) {
+    input(`dv-e-${e}`).onchange = () => set({ off: ENCOUNTERS.filter(o => !input(`dv-e-${o}`).checked) });
+    byId(`dv-f-${e}`).onclick = () => dev({ t: 'dev', fire: e });
+  }
+  // The pressed button's data-v, from a click on a segmented control.
+  const picked = (e: MouseEvent): number | null => {
     const b = e.target instanceof Element && e.target.closest('button');
-    if (b) set({ rot: Number(b.dataset.v) });
+    return b ? Number(b.dataset.v) : null;
+  };
+  byId('dv-rot').onclick = e => {
+    const v = picked(e);
+    if (v !== null) set({ rot: v });
+  };
+  byId('dv-night').onclick = e => {
+    const v = picked(e);
+    if (v !== null) dev({ t: 'dev', do: 'night', i: v });
   };
   const speed = input('dv-speed');
   speed.oninput = () => set({ speed: Number(speed.value) });
@@ -123,6 +141,7 @@ function sync(el: HTMLDialogElement): void {
   for (const [key] of SWITCHES) input(`dv-${key}`).checked = dv[key];
   for (const e of ENCOUNTERS) input(`dv-e-${e}`).checked = !dv.off.includes(e);
   for (const b of byId('dv-rot').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === dv.rot));
+  for (const b of byId('dv-night').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === S.night));
   input('dv-speed').value = String(dv.speed);
   byId('dv-speed-out').textContent = String(dv.speed);
   input('dv-dread-on').checked = dv.dread >= 0;
@@ -145,6 +164,7 @@ function sync(el: HTMLDialogElement): void {
     row('Night', `${S.night}, ${clockF(S)} (${(S.t / F.HOUR).toFixed(2)} h)`) +
     row('Power', `${Math.round(S.power)}% of ${Math.round(S.cap ?? 100)}%${S.out ? ', out' : ''}${S.crank ? ', cranking' : ''}`) +
     row('Faults open', (S.faults || []).filter(Boolean).length) +
+    row('Log', `${S.pinned?.length ?? 0} pinned, ${S.papers?.length ?? 0} lying about`) +
     row('Mascots stirring', S.stir ? 'yes' : 'no') +
     row('Guards', S.players.map(p => `${p.name} ${Math.round((p.bat ?? 1) * 100)}%${p.flat ? ' flat' : ''}`).join(', '));
 }
