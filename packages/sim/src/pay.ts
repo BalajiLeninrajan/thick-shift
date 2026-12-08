@@ -27,11 +27,11 @@ import {
 export const RATE: Record<LineKey, number> = {
   base: 600,
   fixed: 300,
-  peels: 500,
+  peels: 100,
   thrown: -50,
   burnt: -400,
   capLost: -50,
-  flats: -200,
+  flats: -300,
   doors: -200,
   unfinished: -500,
 };
