@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { glowTexture } from '../actors/rig';
 import { DT } from '../film';
-import { rand } from '../world/tex';
+import { canvas, rand } from '../world/tex';
 
 const NOISE = `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -293,4 +293,27 @@ export function embers(
       attr.needsUpdate = true;
     },
   };
+}
+
+// A sheet of fire seen through smoke or from above: hot spots on a dark ground, tiling, to scroll. size: the spots'
+// smallest radius in pixels, and how much larger they go. A third are `hot`, the rest `warm`.
+export function fireGlow(o: { ground: string; spots: number; size: [number, number]; hot: string; warm: string; edge: string }): THREE.CanvasTexture {
+  const c = canvas(128, 128),
+    r = rand(9);
+  c.fillStyle = o.ground;
+  c.fillRect(0, 0, 128, 128);
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < o.spots; i++) {
+    const x = r() * 128,
+      y = r() * 128,
+      g = c.createRadialGradient(x, y, 0, x, y, o.size[0] + r() * o.size[1]);
+    g.addColorStop(0, r() < 0.3 ? o.hot : o.warm);
+    g.addColorStop(1, o.edge);
+    c.fillStyle = g;
+    c.fillRect(0, 0, 128, 128);
+  }
+  const t = new THREE.CanvasTexture(c.canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
 }

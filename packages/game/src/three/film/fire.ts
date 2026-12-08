@@ -1,7 +1,8 @@
 // The fire, filmed in the building itself: the Arcade box where Wes died catching, one take through the burning halls
 // onto the stage where the mascots stand in their last forms, the board in the booth going up, and the stage roof
-// coming down. The building is the game's own (world.ts, actors.ts), drawn from a night made up for the film: power
-// out, every box burning, the mascots on the stage. What burns is added here and taken away after.
+// coming down; then outside (film/outside.ts) as the whole building does. The building is the game's own (world.ts,
+// actors.ts), drawn from a night made up for the film: power out, every box burning, the mascots on the stage. What
+// burns is added here and taken away after.
 
 import { defined } from '@thick-shift/sim/check';
 import { STAGE } from '@thick-shift/sim/data';
@@ -10,11 +11,13 @@ import type { MascotIndex, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { DT, ease, free, path, type Reel, type Shoot, type Shot, span } from '../film';
 import { floorY } from '../world/shell';
-import { canvas, cycle, rand } from '../world/tex';
-import { blaze, embers, flames, type Plume, smoke, type Tongue } from './flame';
+import { cycle, rand } from '../world/tex';
+import { blaze, embers, fireGlow, flames, type Plume, smoke, type Tongue } from './flame';
+import { outside } from './outside';
 
 const R = rand(77);
-const STAGE_H = defined(ROOMS3[STAGE.room], 'the stage').h;
+const STAGE_H = defined(ROOMS3[STAGE.room], 'the stage').h,
+  OUT = 27; // the cut to outside
 // Where the mascots stand for it: in a row across the stage, facing the hall.
 const LINE: [number, number][] = [
   [13.6, 3],
@@ -119,27 +122,15 @@ export function fireReel(set: Shoot): Reel {
         });
       }
   // Above them: rafters black against the fire in the roof space, and the fire.
-  const glowTex = (() => {
-    const c = canvas(128, 128),
-      r = rand(9);
-    c.fillStyle = '#2a0800';
-    c.fillRect(0, 0, 128, 128);
-    c.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 40; i++) {
-      const x = r() * 128,
-        y = r() * 128,
-        g = c.createRadialGradient(x, y, 0, x, y, 8 + r() * 26);
-      g.addColorStop(0, r() < 0.3 ? 'rgba(255,220,140,0.9)' : 'rgba(255,110,20,0.7)');
-      g.addColorStop(1, 'rgba(120,20,0,0)');
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }
-    const t = new THREE.CanvasTexture(c.canvas);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(4, 3);
-    return t;
-  })();
+  const glowTex = fireGlow({
+    ground: '#2a0800',
+    spots: 40,
+    size: [8, 26],
+    hot: 'rgba(255,220,140,0.9)',
+    warm: 'rgba(255,110,20,0.7)',
+    edge: 'rgba(120,20,0,0)',
+  });
+  glowTex.repeat.set(4, 3);
   const inferno = new THREE.Mesh(new THREE.PlaneGeometry(19, 13), new THREE.MeshBasicMaterial({ map: glowTex, fog: false }));
   inferno.rotation.x = Math.PI / 2;
   inferno.position.set(18.5, STAGE_H + 1.4, 5.5);
@@ -196,7 +187,7 @@ export function fireReel(set: Shoot): Reel {
     ),
     ahead = new THREE.Vector3();
   type Take = Shot & { lights: [number, number, number][]; dim?: number };
-  const SHOTS: Take[] = [
+  const TAKES: Take[] = [
     {
       to: 4.6, // the Arcade box
       fov: 58,
@@ -241,7 +232,7 @@ export function fireReel(set: Shoot): Reel {
       dim: 0.06,
     },
     {
-      to: 29.5, // the roof
+      to: OUT, // the roof
       fov: 58,
       pose: (k, t, v, look) => {
         const shake = span(t, FALL - 1.4, FALL + 1.8) * 0.06;
@@ -261,12 +252,21 @@ export function fireReel(set: Shoot): Reel {
   fog.density = 0.06;
   fog.color.set(0x1c0a04);
 
+  // Then out to the car park, to see the building come down.
+  const out = outside(OUT);
+
   return {
     scene,
-    shots: SHOTS,
+    shots: [...TAKES, ...out.shots],
     frame(t, at) {
-      const shot = defined(SHOTS[at], 'a shot'),
-        roof = at === SHOTS.length - 1,
+      // In from black, and to black once it is down.
+      const black = t < 0.4 ? 1 - t / 0.4 : span(t, out.end - 1.4, out.end);
+      if (at >= TAKES.length) {
+        out.frame(t, set.eye.position);
+        return black;
+      }
+      const shot = defined(TAKES[at], 'a shot'),
+        roof = at === TAKES.length - 1,
         { camera, eye } = set;
       // The building and its mascots, as the made-up night has them.
       const S = night(t);
@@ -308,8 +308,7 @@ export function fireReel(set: Shoot): Reel {
         r.m.rotation.z = Math.min(0.25, ft * 0.5) * (r.z > 5 ? 1 : -1);
       }
       glowTex.offset.set(R() * 0.02, t * 0.05);
-      // In from black, and to black the moment the roof is down.
-      return t < 0.4 ? 1 - t / 0.4 : t > 28.4 ? 1 : 0;
+      return black;
     },
     dispose() {
       scene.remove(added);
@@ -317,6 +316,7 @@ export function fireReel(set: Shoot): Reel {
       actors.reset();
       // The planks' material is a copy of the stage ceiling's, with its textures.
       free(added, new Set(Object.values(ceil).filter(v => v instanceof THREE.Texture)));
+      out.dispose();
     },
   };
 }

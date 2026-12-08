@@ -30,9 +30,11 @@ export interface Shoot {
   S: State;
 }
 // A shot runs until `to` seconds into the reel. pose puts the camera at `at` looking at `look`, k of the way through.
+// scene: where it is shot, if not in the reel's own.
 export interface Shot {
   to: number;
   fov: number;
+  scene?: THREE.Scene;
   pose(k: number, t: number, at: THREE.Vector3, look: THREE.Vector3): void;
 }
 // One ending: its shots, in order, and frame, which poses everything else for t seconds in, `shot` being the index of
@@ -83,7 +85,7 @@ export function createFilm(post: Post, root: HTMLElement) {
     eye.aspect = game.aspect;
     eye.updateProjectionMatrix();
     black.style.opacity = String(r.frame(t, at));
-    post.render(r.scene, eye, now, 0, 0, 1);
+    post.render(shot.scene ?? r.scene, eye, now, 0, 0, 1);
     return true;
   }
 
@@ -109,7 +111,8 @@ export function createFilm(post: Post, root: HTMLElement) {
       if (!reel) return;
       // Everything the reel will show compiles first, as built, before frame hides any of it: that takes seconds, and
       // it would otherwise come at the cut to whatever was hidden. The clock starts after.
-      if (drawn < 0) post.compile(reel.scene, eye);
+      const r = reel;
+      if (drawn < 0) for (const s of new Set([r.scene, ...r.shots.map(s => s.scene ?? r.scene)])) post.compile(s, eye);
       const t = drawn < 0 ? 0 : (now - start) / 1000,
         f = Math.floor(t * FPS);
       if (f === drawn) return;
@@ -157,4 +160,22 @@ export function free(root: THREE.Object3D, keep: ReadonlySet<THREE.Texture> = ne
       m.dispose();
     }
   });
+}
+
+// A sky: a dome coloured by direction, drawn behind everything and kept round the camera (move it to the eye each
+// frame) so the far plane never cuts it.
+export function skyDome(radius: number, colour: (dir: THREE.Vector3, out: THREE.Color) => void): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(radius, 48, 24),
+    pos = geo.getAttribute('position'),
+    col = new Float32Array(pos.count * 3),
+    d = new THREE.Vector3(),
+    c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    colour(d.fromBufferAttribute(pos, i).normalize(), c);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  m.renderOrder = -1;
+  return m;
 }

@@ -9,14 +9,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { handOn, standIn } from '../actors/guard';
 import { buildRig, type Rig } from '../actors/rig';
 import { instance, loadActor } from '../assets';
-import { ease, free, path, puffTex, type Reel, type Shoot, type Shot, span } from '../film';
-import { canvas, cycle, FIELD, fbm, type Maps, paint, rand } from '../world/tex';
+import { ease, free, path, puffTex, type Reel, type Shoot, type Shot, skyDome, span } from '../film';
+import { canvas, cycle, FIELD, fbm, paint, rand, surface } from '../world/tex';
 
 const R = rand(31);
 const SUN = new THREE.Vector3(0.35, 0.12, 1).normalize(), // low, behind the crew as they come up the path
   HORIZON = new THREE.Color(0xb08878),
   ZENITH = new THREE.Color(0x1e2a40),
-  MIST = new THREE.Color(0x5c6472);
+  MIST = new THREE.Color(0x5c6472),
+  SUNLIT = new THREE.Color(0xffd9a0);
 // Made when the reel is, not when three/app.ts loads.
 let noise: Float32Array | undefined, grain: Float32Array | undefined;
 const NOISE = (): Float32Array => (noise ??= fbm(FIELD, 6, 4, 3)),
@@ -27,10 +28,6 @@ const WES = new THREE.Vector3(-0.55, 0, 0),
 
 /* ---------- surfaces ---------- */
 
-const mat = (m: Maps, repeat: number, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => {
-  for (const t of [m.map, m.normalMap, m.roughnessMap]) t.repeat.set(repeat, repeat);
-  return new THREE.MeshStandardMaterial({ ...m, ...extra });
-};
 const grass = () =>
   paint({ col: '#4d5a34', rough: 0.95, bump: 1.4, seed: 101 }, p => {
     p.wash(NOISE(), 0.3, 0.8, '#6b7040', 0.6, null, null);
@@ -129,25 +126,13 @@ function face(lines: [string, number][], seed: number): THREE.MeshStandardMateri
 
 /* ---------- the place ---------- */
 
-function sky(): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(70, 48, 24),
-    pos = geo.getAttribute('position'),
-    col = new Float32Array(pos.count * 3),
-    d = new THREE.Vector3(),
-    c = new THREE.Color(),
-    sun = new THREE.Color(0xffd9a0);
-  for (let i = 0; i < pos.count; i++) {
-    d.fromBufferAttribute(pos, i).normalize();
+const sky = (): THREE.Mesh =>
+  skyDome(70, (d, c) => {
+    const sun = Math.max(0, d.dot(SUN));
     c.lerpColors(HORIZON, ZENITH, Math.min(1, Math.max(0, d.y) ** 0.6));
-    c.lerp(sun, Math.max(0, d.dot(SUN)) ** 24 * 0.9 + Math.max(0, d.dot(SUN)) ** 4 * 0.25);
+    c.lerp(SUNLIT, sun ** 24 * 0.9 + sun ** 4 * 0.25);
     c.lerp(MIST, Math.min(1, Math.max(0, (0.1 - d.y) / 0.14)) ** 1.5); // into the mist, which hides where the ground ends
-    col.set([c.r, c.g, c.b], i * 3);
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-  m.renderOrder = -1;
-  return m;
-}
+  });
 
 // A bare tree: limbs that fork and thin out to twigs, one merged mesh.
 function tree(x: number, z: number, height: number, seed: number, mat: THREE.Material): THREE.Mesh {
@@ -236,7 +221,7 @@ export function yardReel(set: Shoot): Reel {
   sunLight.shadow.bias = -0.0005;
   scene.add(hemi, sunLight);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(170, 170), mat(grass(), 60));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(170, 170), surface(grass(), 60));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -264,13 +249,13 @@ export function yardReel(set: Shoot): Reel {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const strip = new THREE.Mesh(geo, mat(gravel(), 1));
+    const strip = new THREE.Mesh(geo, surface(gravel(), 1));
     strip.receiveShadow = true;
     scene.add(strip);
   }
 
   // The stones: rows of old ones on both sides of the path, leaning, and the two.
-  const graniteMats = [mat(granite(201, 18), 1.6), mat(granite(202, 40), 1.6), mat(granite(203, 6), 1.6)];
+  const graniteMats = [surface(granite(201, 18), 1.6), surface(granite(202, 40), 1.6), surface(granite(203, 6), 1.6)];
   const stoneAt = (x: number, z: number, kind: number, w: number, h: number, m: THREE.Material, lean: number, yaw = (R() - 0.5) * 0.12): THREE.Mesh => {
     const geo = new THREE.ExtrudeGeometry(outline(kind, w, h), { depth: 0.13, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2 });
     geo.translate(0, 0, -0.065);
@@ -332,7 +317,7 @@ export function yardReel(set: Shoot): Reel {
     302
   );
 
-  const barkMat = mat(bark(), 1);
+  const barkMat = surface(bark(), 1);
   for (const [x, z, h, seed] of [
     [-3.4, -3.2, 15, 1],
     [8.5, 9, 11, 2],
@@ -341,7 +326,7 @@ export function yardReel(set: Shoot): Reel {
     [-14, -2, 10, 5],
   ] as const)
     scene.add(tree(x, z, h, seed, barkMat));
-  const kirk = church(mat(stone(), 2));
+  const kirk = church(surface(stone(), 2));
   kirk.position.set(-9, 0, -40);
   kirk.rotation.y = 0.25;
   scene.add(kirk);

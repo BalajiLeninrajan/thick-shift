@@ -257,3 +257,9 @@ export function paint(look: Look, draw: (p: Painter) => void): Maps {
   draw(p);
   return { map: texOf(c, true, wrapT), normalMap: normalFrom(h, look.bump, wrapT), roughnessMap: texOf(r, false, wrapT) };
 }
+
+// A painted surface as a material, repeated rx by ry times across its UVs.
+export function surface(m: Maps, rx: number, ry = rx): THREE.MeshStandardMaterial {
+  for (const t of [m.map, m.normalMap, m.roughnessMap]) t.repeat.set(rx, ry);
+  return new THREE.MeshStandardMaterial(m);
+}
