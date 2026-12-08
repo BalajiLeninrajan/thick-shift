@@ -26,7 +26,7 @@ import {
 } from '@thick-shift/sim/map';
 import type { DoorKey, Mascot, MascotIndex, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
-import { THREADS } from '../../lore';
+import { THREADS, typed } from '../../lore';
 import type { WorldParts } from '../../types';
 import { buildDesk, sheet } from './desk';
 import { createPages, photoImage, photosIn } from './pages';
@@ -128,7 +128,7 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
     id < NOTICE ? { x: 150 + (i % 4) * 241, z: i < 4 ? 70 : 540 } : { x: id === NOTICE ? 512 : ([110, 300, 724, 914][id - PHOTOS] ?? 512), z: 300 };
   // What hangs from each pin, and how big: a page, the cutting, or a polaroid once its picture has loaded.
   const look = (id: number): [CanvasImageSource | undefined, number, number] =>
-    id < NOTICE ? [page, 128, 160] : id === NOTICE ? [cutting, 102, 96] : [photoImage((id - PHOTOS) as MascotIndex), 150, 134];
+    id < NOTICE ? [typed(id) ? cutting : page, 128, 160] : id === NOTICE ? [cutting, 102, 96] : [photoImage((id - PHOTOS) as MascotIndex), 150, 134];
   let drawn = '';
   return {
     face,

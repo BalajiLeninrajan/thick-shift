@@ -41,7 +41,7 @@ const AWARD: Record<AwardKey, (a: Award) => [title: string, why: string]> = {
   lightsOff: () => ['Lights off', 'Never switched the torch on, and lasted the night.'],
   desk: () => ['Desk job', 'Over half the night at the cameras.'],
   returned: () => ['Returned to sender', 'Picked up three toys someone else threw.'],
-  archivist: () => ['Archivist', 'Found a page of the shift log.'],
+  archivist: () => ['Archivist', "Found one of Wes's papers."],
 };
 
 function awardList(awards: readonly Award[]): string {
