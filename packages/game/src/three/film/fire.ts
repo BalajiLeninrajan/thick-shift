@@ -80,7 +80,7 @@ export function fireReel(set: Shoot): Reel {
   added.add(sparks.points);
 
   // The light off it: a few lights, moved each shot to the fires in it.
-  const glows = Array.from({ length: 4 }, () => {
+  const glows = Array.from({ length: 6 }, () => {
     const l = new THREE.PointLight(0xff7a30, 0, 14, 1.6);
     added.add(l);
     return l;
@@ -184,9 +184,17 @@ export function fireReel(set: Shoot): Reel {
   });
 
   // The shots, and the fires that light each.
-  const DOOR = new THREE.Vector3(18.5, 2, 3);
-  const take = path([4.5, 1.0, 16.6], [9, 1.1, 18.3], [13.5, 1.25, 18.3], [15.6, 1.35, 14.6], [19.3, 1.5, 12.6], [19.0, 1.8, 10.4]);
-  const crane = path([18.5, 0.75, 10.6], [18.5, 0.9, 8.6], [18.4, 1.15, 6.6]);
+  const take = path(
+      [4.5, 1.0, 16.6],
+      [9, 1.1, 18.3],
+      [13.5, 1.25, 18.3],
+      [15.6, 1.35, 14.6],
+      [19.3, 1.45, 12.6],
+      [19.1, 1.3, 10.6],
+      [18.6, 1.05, 8.6],
+      [18.4, 1.15, 6.6]
+    ),
+    ahead = new THREE.Vector3();
   type Take = Shot & { lights: [number, number, number][]; dim?: number };
   const SHOTS: Take[] = [
     {
@@ -202,29 +210,21 @@ export function fireReel(set: Shoot): Reel {
       ],
     },
     {
-      to: 13.6, // through the Arcade and the Main Hall to the stage door
+      // One take through the Arcade and the Main Hall, in at the stage door and slowing over the mascots. Most of the
+      // way is the halls, so it covers ground quickly there and has the last few metres for the stage.
+      to: 19.6,
       fov: 58,
       pose: (k, _t, v, look) => {
-        take.getPoint(ease(k), v);
-        take.getPoint(Math.min(1, ease(k) + 0.1), look);
+        const u = ease(k ** 0.75);
+        take.getPointAt(u, v);
+        take.getPointAt(Math.min(1, u + 0.08), look);
         look.y -= 0.15;
-        look.lerp(DOOR, span(k, 0.8, 1));
+        look.lerp(ahead.set(18.5, 2.1 + 0.2 * span(u, 0.8, 1), 2.6), ease(span(u, 0.6, 0.82)));
       },
       lights: [
         [7.5, 1, 16.5],
         [15.5, 1, 16],
         [24, 1, 20],
-        [18.5, 1.5, 1],
-      ],
-    },
-    {
-      to: 19.6, // over the mascots
-      fov: 58,
-      pose: (k, _t, v, look) => {
-        crane.getPoint(ease(k), v);
-        look.set(18.5, 2.1 + 0.2 * k, 2.6);
-      },
-      lights: [
         [14.5, 1.5, 1],
         [22, 1.5, 1],
         [18.5, 2.5, 5],
