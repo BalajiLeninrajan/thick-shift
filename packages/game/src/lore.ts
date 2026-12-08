@@ -12,7 +12,7 @@ const LOG_PAGE =
 // The memo head office faxes at the start of each night, from night 1. Nights past the last get the last.
 const MEMOS = [
   'Welcome to the night team. The mascots are in storage and do not need supervising. Your predecessor is no longer with the company. He did not hand in his final timesheet, and this has been noted on his file. Please do not use his mug.',
-  'Electricity is not free. Time spent with the booth doors shut will come out of your pay. A new mascot, Greg, joins the family this week. He has not done his health and safety induction. Please keep out of his way, and keep the breaker boxes out of it too.',
+  'Electricity is not free. Time spent with the booth doors shut will come out of your pay. Greg has not done his health and safety induction. Please keep out of his way, and keep the breaker boxes out of it too.',
   'Mini Biggs keyrings are company merchandise. Thrown ones will be charged to the thrower. Head office has received reports of sparking. An electrician is booked for Monday. Until then, please spark less.',
   'The company does not pay for time spent flat. Please lie down on your own time. Staff found inside a locker will be marked as on break.',
   'Head office will inspect the costume rack in the morning. There should be four bodies and four heads. Any extras are company property.',
