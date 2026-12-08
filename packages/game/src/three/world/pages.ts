@@ -1,10 +1,11 @@
-// The pages of Wes's log lying loose round the building (S.papers, packages/sim/src/log.ts): flat on the floor, each
+// Wes's papers lying loose round the building (S.papers, packages/sim/src/log.ts): flat on the floor, each
 // at its own slant. The keepsakes lie the same way, except one taped to a mascot, which actors/mascot.ts carries.
 
 import { MASC } from '@thick-shift/sim/config';
 import { NOTICE, PHOTOS } from '@thick-shift/sim/log';
 import type { MascotIndex, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
+import { typed } from '../../lore';
 import { sheet } from './desk';
 import { lit } from './light';
 import { floorY } from './shell';
@@ -38,7 +39,7 @@ export function createPages(scene: THREE.Scene) {
   const meshes = new Map<number, THREE.Mesh>(); // by id
   const make = (id: number): THREE.Mesh => {
     if (id >= PHOTOS) return photo((id - PHOTOS) as MascotIndex);
-    const m = new THREE.Mesh(geo, id === NOTICE ? cutting : mat);
+    const m = new THREE.Mesh(geo, typed(id) ? cutting : mat);
     if (id === NOTICE) m.scale.set(0.8, 0.6, 1);
     return m;
   };
