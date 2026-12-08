@@ -1,6 +1,6 @@
 // The fire, filmed in the building itself: the Arcade box where Wes died catching, one take through the burning halls
 // onto the stage where the mascots stand in their last forms, the board in the booth going up, and the stage roof
-// coming down; then outside (film/outside.ts) as the whole building does. The building is the game's own (world.ts,
+// coming down; then outside (film/outside.ts) as the whole roof does. The building is the game's own (world.ts,
 // actors.ts), drawn from a night made up for the film: power out, every box burning, the mascots on the stage. What
 // burns is added here and taken away after.
 
@@ -252,7 +252,7 @@ export function fireReel(set: Shoot): Reel {
   fog.density = 0.06;
   fog.color.set(0x1c0a04);
 
-  // Then out to the car park, to see the building come down.
+  // Then out to the car park, to see the roof come down.
   const out = outside(OUT);
 
   return {

@@ -1,7 +1,6 @@
-// The Depot from its car park as it comes down: the last two shots of the fire film. A scene of its own, on the
-// building's footprint (map.ts SIZE_X by SIZE_Z, the stage's fly tower at its back), painted with world/tex.ts as the
-// inside is. The stage roof goes first, as it did inside, then the main roof in a wave from the back, then the front
-// and its sign, and the west wall.
+// The Depot from across its car park as the roof comes down: the last shot of the fire film. A scene of its own, on
+// the building's footprint (map.ts SIZE_X by SIZE_Z, the stage's fly tower at its back), painted with world/tex.ts as
+// the inside is. The stage roof goes first, as it did inside, then the main roof in a wave from the back.
 
 import { defined } from '@thick-shift/sim/check';
 import { STAGE } from '@thick-shift/sim/data';
@@ -80,7 +79,7 @@ const sky = (): THREE.Mesh =>
     c.lerp(GLOW, Math.max(0, d.dot(TOWARD)) ** 6 * 0.7);
   });
 
-// Something that stands until `at` and then goes, under gravity: a wall turns over on its foot, a roof drops in.
+// A roof tile that stands until `at` and then drops in, under gravity.
 interface Falling {
   o: THREE.Object3D;
   at: number;
@@ -93,9 +92,7 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
   // When things go: the tower's roof, the main roof's wave, the sign, the walls.
   const TOWER_FALL = from + 0.9,
     ROOF_FALL = from + 2.4,
-    SIGN_FALL = from + 8.2,
-    WALL_FALL = from + 8.9,
-    END = from + 14;
+    END = from + 9; // a moment on the open shell once the last of the roof is in
   const scene = new THREE.Scene(),
     fog = new THREE.FogExp2(0x16100e, 0.017);
   scene.fog = fog;
@@ -132,7 +129,7 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
       scene.add(m);
     }
 
-  // The building: block walls in panels that can fall, a tar roof in tiles that can, and the fly tower.
+  // The building: block walls, a tar roof in tiles that can fall, and the fly tower.
   const wallMat = surface(block(), 1),
     roofMat = surface(tar(), 2),
     glow = fireGlow({ ground: '#1a0400', spots: 50, size: [6, 22], hot: 'rgba(255,200,120,0.9)', warm: 'rgba(255,90,10,0.7)', edge: 'rgba(100,10,0,0)' }),
@@ -141,60 +138,43 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
     pane = new THREE.PlaneGeometry(2.2, 1.3),
     falls: Falling[] = [],
     tongues: Tongue[] = [];
-  // Boxes of one size share their geometry: the wall panels, the roof tiles.
+  // Boxes of one size share their geometry: the roof tiles.
   const boxes = new Map<string, THREE.BoxGeometry>(),
     box = (w: number, h: number, d: number, blocks = false): THREE.BoxGeometry => {
       const key = `${w} ${h} ${d} ${blocks}`;
       let g = boxes.get(key);
       if (!g) {
         g = new THREE.BoxGeometry(w, h, d);
-        // A panel's block is four metres a repeat, however wide the panel.
+        // Block is four metres a repeat, however long the wall.
         const uv = g.getAttribute('uv');
         if (blocks) for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 4, (uv.getY(i) * h) / 4);
         boxes.set(key, g);
       }
       return g;
     };
-  // A wall turns over on its foot, faster as it goes, until it lies flat. way: which way about the axis it goes.
-  const topple =
-    (axis: 'x' | 'z', way: number) =>
-    (o: THREE.Object3D, ft: number): void => {
-      o.rotation[axis] = way * (span(ft, -1.2, 0) * 0.04 + (ft > 0 ? Math.min(Math.PI / 2, 2.2 * ft * ft) : 0));
-    };
-  // A wall of panels along x (the front, at z) or along z (the west side, at x), each standing on its foot.
-  function wall(along: 'x' | 'z', at: number, from: number, to: number, n: number, fall: (i: number) => number, inward: number): void {
-    const w = (to - from) / n;
-    for (let i = 0; i < n; i++) {
-      const foot = new THREE.Group(),
-        m = new THREE.Mesh(box(w, WALL_H, 0.3, true), wallMat),
-        goes = fall(i);
-      m.position.set(0, WALL_H / 2, 0);
-      if (along === 'z') m.rotation.y = Math.PI / 2;
-      foot.add(m);
-      const mid = from + w * (i + 0.5);
-      if (along === 'x') foot.position.set(mid, 0, at);
-      else foot.position.set(at, 0, mid);
-      scene.add(foot);
-      falls.push({ o: foot, at: goes, move: topple(along, along === 'x' ? -inward : inward) });
-      // A window in each but the door's, with the fire showing in it and coming out of it up the wall.
-      if (along === 'x' && i === 1) {
-        const door = new THREE.Mesh(new THREE.PlaneGeometry(3, 2.4), windowMat);
-        door.position.set(0, 1.2, 0.17);
-        foot.add(door);
-        continue;
-      }
-      // The panel is turned for the west wall, so the window goes on its outside face either way.
-      const win = new THREE.Mesh(pane, windowMat);
-      win.position.set(0, 1.9 - WALL_H / 2, 0.17 * (along === 'x' ? 1 : -1));
+  // The front (along x) and the west side (along z), with a window in each sixth of them but the door's, the fire
+  // showing in it and coming out of it up the wall.
+  const door = new THREE.PlaneGeometry(3, 2.4);
+  for (const along of ['x', 'z'] as const) {
+    const len = along === 'x' ? SIZE_X : SIZE_Z,
+      m = new THREE.Mesh(box(len, WALL_H, 0.3, true), wallMat);
+    if (along === 'x') m.position.set(len / 2, WALL_H / 2, FRONT);
+    else {
+      m.position.set(0, WALL_H / 2, len / 2);
+      m.rotation.y = Math.PI / 2; // so its own x runs down the side, back to front, and its own -z faces out
+    }
+    scene.add(m);
+    for (let i = 0; i < 6; i++) {
+      const mid = (len * (i + 0.5)) / 6,
+        isDoor = along === 'x' && i === 1,
+        win = new THREE.Mesh(isDoor ? door : pane, windowMat);
+      win.position.set(along === 'x' ? mid - len / 2 : len / 2 - mid, (isDoor ? 1.2 : 1.9) - WALL_H / 2, along === 'x' ? 0.17 : -0.17);
       if (along === 'z') win.rotation.y = Math.PI;
       m.add(win);
-      const out = along === 'x' ? 0.4 : -0.4;
-      tongues.push(...blaze(along === 'x' ? mid : at + out, 1.3, along === 'x' ? at + out : mid, 2, 3.4, from - 8 + R() * 3, 4, goes));
+      if (!isDoor) tongues.push(...blaze(along === 'x' ? mid : -0.4, 1.3, along === 'x' ? FRONT + 0.4 : mid, 2, 3.4, from - 8 + R() * 3, 4));
     }
   }
-  wall('x', FRONT, 0, SIZE_X, 6, i => WALL_FALL + Math.abs(i - 2.5) * 0.45 + R() * 0.3, 1);
-  wall('z', 0, 0, SIZE_Z, 6, i => WALL_FALL + 1.2 + (5 - i) * 0.35 + R() * 0.3, -1);
-  // The back and the east side are never seen to fall.
+  // The back and the east side, which have no windows.
   for (const [w, d, x, z] of [
     [SIZE_X, 0.3, SIZE_X / 2, 0],
     [0.3, SIZE_Z, SIZE_X, SIZE_Z / 2],
@@ -203,23 +183,10 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
     m.position.set(x, WALL_H / 2, z);
     scene.add(m);
   }
-  // The sign on the front, over the door, which goes forward onto the car park.
-  const sign = new THREE.Group(),
-    board = new THREE.Mesh(new THREE.BoxGeometry(16, 3, 0.25), [roofMat, roofMat, roofMat, roofMat, signMat, roofMat]);
-  board.position.set(0, 1.5, 0);
-  sign.add(board);
-  sign.position.set(11, WALL_H, FRONT + 0.35);
+  // The sign on the front, over the door.
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(16, 3, 0.25), [roofMat, roofMat, roofMat, roofMat, signMat, roofMat]);
+  sign.position.set(11, WALL_H + 1.5, FRONT + 0.35);
   scene.add(sign);
-  const over = topple('x', 1);
-  falls.push({
-    o: sign,
-    at: SIGN_FALL,
-    move: (o, ft) => {
-      over(o, ft);
-      // Over, it comes down off the top of the wall onto the car park.
-      if (ft > 0.85) o.position.y = WALL_H - Math.min(WALL_H - 0.15, G * (ft - 0.85) ** 2);
-    },
-  });
 
   // The tower: its walls above the main roof, and its roof.
   const [tx0, tz0, tx1, tz1] = TOWER,
@@ -279,9 +246,6 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
   // Before anything goes: fire along the roof's edge and out of the tower's top, and smoke off all of it.
   for (let x = 2; x < SIZE_X; x += 4.5) tongues.push(...blaze(x, WALL_H, FRONT - 1 - R() * 3, 2.4, 2.5 + R() * 2, from - 6, 4));
   for (let z = 4; z < SIZE_Z; z += 5) tongues.push(...blaze(1 + R() * 2, WALL_H, z, 2.4, 2.5 + R() * 2, from - 6, 4));
-  // When the walls are down: the whole floor burning.
-  for (let i = 0; i < 16; i++)
-    tongues.push(...blaze(2 + R() * (SIZE_X - 4), 0.2, 24 + R() * (SIZE_Z - 26), 2.5 + R() * 4, 2.5 + R() * 6, WALL_FALL + R() * 1.5, 1.5));
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(SIZE_X, SIZE_Z), new THREE.MeshBasicMaterial({ map: glow, color: 0xff8040 }));
   bed.rotation.x = -Math.PI / 2;
   bed.position.set(SIZE_X / 2, 0.15, SIZE_Z / 2);
@@ -292,7 +256,6 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
   const plumes: Plume[] = [
     { x: (tx0 + tx1) / 2, y: TOWER_H, z: (tz0 + tz1) / 2, spread: 7, high: 45, speed: 2.4, width: 10, swell: 34, puffs: 80 },
     { x: 14, y: WALL_H, z: 24, spread: 14, high: 40, speed: 2, width: 9, swell: 30, puffs: 80, from: ROOF_FALL },
-    { x: 20, y: WALL_H, z: 40, spread: 14, high: 35, speed: 2, width: 9, swell: 26, puffs: 60, from: WALL_FALL - 2 },
   ];
   scene.add(smoke(plumes, clock, { lit: 0x8a3c14, dark: 0x0e0c0c, thick: 0.7, wind: [0.25, -0.12] }));
 
@@ -315,7 +278,6 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
     arm = new THREE.BoxGeometry(1.4, 0.12, 0.35).translate(0.6, 7.4, 0);
   for (let x = -10; x < 50; x += 14)
     for (const z of [58, 70]) {
-      if (x > 25 && z < 60) continue; // in the low shot's way
       const g = new THREE.Group();
       g.add(new THREE.Mesh(pole, iron), new THREE.Mesh(arm, iron));
       g.position.set(x, 0, z);
@@ -341,38 +303,22 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
     scene.add(m);
   }
 
-  // The shots: across the car park as the roof goes, then low by the front as it comes down.
+  // The shot: across the car park, closing in as the roof goes, shaken by it.
   const wide = path([-8, 16, 74], [-5, 14.5, 69], [-2, 13.5, 65]),
-    shake = (t: number, v: THREE.Vector3, k: number): void => {
-      const hit = Math.max(
-        span(t, ROOF_FALL, ROOF_FALL + 4) * (1 - span(t, ROOF_FALL + 4, ROOF_FALL + 5)),
-        span(t, SIGN_FALL + 0.3, SIGN_FALL + 0.6) * (1 - span(t, SIGN_FALL + 1, SIGN_FALL + 2.5))
-      );
-      v.x += (R() - 0.5) * hit * k;
-      v.y += (R() - 0.5) * hit * k;
-    };
-  const shots: Shot[] = [
-    {
-      to: SIGN_FALL - 1.6,
-      fov: 50,
-      scene,
-      pose: (k, t, v, look) => {
-        wide.getPoint(ease(k), v);
-        shake(t, v, 0.08);
-        look.set(20, 2 + 1.5 * k, 22);
+    shots: Shot[] = [
+      {
+        to: END,
+        fov: 50,
+        scene,
+        pose: (k, t, v, look) => {
+          wide.getPoint(ease(k), v);
+          const hit = span(t, ROOF_FALL, ROOF_FALL + 4) * (1 - span(t, ROOF_FALL + 4, ROOF_FALL + 5));
+          v.x += (R() - 0.5) * hit * 0.08;
+          v.y += (R() - 0.5) * hit * 0.08;
+          look.set(20, 2 + 1.5 * k, 22);
+        },
       },
-    },
-    {
-      to: END,
-      fov: 44,
-      scene,
-      pose: (k, t, v, look) => {
-        v.set(36 - 3 * ease(k), 2.2 + 0.4 * k, 64 - 3 * ease(k));
-        shake(t, v, 0.12);
-        look.set(15 - 2 * k, 4 - 1.2 * ease(k), FRONT - 2 - 3 * ease(k));
-      },
-    },
-  ];
+    ];
 
   return {
     shots,
@@ -381,7 +327,7 @@ export function outside(from: number): { shots: Shot[]; end: number; frame(t: nu
       dome.position.copy(eye);
       clock.value = t;
       glow.offset.set(R() * 0.01, t * 0.04);
-      const open = span(t, ROOF_FALL, WALL_FALL + 2);
+      const open = span(t, ROOF_FALL, END);
       for (const [i, l] of heat.entries()) l.intensity = (i < 2 ? 90 : 60) * (0.4 + 0.6 * open) * (0.8 + R() * 0.4);
       for (const f of falls) if (t > f.at - 1.2) f.move(f.o, t - f.at);
       sparks.step();
