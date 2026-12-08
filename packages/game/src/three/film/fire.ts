@@ -5,13 +5,14 @@
 
 import { defined } from '@thick-shift/sim/check';
 import { STAGE } from '@thick-shift/sim/data';
-import { BOARD, ROOMS3 } from '@thick-shift/sim/map';
+import { BOARD, ROOMS3, roomAt } from '@thick-shift/sim/map';
 import type { MascotIndex, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { glowTexture } from '../actors/rig';
-import { DT, ease, free, path, puffTex, type Reel, type Shoot, type Shot, span } from '../film';
+import { DT, ease, free, path, type Reel, type Shoot, type Shot, span } from '../film';
 import { floorY } from '../world/shell';
-import { canvas, cycle, rand } from '../world/tex';
+import { canvas, rand } from '../world/tex';
+import { blaze, flames, type Plume, smoke, type Tongue } from './flame';
 
 const R = rand(77);
 const STAGE_H = defined(ROOMS3[STAGE.room], 'the stage').h;
@@ -23,90 +24,51 @@ const LINE: [number, number][] = [
   [23.5, 3],
 ];
 
-/* ---------- what fire is made of ---------- */
-
-// Tongues of flame, white at the root through orange to nothing: a few overlapping soft ellipses on a tall card.
-function flameTex(seed: number): THREE.CanvasTexture {
-  const r = rand(seed),
-    c = canvas(64, 128);
-  c.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 7; i++) {
-    const x = 32 + (r() - 0.5) * 24,
-      top = 10 + r() * 50,
-      w = 8 + r() * 14,
-      g = c.createLinearGradient(0, 124, 0, top);
-    g.addColorStop(0, 'rgba(255,240,200,0.9)');
-    g.addColorStop(0.3, 'rgba(255,160,50,0.7)');
-    g.addColorStop(0.7, 'rgba(200,50,10,0.35)');
-    g.addColorStop(1, 'rgba(120,20,0,0)');
-    c.fillStyle = g;
-    c.beginPath();
-    c.ellipse(x, (124 + top) / 2, w, (124 - top) / 2, (r() - 0.5) * 0.3, 0, Math.PI * 2);
-    c.fill();
-  }
-  const t = new THREE.CanvasTexture(c.canvas);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-// A fire at one place: cards of flame that flicker frame to frame, growing from `from` to full over `grow` seconds.
-interface Blaze {
-  at: THREE.Vector3;
-  size: number;
-  from: number;
-  grow: number;
-  cards: THREE.Sprite[];
-}
-
 export function fireReel(set: Shoot): Reel {
   const { scene, world, actors, player } = set,
     added = new THREE.Group();
   scene.add(added);
-  const flames = [flameTex(1), flameTex(2), flameTex(3)],
-    flameMats = flames.map(
-      map => new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0.55 })
-    ),
-    smokeMat = new THREE.SpriteMaterial({ map: puffTex('18,15,13', 0.6, 5), depthWrite: false, transparent: true });
 
-  const blazes: Blaze[] = [];
-  function blaze(x: number, y: number, z: number, size: number, from = 0, grow = 2): void {
-    const n = Math.round(6 + size * 10),
-      b: Blaze = { at: new THREE.Vector3(x, y, z), size, from, grow, cards: [] };
-    for (let i = 0; i < n; i++) {
-      const s = new THREE.Sprite(flameMats[i % flameMats.length]);
-      s.center.set(0.5, 0);
-      added.add(s);
-      b.cards.push(s);
-    }
-    blazes.push(b);
+  // Each fire: its flames, and where the embers come off it.
+  const tongues: Tongue[] = [],
+    blazes: { at: THREE.Vector3; size: number }[] = [],
+    plumes: Plume[] = [];
+  function fire(x: number, y: number, z: number, size: number, from = 0, grow = 2): void {
+    tongues.push(...blaze(x, y, z, size * 1.4, size * 3.2, from, grow));
+    blazes.push({ at: new THREE.Vector3(x, y, z), size });
+    // Smoke off it, up to the ceiling. Not off the fires in the roof space, which have the night above them.
+    const top = ROOMS3[roomAt(x, z)]?.h ?? 0;
+    if (y < top - 1)
+      plumes.push({
+        x,
+        y: y + size * 1.2,
+        z,
+        spread: size * 0.4,
+        high: top - y - size * 1.2,
+        speed: 0.7,
+        width: size * 1.1,
+        swell: size * 2.2,
+        puffs: Math.round(6 + size * 8),
+        from,
+      });
   }
   // The Arcade: its box first, then the machines.
-  blaze(0.3, 0.8, 14, 0.5, 1.2, 2.5);
-  blaze(3.5, floorY(3.5, 20), 20, 1.2, 3);
-  blaze(7.5, floorY(7.5, 16.5), 16.5, 1, 2);
-  blaze(8, 0.9, 24.6, 0.8);
+  fire(0.3, 0.8, 14, 0.5, 1.2, 2.5);
+  fire(3.5, floorY(3.5, 20), 20, 1.2, 3);
+  fire(7.5, floorY(7.5, 16.5), 16.5, 1, 2);
+  fire(8, 0.9, 24.6, 0.8);
   // The Main Hall.
-  blaze(15.5, floorY(15.5, 16), 16, 1.4);
-  blaze(23, 0.9, 11.9, 0.8);
-  blaze(24, floorY(24, 20), 20, 1.6);
-  blaze(12.8, floorY(12.8, 22), 22, 1);
+  fire(15.5, floorY(15.5, 16), 16, 1.4);
+  fire(23, 0.9, 11.9, 0.8);
+  fire(24, floorY(24, 20), 20, 1.6);
+  fire(12.8, floorY(12.8, 22), 22, 1);
   // The stage: the back wall behind the mascots, and its two boxes.
-  for (const x of [11.5, 14.5, 18.5, 22, 25.5]) blaze(x, floorY(x, 0.6), 0.6, 1.8 + R() * 0.6);
-  blaze(14.5, 0.9, 10.7, 0.7);
-  blaze(10.4, 0.9, 5, 0.9);
+  for (const x of [11.5, 14.5, 18.5, 22, 25.5]) fire(x, floorY(x, 0.6), 0.6, 1.8 + R() * 0.6);
+  fire(14.5, 0.9, 10.7, 0.7);
+  fire(10.4, 0.9, 5, 0.9);
   // The board: along its bottom edge, climbing it.
-  for (const dx of [-0.5, -0.15, 0.2, 0.55]) blaze(BOARD.x + dx, 0.9, BOARD.z - 0.12, 0.45, 18.6 + R(), 3);
+  for (const dx of [-0.5, -0.15, 0.2, 0.55]) fire(BOARD.x + dx, 0.9, BOARD.z - 0.12, 0.45, 18.6 + R(), 3);
 
-  // Smoke along every ceiling, thickening.
-  const smoke: { s: THREE.Sprite; x: number }[] = [];
-  for (let i = 0; i < 70; i++) {
-    const s = new THREE.Sprite(smokeMat),
-      x = 1 + R() * 26,
-      z = 1 + R() * 24;
-    s.position.set(x, (ROOMS3[x < 11.5 && z > 11.5 ? 2 : z < 11 ? 0 : 3]?.h ?? 4) - 0.5 - R() * 0.8, z);
-    s.scale.setScalar(2.5 + R() * 2.5);
-    added.add(s);
-    smoke.push({ s, x });
-  }
   // Sparks and embers going up off everything burning.
   const EMBERS = 500,
     pos = new Float32Array(EMBERS * 3),
@@ -202,7 +164,10 @@ export function fireReel(set: Shoot): Reel {
       ROOF.add(m);
       return { m, z, at: FALL + 0.6 + z * 0.2 + R() * 0.3 };
     });
-  for (let z = 1; z < 11; z += 2.2) for (let x = 11; x < 27; x += 2.8) blaze(x + R(), STAGE_H + 0.2, z + R(), 0.7 + R() * 0.4, 23.6);
+  for (let z = 1; z < 11; z += 2.2) for (let x = 11; x < 27; x += 2.8) fire(x + R(), STAGE_H + 0.2, z + R(), 0.7 + R() * 0.4, 23.6);
+  const burning = flames(tongues),
+    fumes = smoke(plumes, { lit: 0x4a1c08, dark: 0x070505, fog: 0x1c0a04, thick: 0.6 });
+  added.add(burning.mesh, fumes.mesh);
   const above = new THREE.PointLight(0xff6a20, 0, 12, 1.4);
   above.position.set(18.5, STAGE_H + 0.6, 4);
   added.add(above); // not in ROOF: a light that comes into the scene part way through recompiles every material
@@ -327,22 +292,8 @@ export function fireReel(set: Shoot): Reel {
       camera.updateMatrixWorld();
       actors.sync(S, DT, player.me, player.torch, camera);
 
-      for (const b of blazes) {
-        const k = span(t, b.from, b.from + b.grow);
-        for (const s of b.cards) {
-          s.visible = k > 0;
-          if (!k) continue;
-          // Many small tongues over its footprint, the middle ones tallest: a fire, not a flame.
-          const a = R() * Math.PI * 2,
-            r = Math.sqrt(R()) * b.size * 0.7,
-            w = b.size * k * (0.22 + R() * 0.3) * (1.2 - r / b.size);
-          s.position.set(b.at.x + Math.cos(a) * r, b.at.y, b.at.z + Math.sin(a) * r * 0.6);
-          s.scale.set(w, w * (1.8 + R() * 1.6), 1);
-          s.material = cycle(flameMats, Math.floor(R() * 3));
-        }
-      }
-      for (const { s, x } of smoke) s.position.x = x + t * 0.3;
-      smokeMat.opacity = Math.min(0.6, 0.15 + t * 0.025) * (roof ? 0.35 : 1);
+      burning.uniforms.uTime.value = fumes.uniforms.uTime.value = t;
+      burning.uniforms.uFog.value = fumes.uniforms.uFog.value = fog.density;
       for (let i = 0; i < EMBERS; i++) {
         pos[i * 3 + 1] = (pos[i * 3 + 1] ?? 0) + (vel[i] ?? 1) * DT;
         pos[i * 3] = (pos[i * 3] ?? 0) + (R() - 0.5) * 0.08;
