@@ -59,7 +59,7 @@ const PAGES: Record<number, Doc> = {
     text: "They need more night staff at my work, lads. It's cash, and we'd all be on together, like when we were kids. Say yes. Wes",
   },
   11: notebook(
-    'Amy drowned at her fifth birthday party, at the Westfield pool. Mum asked me to keep an eye on her. I was ten, and I wanted to be in the deep end with the guys.'
+    'Kept thinking about Amy tonight, after the singing in the Arcade. We sang happy birthday to her at the Westfield pool, the day she turned five. Mum asked me to keep an eye on her. I was ten, and I wanted to be in the deep end with the guys. Nobody saw her go under.'
   ),
   12: log('Counted the costume rack. Four bodies, four heads. Writing it down so I have something to check against.'),
   13: notebook("Paper party hats in the Storage Stage trunk. We all wore hats like these at Amy's party. I don't know who put them here."),
