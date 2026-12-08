@@ -8,11 +8,10 @@ import { STAGE } from '@thick-shift/sim/data';
 import { BOARD, ROOMS3, roomAt } from '@thick-shift/sim/map';
 import type { MascotIndex, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
-import { glowTexture } from '../actors/rig';
 import { DT, ease, free, path, type Reel, type Shoot, type Shot, span } from '../film';
 import { floorY } from '../world/shell';
-import { canvas, rand } from '../world/tex';
-import { blaze, flames, type Plume, smoke, type Tongue } from './flame';
+import { canvas, cycle, rand } from '../world/tex';
+import { blaze, embers, flames, type Plume, smoke, type Tongue } from './flame';
 
 const R = rand(77);
 const STAGE_H = defined(ROOMS3[STAGE.room], 'the stage').h;
@@ -70,27 +69,15 @@ export function fireReel(set: Shoot): Reel {
   for (const dx of [-0.5, -0.15, 0.2, 0.55]) fire(BOARD.x + dx, 0.9, BOARD.z - 0.12, 0.45, 18.6 + R(), 3);
 
   // Sparks and embers going up off everything burning.
-  const EMBERS = 500,
-    pos = new Float32Array(EMBERS * 3),
-    vel = new Float32Array(EMBERS);
-  const reset = (i: number) => {
-    const b = blazes[Math.floor(R() * blazes.length)];
-    if (!b) return;
-    pos[i * 3] = b.at.x + (R() - 0.5) * b.size;
-    pos[i * 3 + 1] = b.at.y + R() * b.size;
-    pos[i * 3 + 2] = b.at.z + (R() - 0.5) * b.size;
-    vel[i] = 0.6 + R() * 1.6;
-  };
-  for (let i = 0; i < EMBERS; i++) reset(i);
-  const emberGeo = new THREE.BufferGeometry();
-  const emberAttr = new THREE.BufferAttribute(pos, 3);
-  emberGeo.setAttribute('position', emberAttr);
-  added.add(
-    new THREE.Points(
-      emberGeo,
-      new THREE.PointsMaterial({ map: glowTexture(0.4, '255,120,30', 0.8), size: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
-    )
+  const sparks = embers(
+    500,
+    at => {
+      const b = cycle(blazes, Math.floor(R() * blazes.length));
+      at.set(b.at.x + (R() - 0.5) * b.size, b.at.y + R() * b.size, b.at.z + (R() - 0.5) * b.size);
+    },
+    { top: STAGE_H, speed: 0.6, spread: 2.7, wind: 0, jitter: 0.08, size: 0.07, rgb: '255,120,30', glow: 0.8 }
   );
+  added.add(sparks.points);
 
   // The light off it: a few lights, moved each shot to the fires in it.
   const glows = Array.from({ length: 4 }, () => {
@@ -165,9 +152,8 @@ export function fireReel(set: Shoot): Reel {
       return { m, z, at: FALL + 0.6 + z * 0.2 + R() * 0.3 };
     });
   for (let z = 1; z < 11; z += 2.2) for (let x = 11; x < 27; x += 2.8) fire(x + R(), STAGE_H + 0.2, z + R(), 0.7 + R() * 0.4, 23.6);
-  const burning = flames(tongues),
-    fumes = smoke(plumes, { lit: 0x4a1c08, dark: 0x070505, fog: 0x1c0a04, thick: 0.6 });
-  added.add(burning.mesh, fumes.mesh);
+  const clock = { value: 0 };
+  added.add(flames(tongues, clock), smoke(plumes, clock, { lit: 0x4a1c08, dark: 0x070505, thick: 0.6, wind: [0.35, -0.1] }));
   const above = new THREE.PointLight(0xff6a20, 0, 12, 1.4);
   above.position.set(18.5, STAGE_H + 0.6, 4);
   added.add(above); // not in ROOF: a light that comes into the scene part way through recompiles every material
@@ -272,6 +258,8 @@ export function fireReel(set: Shoot): Reel {
   // The game's fog, which app.ts sets again every frame once the film is over: a lighter smoke than the night ended
   // in, so the building shows through it.
   const fog = scene.fog as THREE.FogExp2;
+  fog.density = 0.06;
+  fog.color.set(0x1c0a04);
 
   return {
     scene,
@@ -280,8 +268,6 @@ export function fireReel(set: Shoot): Reel {
       const shot = defined(SHOTS[at], 'a shot'),
         roof = at === SHOTS.length - 1,
         { camera, eye } = set;
-      fog.density = 0.06;
-      fog.color.set(0x1c0a04);
       // The building and its mascots, as the made-up night has them.
       const S = night(t);
       world.update(S, t, DT, eye, 0, Math.min(1, t * 0.1), 0);
@@ -292,14 +278,8 @@ export function fireReel(set: Shoot): Reel {
       camera.updateMatrixWorld();
       actors.sync(S, DT, player.me, player.torch, camera);
 
-      burning.uniforms.uTime.value = fumes.uniforms.uTime.value = t;
-      burning.uniforms.uFog.value = fumes.uniforms.uFog.value = fog.density;
-      for (let i = 0; i < EMBERS; i++) {
-        pos[i * 3 + 1] = (pos[i * 3 + 1] ?? 0) + (vel[i] ?? 1) * DT;
-        pos[i * 3] = (pos[i * 3] ?? 0) + (R() - 0.5) * 0.08;
-        if ((pos[i * 3 + 1] ?? 0) > STAGE_H) reset(i);
-      }
-      emberAttr.needsUpdate = true;
+      clock.value = t;
+      sparks.step();
       for (const [i, l] of glows.entries()) {
         const p = shot.lights[i];
         l.intensity = p ? (shot.dim ?? 1) * (26 + R() * 22) : 0;

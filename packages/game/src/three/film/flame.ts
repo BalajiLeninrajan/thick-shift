@@ -7,6 +7,8 @@
 // and swells as it goes, lit from below by what it comes off.
 
 import * as THREE from 'three';
+import { glowTexture } from '../actors/rig';
+import { DT } from '../film';
 import { rand } from '../world/tex';
 
 const NOISE = `
@@ -43,10 +45,11 @@ void main() {
   vSeed = aSeed;
   vDepth = -mv.z;
 }`;
+// fogDensity and fogColor are the scene's FogExp2, which three.js sets on a material with fog.
 const FLAME_FRAG = `
 uniform float uTime;
-uniform float uFog;
 uniform float uBright;
+uniform float fogDensity;
 varying vec2 vUv;
 varying float vSeed;
 varying float vDepth;
@@ -58,25 +61,26 @@ void main() {
   // the root and in the middle, and pushed about more the higher it is, as the air it rises in is.
   float w = fbm(vec2(x * 0.9 + vSeed, y * 1.2 - t * 1.1));
   x += (w - 0.5) * 0.9 * y;
+  float shape = (1.0 - smoothstep(0.05, 0.9, abs(x) / mix(1.0, 0.4, y))) * smoothstep(0.0, 0.15, y);
+  if (shape <= 0.0) discard; // the finer noise is the costly part, and there is nothing here for it
   float n = fbm(vec2(x * 2.6 + vSeed * 13.0, y * 2.4 - t * 2.6));
   float m = fbm(vec2(x * 5.5 - vSeed * 5.0, y * 5.0 - t * 4.3));
-  float shape = (1.0 - smoothstep(0.05, 0.9, abs(x) / mix(1.0, 0.4, y))) * smoothstep(0.0, 0.15, y + (m - 0.5) * 0.1);
   float heat = clamp(shape * 1.2 - y * 1.1 + (n - 0.5) * 1.5 + (m - 0.5) * 0.5, 0.0, 1.0);
   heat = smoothstep(0.05, 0.9, heat);
   vec3 col = mix(vec3(0.25, 0.015, 0.0), vec3(0.85, 0.16, 0.01), smoothstep(0.0, 0.3, heat));
   col = mix(col, vec3(1.0, 0.45, 0.06), smoothstep(0.3, 0.7, heat));
   col = mix(col, vec3(1.0, 0.78, 0.4), smoothstep(0.75, 1.0, heat));
-  float fog = exp(-uFog * uFog * vDepth * vDepth);
+  float fog = exp(-fogDensity * fogDensity * vDepth * vDepth);
   gl_FragColor = vec4(col * uBright, smoothstep(0.0, 0.45, heat) * fog);
 }`;
 
-// aRise: how high it goes, how fast, and where in its rise it starts (0 to 1).
+// aRise: how high it goes, how fast, and where in its rise it starts (0 to 1). aFrom: when it starts.
 const SMOKE_VERT = `
 attribute vec3 aPos;
 attribute vec2 aSize;
 attribute float aSeed;
 attribute vec3 aRise;
-attribute vec2 aLife;
+attribute float aFrom;
 uniform float uTime;
 uniform vec2 uWind;
 varying vec2 vUv;
@@ -87,7 +91,8 @@ varying float vOn;
 void main() {
   float age = fract(aRise.z + uTime * aRise.y / aRise.x);
   vec3 c = aPos + vec3(uWind.x * age * aRise.x, age * aRise.x, uWind.y * age * aRise.x);
-  float s = mix(aSize.x, aSize.y, sqrt(age));
+  vOn = smoothstep(aFrom, aFrom + 3.0, uTime);
+  float s = mix(aSize.x, aSize.y, sqrt(age)) * step(aFrom, uTime); // none to draw before it starts
   vec4 mv = viewMatrix * vec4(c, 1.0);
   mv.xy += position.xy * s;
   gl_Position = projectionMatrix * mv;
@@ -95,15 +100,14 @@ void main() {
   vSeed = aSeed;
   vAge = age;
   vDepth = -mv.z;
-  vOn = smoothstep(aLife.x, aLife.x + aLife.y, uTime);
 }`;
 const SMOKE_FRAG = `
 uniform float uTime;
-uniform float uFog;
-uniform vec3 uFogCol;
 uniform vec3 uLit;
 uniform vec3 uDark;
 uniform float uThick;
+uniform float fogDensity;
+uniform vec3 fogColor;
 varying vec2 vUv;
 varying float vSeed;
 varying float vAge;
@@ -112,17 +116,42 @@ varying float vOn;
 ${NOISE}
 void main() {
   vec2 p = vUv - 0.5;
+  if (length(p) > 0.7) discard; // past where the noise can reach
   float n = fbm(p * 2.6 + vec2(vSeed * 9.0, vSeed * 3.0 - uTime * 0.15));
   float d = length(p) * 2.0 + (n - 0.5) * 0.8;
   float a = (1.0 - smoothstep(0.35, 1.0, d)) * smoothstep(0.0, 0.12, vAge) * (1.0 - smoothstep(0.55, 1.0, vAge));
   a *= uThick * vOn * (0.6 + 0.6 * n);
   // The bottom of each puff takes the fire's light, and the young ones most.
   vec3 col = mix(uDark, uLit, clamp((1.0 - vUv.y) * (1.0 - vAge) * 1.4 - n * 0.3, 0.0, 1.0));
-  float fog = exp(-uFog * uFog * vDepth * vDepth);
-  gl_FragColor = vec4(mix(uFogCol, col, fog), a);
+  float fog = exp(-fogDensity * fogDensity * vDepth * vDepth);
+  gl_FragColor = vec4(mix(fogColor, col, fog), a);
 }`;
 
-// One flame card's place, size and life. at is the base of it.
+// Many copies of one card, each with its own attributes (name: values and their size), as one draw call. They are
+// all placed by the shader, so three.js cannot cull them.
+function cards(
+  card: THREE.BufferGeometry,
+  n: number,
+  attrs: Record<string, [Float32Array, number]>,
+  material: THREE.ShaderMaterial,
+  order: number
+): THREE.Mesh {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.index = card.index;
+  geo.setAttribute('position', card.getAttribute('position'));
+  for (const [name, [data, size]] of Object.entries(attrs)) geo.setAttribute(name, new THREE.InstancedBufferAttribute(data, size));
+  geo.instanceCount = n;
+  material.fog = true;
+  material.transparent = true;
+  material.depthWrite = false;
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = order;
+  return mesh;
+}
+const fogUniforms = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
+
+// One flame card's base, size and life.
 export interface Tongue {
   x: number;
   y: number;
@@ -134,44 +163,28 @@ export interface Tongue {
   until: number;
 }
 
-// The flames for one reel. Every card is given before the first frame; time decides which are burning.
-export function flames(tongues: Tongue[], bright = 1.3): { mesh: THREE.Mesh; uniforms: { uTime: THREE.IUniform<number>; uFog: THREE.IUniform<number> } } {
+// The flames for one reel. Every card is given before the first frame; time, the reel's clock, decides which burn.
+export function flames(tongues: Tongue[], time: THREE.IUniform<number>, bright = 1.3): THREE.Mesh {
   const r = rand(5),
     n = tongues.length,
-    geo = new THREE.InstancedBufferGeometry(),
-    card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),
     pos = new Float32Array(n * 3),
     size = new Float32Array(n * 2),
     seed = new Float32Array(n),
     life = new Float32Array(n * 3);
-  geo.index = card.index;
-  geo.setAttribute('position', card.getAttribute('position'));
   for (const [i, f] of tongues.entries()) {
     pos.set([f.x, f.y, f.z], i * 3);
     size.set([f.w, f.h], i * 2);
     seed[i] = r() * 10;
     life.set([f.from, f.grow, f.until], i * 3);
   }
-  geo.setAttribute('aPos', new THREE.InstancedBufferAttribute(pos, 3));
-  geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(size, 2));
-  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
-  geo.setAttribute('aLife', new THREE.InstancedBufferAttribute(life, 3));
-  geo.instanceCount = n;
-  const uniforms = { uTime: { value: 0 }, uFog: { value: 0 }, uBright: { value: bright } },
-    mesh = new THREE.Mesh(
-      geo,
-      new THREE.ShaderMaterial({
-        uniforms,
-        vertexShader: FLAME_VERT,
-        fragmentShader: FLAME_FRAG,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      })
-    );
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 2; // after the smoke, so the smoke does not hide the fire it comes off
-  return { mesh, uniforms };
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...fogUniforms(), uTime: time, uBright: { value: bright } },
+    vertexShader: FLAME_VERT,
+    fragmentShader: FLAME_FRAG,
+    side: THREE.DoubleSide,
+  });
+  // After the smoke, so the smoke does not hide the fire it comes off.
+  return cards(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), n, { aPos: [pos, 3], aSize: [size, 2], aSeed: [seed, 1], aLife: [life, 3] }, material, 2);
 }
 
 // A fire's worth of cards: tall ones in the middle of its footprint, lower ones round them, and a wide dim one behind
@@ -212,18 +225,15 @@ export interface Plume {
   puffs: number;
   from?: number;
 }
-export function smoke(plumes: Plume[], look: { lit: number; dark: number; fog: number; thick: number }) {
+// lit: the colour of smoke just off the fire; dark: of the rest. wind: how far it leans, in x and z, for each metre up.
+export function smoke(plumes: Plume[], time: THREE.IUniform<number>, look: { lit: number; dark: number; thick: number; wind: [number, number] }): THREE.Mesh {
   const r = rand(11),
     n = plumes.reduce((s, p) => s + p.puffs, 0),
-    geo = new THREE.InstancedBufferGeometry(),
-    card = new THREE.PlaneGeometry(1, 1),
     pos = new Float32Array(n * 3),
     size = new Float32Array(n * 2),
     seed = new Float32Array(n),
     rise = new Float32Array(n * 3),
-    life = new Float32Array(n * 2);
-  geo.index = card.index;
-  geo.setAttribute('position', card.getAttribute('position'));
+    from = new Float32Array(n);
   let i = 0;
   for (const p of plumes)
     for (let j = 0; j < p.puffs; j++, i++) {
@@ -233,28 +243,54 @@ export function smoke(plumes: Plume[], look: { lit: number; dark: number; fog: n
       size.set([p.width * (0.7 + r() * 0.6), p.swell * (0.7 + r() * 0.6)], i * 2);
       seed[i] = r() * 10;
       rise.set([p.high * (0.7 + r() * 0.5), p.speed * (0.8 + r() * 0.4), (j + r()) / p.puffs], i * 3);
-      life.set([p.from ?? -10, 3], i * 2);
+      from[i] = p.from ?? -10;
     }
-  geo.setAttribute('aPos', new THREE.InstancedBufferAttribute(pos, 3));
-  geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(size, 2));
-  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
-  geo.setAttribute('aRise', new THREE.InstancedBufferAttribute(rise, 3));
-  geo.setAttribute('aLife', new THREE.InstancedBufferAttribute(life, 2));
-  geo.instanceCount = n;
-  const uniforms = {
-      uTime: { value: 0 },
-      uFog: { value: 0 },
-      uWind: { value: new THREE.Vector2(0.35, -0.1) },
-      uFogCol: { value: new THREE.Color(look.fog) },
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      ...fogUniforms(),
+      uTime: time,
+      uWind: { value: new THREE.Vector2(...look.wind) },
       uLit: { value: new THREE.Color(look.lit) },
       uDark: { value: new THREE.Color(look.dark) },
       uThick: { value: look.thick },
     },
-    mesh = new THREE.Mesh(
-      geo,
-      new THREE.ShaderMaterial({ uniforms, vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG, transparent: true, depthWrite: false })
+    vertexShader: SMOKE_VERT,
+    fragmentShader: SMOKE_FRAG,
+  });
+  return cards(new THREE.PlaneGeometry(1, 1), n, { aPos: [pos, 3], aSize: [size, 2], aSeed: [seed, 1], aRise: [rise, 3], aFrom: [from, 1] }, material, 1);
+}
+
+// Sparks going up off a fire until `top`, each started again by spawn: where, and if it is the first time (so they
+// can start part way up, not all together). speed: the slowest, and the fastest up to `spread` times that.
+export function embers(
+  n: number,
+  spawn: (at: THREE.Vector3, first: boolean) => void,
+  o: { top: number; speed: number; spread: number; wind: number; jitter: number; size: number; rgb: string; glow: number }
+): { points: THREE.Points; step(): void } {
+  const r = rand(17),
+    pos = new Float32Array(n * 3),
+    vel = new Float32Array(n),
+    at = new THREE.Vector3(),
+    reset = (i: number, first = false): void => {
+      spawn(at, first);
+      pos.set([at.x, at.y, at.z], i * 3);
+      vel[i] = o.speed * (1 + r() * o.spread);
+    };
+  for (let i = 0; i < n; i++) reset(i, true);
+  const attr = new THREE.BufferAttribute(pos, 3),
+    points = new THREE.Points(
+      new THREE.BufferGeometry().setAttribute('position', attr),
+      new THREE.PointsMaterial({ map: glowTexture(0.4, o.rgb, o.glow), size: o.size, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
     );
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 1;
-  return { mesh, uniforms };
+  return {
+    points,
+    step() {
+      for (let i = 0; i < n; i++) {
+        pos[i * 3 + 1] = (pos[i * 3 + 1] ?? 0) + (vel[i] ?? 1) * DT;
+        pos[i * 3] = (pos[i * 3] ?? 0) + o.wind * DT + (r() - 0.5) * o.jitter;
+        if ((pos[i * 3 + 1] ?? 0) > o.top) reset(i);
+      }
+      attr.needsUpdate = true;
+    },
+  };
 }
