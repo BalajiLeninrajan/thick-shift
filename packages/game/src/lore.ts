@@ -45,7 +45,7 @@ const PAGES: Record<number, string> = {
   19: "Someone drew a new line on the height chart backstage. It's very low, about as tall as Amy was.",
   20: "There are dents on the inside of the booth door, and my knuckles are bruised. I don't remember doing it.",
   21: "Found my hospital band from after the fire under the desk. Three weeks on a ward with smoke in my lungs. I don't know how it got here.",
-  22: "Squish was up against the ceiling tonight. Her legs are gone. I don't think she needs them anymore.",
+  22: "Squish was up against the ceiling tonight. His legs are gone. I don't think he needs them anymore.",
   23: "The new rhino came in a crate marked STOMPY. Someone crossed it out and wrote GREG. It's my handwriting.",
   24: "The doctor says I'm not well and I should stop working nights. I can't stop. The guys are counting on me.",
   25: "The power went out room by room tonight, and then the fire alarm went. That's the wrong way round. It was the wrong way round at the house too.",
