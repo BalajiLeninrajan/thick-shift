@@ -45,7 +45,7 @@ const PAGES: Record<number, Doc> = {
   4: log('Flan was against the far wall at midnight. At two she was outside the booth. I watched the cameras the whole time and never saw her move.'),
   5: log('Someone was singing happy birthday in the Arcade. It stopped when I got there. Every machine was switched off.'),
   6: log('I knocked on a duct grate to see if it was hollow. Something inside knocked back.'),
-  7: { noun: 'birthday card', head: 'Birthday card', text: 'To Amy. Twenty-five today. Love from Wes x' },
+  7: { noun: 'birthday card', head: 'Birthday card', text: "To Amy. You'd have been twenty-five today. Love from Wes x" },
   8: {
     noun: 'letter',
     head: 'Letter from head office',
