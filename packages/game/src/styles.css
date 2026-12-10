@@ -283,10 +283,160 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
 
 .ts-f-dot { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: color-mix(in srgb, var(--text) 55%, transparent); }
 
-/* A paper from the camera desk, held up to read. */
-.ts-f-paper { position: absolute; top: 14%; left: 50%; transform: translateX(-50%) rotate(-1deg); display: grid; gap: 10px; width: min(420px, 86%); padding: 18px 22px; border-radius: 3px; background: #e9e1cc; color: #26242b; text-shadow: none; box-shadow: 0 10px 40px color-mix(in srgb, var(--crust) 80%, transparent); }
-.ts-f-paper > b { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #6b6458; }
-.ts-f-paper > p { margin: 0; max-height: 52vh; overflow-y: auto; font-size: 16px; line-height: 1.55; white-space: pre-line; }
+/* A paper held up to read (paper.ts). The panel is only a frame that scrolls; each paper inside is drawn as the thing
+   it is, in its own paper, inks and type, and none of it comes from the design system. */
+.ts-f-paper {
+  --hand: 'Caveat', 'Comic Sans MS', cursive; --type: 'Special Elite', 'Courier Prime', 'Courier New', monospace;
+  --print: 'Courier Prime', 'Courier New', monospace; --news: 'Old Standard TT', Georgia, 'Times New Roman', serif;
+  position: absolute; top: 9%; left: 50%; transform: translateX(-50%); width: min(460px, 90%); max-height: 80%;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 14px 10px 28px;
+  text-shadow: none; color: #26242b; filter: drop-shadow(0 10px 22px rgb(0 0 0 / .55));
+}
+.ts-f-paper::-webkit-scrollbar { display: none; }
+.ts-p { position: relative; margin: 0; }
+.ts-p p { margin: 0; }
+.ts-p h3 { margin: 0; color: inherit; }
+
+/* The shift log: a ledger leaf, ruled feint with a red margin, in Wes's hand. */
+.ts-p-log, .ts-p-notebook {
+  padding: 30px 22px 26px 54px; font: 500 24px/30px var(--hand); color: #1f2a4a;
+  background:
+    linear-gradient(90deg, transparent 40px, #d9534f 40px 41px, transparent 41px 44px, #d9534f 44px 45px, transparent 45px),
+    repeating-linear-gradient(#f1ead6 0 29px, #9fb6cf 29px 30px) 0 -7px / 100% 30px, #f1ead6;
+  transform: rotate(-1.2deg);
+}
+.ts-p-log h3 { margin: -6px 0 2px; font: 700 26px/30px var(--hand); color: #8a2e2a; }
+/* A notebook page: whiter, blue feint, torn off a spiral along the top. */
+.ts-p-notebook {
+  padding: 40px 22px 26px 26px; color: #23304d; transform: rotate(1deg);
+  background:
+    radial-gradient(circle at 50% 12px, #1e1e24 5px, transparent 6px) 6px 0 / 26px 26px repeat-x,
+    repeating-linear-gradient(#fbfaf4 0 29px, #b9cde4 29px 30px) 0 1px / 100% 30px, #fbfaf4;
+}
+
+/* The birthday card, opened flat: a shop card's front, and the inside in his hand. */
+.ts-p-card { display: grid; grid-template-columns: 1fr 1.15fr; transform: rotate(-1.5deg); }
+.ts-p-card-front {
+  display: grid; align-content: center; justify-items: center; gap: 8px; padding: 18px 12px; border-radius: 3px 0 0 3px;
+  background: radial-gradient(circle, #ffffff88 1.5px, transparent 2px) 0 0 / 14px 14px, linear-gradient(160deg, #f7c6d4, #f0a6be);
+  box-shadow: inset -10px 0 14px -10px rgb(0 0 0 / .35);
+}
+.ts-p-card-front svg { width: 80%; max-width: 130px; }
+.ts-p-card-front b { font: 700 30px/0.95 var(--hand); color: #fff; text-align: center; text-shadow: 2px 2px 0 #c2456e, 0 0 1px #c2456e; transform: rotate(-4deg); }
+.ts-p-card-in {
+  display: grid; align-content: center; gap: 10px; padding: 26px 20px; border-radius: 0 3px 3px 0; background: #fffdf7;
+  box-shadow: inset 10px 0 14px -10px rgb(0 0 0 / .25); font: 500 25px/1.15 var(--hand); color: #1d2b5c;
+}
+.ts-p-sign { text-align: right; }
+
+/* Head office's letter: printed letterhead, typed. */
+.ts-p-letter { display: grid; gap: 14px; padding: 22px 26px 26px; background: #fbfbf8; font: 400 15px/1.6 var(--type); color: #222; transform: rotate(.6deg); }
+.ts-p-letter header { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 2px solid #b8202e; }
+.ts-p-logo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #b8202e; color: #fff; font: 800 13px/1 var(--sans); letter-spacing: -.04em; }
+.ts-p-letter header b { display: block; font: 800 15px/1.1 var(--sans); letter-spacing: .02em; text-transform: uppercase; color: #b8202e; }
+.ts-p-letter header small { font: 500 11px/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #6b6b6b; }
+.ts-p-re { font-weight: 700; text-decoration: underline; }
+.ts-p-from { margin-top: 4px; }
+
+/* A note to the lads: a corner torn off a pad, taped up. */
+.ts-p-note {
+  display: grid; gap: 6px; width: min(330px, 100%); margin: 8px auto 0; padding: 22px 22px 20px; font: 500 25px/1.2 var(--hand); color: #262626;
+  background: repeating-linear-gradient(#fff8d8 0 29px, #e4d89f 29px 30px) 0 -8px, #fff8d8; transform: rotate(2.2deg);
+  clip-path: polygon(0 0, 100% 0, 100% 92%, 94% 96%, 88% 91%, 80% 97%, 71% 92%, 62% 98%, 52% 93%, 43% 97%, 33% 92%, 22% 97%, 12% 92%, 5% 96%, 0 93%);
+}
+
+/* The staff conduct form: printed boxes, filled in by head office, never signed. */
+.ts-p-form { display: grid; gap: 12px; padding: 20px 22px; background: #fdfdfb; color: #222; transform: rotate(-.7deg); }
+.ts-p-form header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding-bottom: 6px; border-bottom: 3px double #2b2b2b; }
+.ts-p-form header b { font: 800 16px/1.2 var(--sans); text-transform: uppercase; letter-spacing: .04em; }
+.ts-p-form header small { font: 500 10px/1.2 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: #666; }
+.ts-p-box { padding: 10px 12px; border: 1px solid #2b2b2b; font: 400 15px/24px var(--type); }
+.ts-p-form footer { display: grid; grid-template-columns: auto 2fr auto 1fr; align-items: end; gap: 8px; font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: .08em; color: #555; }
+.ts-p-form footer i { height: 1px; background: #2b2b2b; }
+
+/* Newsprint, clipped out with scissors. */
+.ts-p-cutting {
+  display: grid; gap: 8px; padding: 16px 20px 20px; background: #e9e2cf; font: 400 15px/1.45 var(--news); color: #1f1d1a; transform: rotate(-.8deg);
+  clip-path: polygon(1% 1%, 34% 0, 67% 1.5%, 99% 0, 100% 35%, 98.5% 68%, 100% 99%, 64% 100%, 31% 98.5%, 0 100%, 1.5% 64%, 0 31%);
+}
+.ts-p-mast { display: flex; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid #1f1d1a; font: 700 11px/1 var(--news); text-transform: uppercase; letter-spacing: .14em; }
+.ts-p-cutting h3 { font: 700 26px/1.05 var(--news); letter-spacing: -.01em; }
+.ts-p-cutting p { text-align: justify; hyphens: auto; }
+.ts-p-notice { width: min(330px, 100%); margin: 0 auto; padding: 14px 18px 18px; background: #ece6d4; transform: rotate(.5deg); }
+.ts-p-notice .ts-p-mast { justify-content: center; border: 0; border-block: 3px double #1f1d1a; padding: 5px 0; }
+.ts-p-notice p { text-align: left; }
+
+/* A hospital band: a strip of white plastic with a snap at one end, the label printed under it. */
+.ts-p-band {
+  display: flex; align-items: center; gap: 12px; height: 88px; margin: 12px 0; padding: 0 16px 0 14px; border-radius: 44px;
+  background: linear-gradient(#ffffff, #e6eef2 55%, #d2dde3); transform: rotate(-2deg);
+}
+.ts-p-band > div {
+  display: flex; flex-wrap: wrap; align-content: center; gap: 1px 14px; flex: 1; height: 68px; padding: 0 10px;
+  border-radius: 4px; background: #fff; box-shadow: inset 0 0 0 1px #c6d3da; font: 700 12px/1.25 var(--print); color: #1c1c1c;
+}
+.ts-p-band > div span:first-child { flex-basis: 100%; font-size: 14px; }
+.ts-p-snap { flex: none; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #b9c8d0); box-shadow: 0 1px 2px rgb(0 0 0 / .3); }
+.ts-p-barcode { flex-basis: 100%; height: 12px; margin-top: 3px; background: repeating-linear-gradient(90deg, #1c1c1c 0 2px, transparent 2px 3px, #1c1c1c 3px 4px, transparent 4px 7px, #1c1c1c 7px 10px, transparent 10px 11px); }
+.ts-p-holes { flex: none; width: 46px; height: 8px; background: radial-gradient(circle, #9fb0ba 3px, transparent 3.5px) 0 0 / 12px 8px repeat-x; }
+
+/* The sick note: the practice's pad, in the doctor's biro. */
+.ts-p-doctor { display: grid; gap: 14px; padding: 20px 22px 18px; background: #f5f8f2; color: #1d1d1d; transform: rotate(1deg); }
+.ts-p-doctor header { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 2px solid #2f7a5a; }
+.ts-p-doctor header b { font: 700 16px/1.2 var(--news); color: #2f7a5a; }
+.ts-p-doctor header small { font: 500 10px/1.2 var(--sans); text-transform: uppercase; letter-spacing: .12em; color: #5b6b62; }
+.ts-p-hand { font: 500 24px/1.2 var(--hand); color: #1f3fa0; transform: rotate(-1deg); }
+.ts-p-doctor footer { display: flex; align-items: end; gap: 10px; font: 600 10px/1 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: #5b6b62; }
+.ts-p-scrawl { flex: 1; height: 22px; border-bottom: 1px solid #5b6b62; background: no-repeat 8px 2px / 120px 20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 20'%3E%3Cpath d='M2 14c8-14 10 8 16-2s6-8 10 2 8-12 14-4 4 10 12 2 10-6 14 0 12-8 20-4 14 4 28-2' fill='none' stroke='%231f3fa0' stroke-width='1.6'/%3E%3C/svg%3E"); }
+
+/* The fax: curling thermal paper, the machine's own line across the top, the memo typed and a little faded. */
+.ts-p-fax {
+  display: grid; gap: 10px; padding: 12px 22px 24px; background: linear-gradient(90deg, #dfdfd9, #f1f1ec 12%, #f4f4ef 88%, #dcdcd6);
+  font: 400 15px/1.55 var(--type); color: #2b2b2e; transform: rotate(.8deg);
+}
+.ts-p-fax > * { opacity: .88; }
+.ts-p-faxline { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px dashed #77777a; font: 400 11px/1 var(--print); letter-spacing: .06em; }
+.ts-p-fax h3 { font: 400 22px/1 var(--type); letter-spacing: .3em; text-transform: uppercase; }
+.ts-p-fax dl { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin: 0; padding-bottom: 8px; border-bottom: 1px solid #2b2b2e; }
+.ts-p-fax dt { font-weight: 700; text-transform: uppercase; }
+.ts-p-fax dt::after { content: ":"; }
+.ts-p-fax dd { margin: 0; }
+
+/* A polaroid off the board. */
+.ts-p-polaroid { padding: 8px 8px 30px; background: #f6f4ef; }
+.ts-p-polaroid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+
+/* The corkboard, with each paper on its own pin at its own tilt, smaller than held up alone. */
+.ts-f-paper:has(.ts-board) { width: min(980px, 96%); top: 5%; max-height: 90%; padding: 0; filter: none; }
+.ts-board {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); align-items: start; gap: 30px 22px; padding: 34px 26px 40px;
+  border: 14px solid #4a3220; border-radius: 4px;
+  background: radial-gradient(circle, #7d5230 1px, transparent 1.6px) 0 0 / 7px 9px, radial-gradient(circle, #b58556 1px, transparent 1.6px) 3px 4px / 9px 7px, #9c6b3f;
+  font-size: 13px;
+}
+.ts-board.is-empty { display: block; }
+.ts-board.is-empty p { margin: 0; font: 500 26px/1.2 var(--hand); color: #f1ead6; text-align: center; }
+.ts-pin { position: relative; transform: rotate(var(--tilt)); filter: drop-shadow(0 5px 8px rgb(0 0 0 / .45)); }
+.ts-pin::before { content: ""; position: absolute; z-index: 1; top: -9px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8a7a, #b3261e 60%, #6e140e); box-shadow: 0 3px 4px rgb(0 0 0 / .45); }
+.ts-pin .ts-p { transform: none; }
+.ts-pin .ts-p-log, .ts-pin .ts-p-notebook { padding: 24px 14px 16px 38px; font-size: 19px; line-height: 24px; background-size: auto, 100% 24px; }
+.ts-pin .ts-p-log { background-image: linear-gradient(90deg, transparent 28px, #d9534f 28px 29px, transparent 29px 31px, #d9534f 31px 32px, transparent 32px), repeating-linear-gradient(#f1ead6 0 23px, #9fb6cf 23px 24px); background-position: 0 0, 0 -6px; }
+.ts-pin .ts-p-notebook { padding-left: 16px; padding-top: 32px; background-image: radial-gradient(circle at 50% 12px, #1e1e24 5px, transparent 6px), repeating-linear-gradient(#fbfaf4 0 23px, #b9cde4 23px 24px); background-size: 26px 26px, 100% 24px; background-position: 6px 0, 0 2px; }
+.ts-pin .ts-p-log h3 { font-size: 21px; line-height: 24px; }
+.ts-pin .ts-p-card { grid-template-columns: 1fr 1.3fr; }
+.ts-pin .ts-p-card-front b { font-size: 22px; }
+.ts-pin .ts-p-card-in { padding: 16px 12px; font-size: 19px; }
+.ts-pin .ts-p-note { font-size: 20px; line-height: 24px; padding: 18px 16px; margin: 0; background-size: 100% 24px; background-position: 0 -6px; background-image: repeating-linear-gradient(#fff8d8 0 23px, #e4d89f 23px 24px); }
+.ts-pin .ts-p-letter, .ts-pin .ts-p-form, .ts-pin .ts-p-doctor, .ts-pin .ts-p-cutting { padding: 14px 14px 16px; gap: 8px; font-size: 12.5px; }
+.ts-pin .ts-p-box { font-size: 12.5px; line-height: 20px; }
+.ts-pin .ts-p-cutting h3 { font-size: 19px; }
+.ts-pin .ts-p-hand { font-size: 19px; }
+.ts-pin .ts-p-band { height: 76px; margin: 14px 0; padding: 0 10px; gap: 8px; }
+.ts-pin .ts-p-band > div { height: 60px; padding: 0 8px; }
+.ts-pin .ts-p-band > div { font-size: 10px; }
+.ts-pin .ts-p-band > div span:first-child { font-size: 11.5px; }
+.ts-pin .ts-p-holes { width: 22px; }
+.ts-pin .ts-p-polaroid { width: 70%; margin: 0 auto; }
 
 /* What the use key would do, just under where you are looking. */
 .ts-f-prompt { position: absolute; top: 68%; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; padding: 6px 12px 6px 7px; border-radius: 8px; background: var(--ts-plate); white-space: nowrap; text-shadow: none; }
