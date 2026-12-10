@@ -55,16 +55,130 @@ body {
   .ts-logo { font-size: clamp(2rem, 11vh, 3rem); }
 }
 .ts-selectable, .ts-overlay input { user-select: text; -webkit-user-select: text; }
-/* The night drawn under the pay stub (stub.ts): power and max power as lines, faults and burns as ticks under them. */
+/* The pay stub (stub.ts), printed as a payslip on continuous form paper: tractor holes down both sides, perforated
+   top and bottom, a form pre-printed in green with the figures typed over it in black and red ribbon, and the grade
+   stamped on by hand. It keeps its own colours, not the system's: it is a piece of paper. */
+.ts-slip {
+  --slip-paper: #f2eee1;
+  --slip-bar: #e2ecdf;
+  --slip-form: #4f8a66;
+  --slip-ink: #24222b;
+  --slip-red: #b4232c;
+  --slip-blue: #2a4a9c;
+  --slip-hole: #121219;
+  --slip-type: "Courier Prime", "Courier New", ui-monospace, monospace;
+  container-type: inline-size;
+  margin: var(--space-1) 0;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / .45));
+  rotate: -.4deg;
+  user-select: text; -webkit-user-select: text;
+}
+.ts-slip-paper {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 22px;
+  background: var(--slip-paper); color: var(--slip-ink);
+  /* The perforations it was torn off along, a row of half holes at the top and bottom. */
+  --perf: radial-gradient(circle 2.6px at 4px 0, #0000 96%, #000) 0 0 / 8px 5px repeat-x;
+  mask: var(--perf), radial-gradient(circle 2.6px at 4px 5px, #0000 96%, #000) 0 100% / 8px 5px repeat-x,
+    linear-gradient(#000 0 0) center / 100% calc(100% - 10px) no-repeat;
+}
+.ts-slip-feed {
+  background: radial-gradient(circle at 50% 50%, var(--slip-hole) 4.2px, #0000 4.8px) 50% 4px / 100% 22px repeat-y;
+  border-right: 1px dashed color-mix(in srgb, var(--slip-ink) 25%, transparent);
+}
+.ts-slip-feed:last-child { border-right: 0; border-left: 1px dashed color-mix(in srgb, var(--slip-ink) 25%, transparent); }
+.ts-slip-body {
+  display: grid; gap: 12px; padding: 16px 12px 14px;
+  font: 400 12.5px/1.45 var(--slip-type); text-shadow: 0 0 .5px color-mix(in srgb, var(--slip-ink) 60%, transparent);
+}
+.ts-slip-body h3 { margin: 0 0 4px; font: 700 9px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--slip-form); text-shadow: none; }
+
+/* The pre-printed head: the firm, the slip's title in a box, and the boxed fields typed into. */
+.ts-slip-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 8px; border-bottom: 2px solid var(--slip-form); padding-bottom: 8px; color: var(--slip-form); text-shadow: none; }
+.ts-slip-firm { display: grid; flex: none; }
+.ts-slip-firm b { font: 800 17px/1.05 var(--sans); letter-spacing: .02em; text-transform: uppercase; }
+.ts-slip-firm span { font: 600 9px/1.4 var(--sans); letter-spacing: .12em; text-transform: uppercase; }
+.ts-slip-title { margin: 0; padding: 3px 8px; border: 1.5px solid currentColor; font: 800 12px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: inherit; white-space: nowrap; }
+.ts-slip-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border: 1px solid var(--slip-form); }
+.ts-slip-fields > div { padding: 3px 7px 4px; border: 0 solid var(--slip-form); }
+.ts-slip-fields > div:nth-child(odd) { border-right-width: 1px; }
+.ts-slip-fields > div:nth-child(n + 3) { border-top-width: 1px; }
+.ts-slip-fields dt { font: 700 8.5px/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--slip-form); text-shadow: none; }
+.ts-slip-fields dd { margin: 0; text-transform: uppercase; }
+
+/* The lines: a green rule under the headings, green-bar rows, and dotted leaders out to the figures. */
+.ts-slip-lines { width: 100%; border-collapse: collapse; font: inherit; font-variant-numeric: tabular-nums; }
+.ts-slip-lines thead th { padding: 0 4px 3px; border-bottom: 1px solid var(--slip-form); font: 700 8.5px/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--slip-form); text-align: right; text-shadow: none; }
+.ts-slip-lines thead th:first-child { text-align: left; }
+.ts-slip-lines tr { background: var(--slip-paper); }
+.ts-slip-lines tbody tr:nth-child(even):not(.ts-slip-total) { background: var(--slip-bar); }
+.ts-slip-lines td { padding: 2px 4px; background: inherit; vertical-align: bottom; text-align: right; white-space: nowrap; }
+.ts-slip-lines td.ts-slip-what { width: 100%; text-align: left; white-space: normal;
+  background: radial-gradient(circle, color-mix(in srgb, var(--slip-ink) 55%, transparent) .7px, #0000 1px) 0 calc(100% - 5px) / 5px 3px repeat-x, var(--slip-paper); }
+.ts-slip-what span { padding-right: 4px; background: var(--slip-paper); }
+.ts-slip-lines tbody tr:nth-child(even):not(.ts-slip-total) :is(td.ts-slip-what, .ts-slip-what span) { background-color: var(--slip-bar); }
+.ts-slip-lines .ts-slip-sub th { padding: 7px 4px 2px; font: 700 8.5px/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--slip-form); text-align: left; text-shadow: none; }
+.ts-slip-lines .ts-slip-total td { border-top: 1px dashed var(--slip-ink); font-weight: 700; }
+.ts-slip-lines .ts-slip-total td.ts-slip-what { background-image: none; }
+.ts-slip-red { color: var(--slip-red); }
+
+/* Net pay in a double box, par under it, and the stamp over the right of them both. */
+.ts-slip-foot { position: relative; display: grid; gap: 6px; padding-right: 108px; min-height: 84px; }
+.ts-slip-net { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 9px; border: 3px double var(--slip-form); }
+.ts-slip-net span { font: 800 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--slip-form); text-shadow: none; }
+.ts-slip-net strong { font: 700 20px/1 var(--slip-type); }
+.ts-slip-par { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 0 2px; font-size: 11.5px; }
+.ts-stamp {
+  position: absolute; top: -4px; right: 2px; display: grid; justify-items: center; min-width: 84px; padding: 4px 10px 5px;
+  border: 3px solid currentColor; border-radius: 9px; outline: 1.5px solid currentColor; outline-offset: 2px;
+  color: var(--slip-red); text-transform: uppercase; text-shadow: none; rotate: -11deg; mix-blend-mode: multiply; opacity: .88;
+  /* Uneven ink: a noise mask eats bits out of it, the way a stamp never lands flat. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 0 0 0 2.5'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.ts-stamp small { font: 800 10px/1 var(--sans); letter-spacing: .3em; padding-left: .3em; }
+.ts-stamp b { font: 800 46px/.95 var(--sans); }
+.ts-stamp.is-void { color: var(--slip-blue); rotate: -8deg; top: 6px; }
+.ts-stamp.is-void b { font-size: 14px; letter-spacing: .04em; line-height: 1.2; white-space: nowrap; }
+.ts-slip-foot:has(.is-void) { padding-right: 128px; }
+
+.ts-slip-remarks ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.ts-slip-remarks b { font-weight: 700; text-transform: uppercase; }
+.ts-slip-graph { margin: 0; }
+.ts-slip-key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; font-size: 10.5px; }
+.ts-slip-key span { display: inline-flex; align-items: center; gap: 5px; }
+.ts-slip-key i { width: 14px; height: 0; border-top: 1.6px solid var(--slip-ink); }
+.ts-slip-key i.is-cap { border-top: 1.6px dashed var(--slip-red); }
+.ts-slip-key i.is-fault { width: 0; height: 7px; border: 0; border-left: 1.5px solid var(--slip-ink); }
+.ts-slip-key i.is-burn { width: 0; height: 9px; border: 0; border-left: 2.5px solid var(--slip-red); }
+.ts-slip-key i.is-out { width: 12px; height: 8px; border: 0; background: color-mix(in srgb, var(--slip-ink) 18%, transparent); }
+.ts-slip-small { margin: 0; padding-top: 6px; border-top: 1px solid var(--slip-form); font: 500 8.5px/1.4 var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--slip-form); text-align: center; text-shadow: none; }
+/* A phone: thinner feed strips and smaller type, so the lines still fit. */
+@container (max-width: 380px) {
+  .ts-slip-paper { grid-template-columns: 16px minmax(0, 1fr) 16px; }
+  .ts-slip-feed { background-size: 100% 18px; background-image: radial-gradient(circle at 50% 50%, var(--slip-hole) 3.4px, #0000 4px); }
+  .ts-slip-body { padding: 14px 8px 12px; font-size: 11px; }
+  .ts-slip-firm b { font-size: 14px; }
+  .ts-slip-title { font-size: 10px; letter-spacing: .12em; padding: 3px 5px; }
+  .ts-slip-lines td { padding-inline: 2px; }
+  .ts-slip-foot { padding-right: 88px; }
+  .ts-slip-foot:has(.is-void) { padding-right: 112px; }
+  .ts-stamp.is-void b { font-size: 12px; }
+  .ts-stamp { min-width: 70px; padding-inline: 6px; }
+  .ts-stamp b { font-size: 38px; }
+  .ts-slip-net strong { font-size: 16px; }
+}
+
+/* The night drawn on the slip (stub.ts): power and max power as lines, faults and burns as ticks under them, in the
+   slip's black and red ribbon. */
 .ts-graph { display: block; width: 100%; height: auto; overflow: visible; }
-.ts-graph polyline { fill: none; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.ts-g-power { stroke: var(--yellow); }
-.ts-g-cap { stroke: var(--maroon); stroke-dasharray: 4 3; }
-.ts-g-hour { stroke: var(--surface-1); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.ts-g-out { fill: var(--surface-2); opacity: 0.45; }
-.ts-g-fault { stroke: var(--peach); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.ts-g-burn { stroke: var(--red); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
-.ts-g-flat { fill: var(--red); font: 600 9px/1 var(--sans); text-anchor: middle; }
+.ts-graph polyline { fill: none; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ts-g-frame { fill: none; stroke: var(--slip-form); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ts-g-power { stroke: var(--slip-ink); }
+.ts-g-cap { stroke: var(--slip-red); stroke-dasharray: 4 3; }
+.ts-g-hour { stroke: var(--slip-form); stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
+.ts-g-out { fill: var(--slip-ink); opacity: .16; }
+.ts-g-fault { stroke: var(--slip-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ts-g-burn { stroke: var(--slip-red); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.ts-g-flat { fill: var(--slip-red); font: 700 10px/1 var(--slip-type); text-anchor: middle; }
 
 .ts-logo {
   margin: 0;

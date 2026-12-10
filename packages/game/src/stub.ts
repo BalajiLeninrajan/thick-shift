@@ -44,49 +44,90 @@ const AWARD: Record<AwardKey, (a: Award) => [title: string, why: string]> = {
   archivist: () => ['Archivist', "Found one of Wes's papers."],
 };
 
-function awardList(awards: readonly Award[]): string {
-  if (!awards.length) return '';
-  return `<dl class="kv cn-m-0">${awards
-    .map(a => {
-      const [title, why] = AWARD[a.key](a);
-      return `<dt>${esc(a.name)}</dt><dd><strong class="cn-text-text">${esc(title)}.</strong> ${esc(why)}</dd>`;
-    })
-    .join('')}</dl>`;
+/* ---------- the slip ---------- */
+// Drawn as a payslip off a cheap payroll printer: continuous form paper with tractor holes down both sides, a form
+// pre-printed in green, the figures typed over it in black, and the grade stamped on by hand afterwards.
+
+// The slip's head: who it is from, what it is, and the fields of the period it covers.
+function slipHead(title: string, fields: [label: string, value: string][]): string {
+  return `<header class="ts-slip-head">
+    <div class="ts-slip-firm"><b>Mascot Depot Ltd</b><span>Head Office · Payroll</span></div>
+    <h2 class="ts-slip-title">${esc(title)}</h2>
+  </header>
+  <dl class="ts-slip-fields">${fields.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 
-// Every award of a run, one row per guard: each award once, with how many times they got it.
+// One printed line: what it is, a dotted leader, its count and its amount.
+const row = (what: string, count: string, amount: string, cls = ''): string =>
+  `<tr${cls && ` class="${cls}"`}><td class="ts-slip-what"><span>${esc(what)}</span></td><td>${esc(count)}</td><td>${esc(amount)}</td></tr>`;
+
+// The night's lines, payments over deductions, each group with its total.
+function lineTable(lines: readonly StubLine[]): string {
+  const sum = (ls: readonly StubLine[]) => ls.reduce((n, l) => n + l.cents, 0);
+  const group = (head: string, ls: readonly StubLine[], total: string) =>
+    ls.length
+      ? `<tbody><tr class="ts-slip-sub"><th colspan="3" scope="rowgroup">${head}</th></tr>${ls
+          .map(l => row(LINE[l.key].say(l), LINE[l.key].count(l), money(l.cents), l.key === 'unfinished' ? 'ts-slip-red' : ''))
+          .join('')}${row(total, '', money(sum(ls)), 'ts-slip-total')}</tbody>`
+      : '';
+  return `<table class="ts-slip-lines"><thead><tr><th>Description</th><th>Units</th><th>Amount</th></tr></thead>${group(
+    'Payments',
+    lines.filter(l => l.cents >= 0),
+    'Total payments'
+  )}${group(
+    'Deductions',
+    lines.filter(l => l.cents < 0),
+    'Total deductions'
+  )}</table>`;
+}
+
+// The stamp head office thumps on afterwards: the grade, or a dev night's refusal to give one.
+const stamp = (grade: string, dev: boolean): string =>
+  dev
+    ? '<div class="ts-stamp is-void" role="img" aria-label="Dev night, not graded"><small>Dev night</small><b>Not graded</b></div>'
+    : `<div class="ts-stamp" role="img" aria-label="Grade ${esc(grade)}"><small>Grade</small><b>${esc(grade)}</b></div>`;
+
+// Net pay boxed, par printed under it, and the grade stamped beside them.
+function totals(net: number, par: number, grade: string, parSays: string, dev: boolean): string {
+  return `<div class="ts-slip-foot">
+    <div class="ts-slip-net"><span>Net pay</span><strong>${money(net)}</strong></div>
+    <p class="ts-slip-par"><span>${esc(parSays)}</span><span>${money(par)}</span></p>
+    ${stamp(grade, dev)}
+  </div>`;
+}
+
+// The awards, typed under Remarks, one line each.
+const remarks = (lines: string[]): string => (lines.length ? `<div class="ts-slip-remarks"><h3>Remarks</h3><ul>${lines.join('')}</ul></div>` : '');
+const awardList = (awards: readonly Award[]): string =>
+  remarks(
+    awards.map(a => {
+      const [title, why] = AWARD[a.key](a);
+      return `<li><b>${esc(a.name)}:</b> ${esc(title)}. ${esc(why)}</li>`;
+    })
+  );
+// Every award of a run, one line per guard: each award once, with how many times they got it.
 function runAwards(awards: readonly Award[]): string {
   const by = Map.groupBy(awards, a => a.id);
-  if (!by.size) return '';
-  const rows = [...by.values()].map(list => {
-    const titles = Map.groupBy(list, a => AWARD[a.key](a)[0]);
-    const said = [...titles].map(([title, got]) => (got.length > 1 ? `${title} ×${got.length}` : title)).join(', ');
-    return `<dt>${esc(list[0]?.name)}</dt><dd>${esc(said)}</dd>`;
-  });
-  return `<dl class="kv cn-m-0">${rows.join('')}</dl>`;
-}
-
-function lineTable(lines: readonly StubLine[]): string {
-  const rows = lines.map(l => {
-    const { say, count } = LINE[l.key],
-      tone = l.key === 'unfinished' ? ' class="cn-text-red"' : '';
-    return `<tr${tone}><td>${esc(say(l))}</td><td class="cn-tabular cn-nowrap">${esc(count(l))}</td><td class="cn-tabular cn-text-right cn-nowrap">${l.cents > 0 ? '+' : ''}${money(l.cents)}</td></tr>`;
-  });
-  return `<div class="table-scroll"><table class="data-table"><thead><tr><th>Line</th><th>Count</th><th class="cn-text-right">Amount</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  return remarks(
+    [...by.values()].map(list => {
+      const titles = Map.groupBy(list, a => AWARD[a.key](a)[0]);
+      const said = [...titles].map(([title, got]) => (got.length > 1 ? `${title} ×${got.length}` : title)).join(', ');
+      return `<li><b>${esc(list[0]?.name)}:</b> ${esc(said)}.</li>`;
+    })
+  );
 }
 
 const crewOf = (n: number) => (n === 1 ? 'a guard alone' : `${n} guards`);
-
-// Net and par under the lines, and the grade beside them.
-function totals(net: number, par: number, grade: string, parSays: string, dev: boolean): string {
-  const graded = dev
-    ? '<span class="tag cn-tone-warning">Dev night, not graded</span>'
-    : `<div class="stat is-lg cn-text-right"><span>Grade</span><strong>${esc(grade)}</strong></div>`;
-  return `<div class="cn-between cn-cluster">
-    <div><div class="stat is-inline"><span>Net pay</span><strong class="cn-tabular">${money(net)}</strong></div>
-    <div class="stat is-inline"><span>${esc(parSays)}</span><strong class="cn-tabular">${money(par)}</strong></div></div>
-    ${graded}</div>`;
+// When a night ended, on the clock: 12 AM plus the hours it ran.
+function clock(t: number): string {
+  const m = Math.min(6 * 60, Math.floor((t / F.HOUR) * 60)),
+    h = Math.floor(m / 60);
+  return `${h === 0 ? 12 : h}:${String(m % 60).padStart(2, '0')} AM`;
 }
+const SMALL_PRINT = '<p class="ts-slip-small">This is not a contract of employment. Queries to head office in writing.</p>';
+// The paper: a strip of tractor holes down each side, perforated top and bottom.
+const paper = (label: string, body: string): string =>
+  `<section class="ts-slip" aria-label="${esc(label)}"><div class="ts-slip-paper"><i class="ts-slip-feed" aria-hidden="true"></i><div class="ts-slip-body">${body}</div><i class="ts-slip-feed" aria-hidden="true"></i></div></section>`;
 
 /* ---------- the night as a strip ---------- */
 
@@ -97,7 +138,8 @@ const W = 6 * F.HOUR, // one unit a second of a full night
 const yOf = (pct: number) => TOP + LINES * (1 - pct / 100);
 
 // Power and ceiling across the night, a tick under it for each fault and a red one for each burn, the power cuts
-// shaded, and the initial of the mascot over each flattening. One sample every sixth of an hour.
+// shaded, and the initial of the mascot over each flattening. One sample every sixth of an hour. Printed in the
+// slip's black and red.
 export function nightGraph(r: NightResult): string {
   const { samples, marks } = r.counts;
   if (!samples.length && !marks.length) return '';
@@ -123,19 +165,16 @@ export function nightGraph(r: NightResult): string {
     return '';
   });
   const hours = [1, 2, 3, 4, 5].map(h => `<line x1="${h * F.HOUR}" x2="${h * F.HOUR}" y1="${TOP}" y2="${TOP + LINES}" class="ts-g-hour"/>`);
-  return `<figure class="cn-m-0 cn-stack cn-gap-8">
+  const key = (k: string, label: string) => `<span><i class="is-${k}"></i>${label}</span>`;
+  return `<figure class="ts-slip-graph">
+    <h3>Power log</h3>
     <svg class="ts-graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Power and max power through the night, with faults, burns and flattenings">
+      <rect x="0" y="${TOP}" width="${W}" height="${LINES}" class="ts-g-frame"/>
       ${hours.join('')}${cuts.join('')}
       <polyline points="${pts(1)}" class="ts-g-cap"/><polyline points="${pts(0)}" class="ts-g-power"/>
       ${ticks.join('')}
     </svg>
-    <figcaption class="legend">
-      <span class="legend-item" style="--series: var(--yellow)">Power</span>
-      <span class="legend-item" style="--series: var(--maroon)">Max power</span>
-      <span class="legend-item" style="--series: var(--peach)">Faults</span>
-      <span class="legend-item" style="--series: var(--red)">Burns</span>
-      <span class="legend-item" style="--series: var(--surface-2)">Power out</span>
-    </figcaption>
+    <figcaption class="ts-slip-key">${key('power', 'Power')}${key('cap', 'Max power')}${key('fault', 'Faults')}${key('burn', 'Burns')}${key('out', 'Power out')}</figcaption>
   </figure>`;
 }
 
@@ -143,27 +182,46 @@ export function nightGraph(r: NightResult): string {
 
 // A night's stub: on the 6 AM card, and docked on the Flattened card.
 export function nightStub(r: NightResult): string {
-  return `<section class="cn-stack cn-gap-12" aria-label="Night ${r.night} pay stub">
-    <h2 class="cn-microlabel cn-m-0">Mascot Depot · Night ${r.night} timesheet</h2>
+  return paper(
+    `Night ${r.night} pay stub`,
+    `${slipHead('Payslip', [
+      ['Pay period', `Night ${r.night} of ${FINAL_NIGHT}`],
+      ['Hours', `12:00 to ${r.outcome === 'dead' ? clock(r.t) : '6:00 AM'}`],
+      ['Crew', plural(r.crew, 'guard')],
+      ['Paid in', 'Cash'],
+    ])}
     ${lineTable(r.lines)}
     ${totals(r.net, r.par, r.grade, `Par for ${crewOf(r.crew)}, night ${r.night}`, r.dev)}
     ${awardList(r.awards)}
     ${nightGraph(r)}
-  </section>`;
+    ${SMALL_PRINT}`
+  );
 }
 
 // The run on the Shift over card: each attempt's net in order, the total against the run's par, and every award.
 export function runStub(run: RunResult): string {
-  const rows = run.nights.map(
-    r =>
-      `<tr${r.outcome === 'dead' ? ' class="cn-text-red"' : ''}><td>Night ${r.night}${r.outcome === 'dead' ? `, not completed${r.tries > 1 ? ` ×${r.tries}` : ''}` : ''}</td><td class="cn-tabular">${esc(r.dev ? '–' : r.grade)}</td><td class="cn-tabular cn-text-right">${money(r.net)}</td></tr>`
+  const rows = run.nights.map(r =>
+    row(
+      `Night ${r.night}${r.outcome === 'dead' ? `, not completed${r.tries > 1 ? ` ×${r.tries}` : ''}` : ''}`,
+      r.dev ? '–' : r.grade,
+      money(r.net),
+      r.outcome === 'dead' ? 'ts-slip-red' : ''
+    )
   );
-  const dev = run.nights.some(r => r.dev);
-  return `<section class="cn-stack cn-gap-12" aria-label="The run's pay">
-    <h2 class="cn-microlabel cn-m-0">Mascot Depot · ${FINAL_NIGHT} nights</h2>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>Shift</th><th>Grade</th><th class="cn-text-right">Net</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+  const last = run.nights.at(-1),
+    dev = run.nights.some(r => r.dev);
+  return paper(
+    "The run's pay",
+    `${slipHead('Statement of earnings', [
+      ['Contract', `${FINAL_NIGHT} nights`],
+      ['Shifts worked', String(run.nights.length)],
+      ['Crew', last ? plural(last.crew, 'guard') : '–'],
+      ['Paid in', 'Cash'],
+    ])}
+    <table class="ts-slip-lines"><thead><tr><th>Shift</th><th>Grade</th><th>Net</th></tr></thead><tbody>${rows.join('')}${row('Total', '', money(run.net), 'ts-slip-total')}</tbody></table>
     ${totals(run.net, run.par, run.grade, `Par for ${plural(run.nights.length, 'shift')}`, dev)}
     ${runAwards(run.awards)}
-    ${run.nights.at(-1) ? nightGraph(run.nights.at(-1) as NightResult) : ''}
-  </section>`;
+    ${last ? nightGraph(last) : ''}
+    ${SMALL_PRINT}`
+  );
 }
