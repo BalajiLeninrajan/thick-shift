@@ -2,11 +2,11 @@
 // at its own slant. The keepsakes lie the same way, except one taped to a mascot, which actors/mascot.ts carries.
 
 import { MASC } from '@thick-shift/sim/config';
-import { NOTICE, PHOTOS } from '@thick-shift/sim/log';
+import { PHOTOS } from '@thick-shift/sim/log';
 import type { MascotIndex, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
-import { typed } from '../../lore';
-import { sheet } from './desk';
+import { type Look, lookOf } from '../../lore';
+import { SIZE, sheet } from './desk';
 import { lit } from './light';
 import { floorY } from './shell';
 
@@ -32,15 +32,22 @@ export const photo = (i: MascotIndex): THREE.Mesh => new THREE.Mesh(card, photoM
 
 export function createPages(scene: THREE.Scene) {
   const geo = new THREE.PlaneGeometry(0.16, 0.2),
-    mat = new THREE.MeshStandardMaterial({ map: sheet(false), roughness: 0.9 }),
-    cutting = new THREE.MeshStandardMaterial({ map: sheet(true), roughness: 0.9 });
-  lit(mat);
-  lit(cutting);
+    mats = new Map<Look, THREE.MeshStandardMaterial>(); // one for each kind of paper, made when the first turns up
+  const matOf = (look: Look): THREE.MeshStandardMaterial => {
+    let mat = mats.get(look);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({ map: sheet(look), roughness: look === 'band' ? 0.4 : 0.9 });
+      lit(mat);
+      mats.set(look, mat);
+    }
+    return mat;
+  };
   const meshes = new Map<number, THREE.Mesh>(); // by id
   const make = (id: number): THREE.Mesh => {
-    if (id >= PHOTOS) return photo((id - PHOTOS) as MascotIndex);
-    const m = new THREE.Mesh(geo, typed(id) ? cutting : mat);
-    if (id === NOTICE) m.scale.set(0.8, 0.6, 1);
+    const look = lookOf(id);
+    if (look === 'polaroid') return photo((id - PHOTOS) as MascotIndex);
+    const m = new THREE.Mesh(geo, matOf(look));
+    m.scale.set(SIZE[look].x, SIZE[look].y, 1);
     return m;
   };
   return {

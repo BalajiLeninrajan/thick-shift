@@ -26,9 +26,9 @@ import {
 } from '@thick-shift/sim/map';
 import type { DoorKey, Mascot, MascotIndex, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
-import { THREADS, typed } from '../../lore';
+import { lookOf, THREADS } from '../../lore';
 import type { WorldParts } from '../../types';
-import { buildDesk, sheet } from './desk';
+import { buildDesk, SIZE, sheet } from './desk';
 import { createPages, photoImage, photosIn } from './pages';
 import { prop } from './props';
 import { floorY } from './shell';
@@ -106,9 +106,7 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
     c = canvas(W, H),
     cork = canvas(W, H),
     r = rand(41),
-    tex = new THREE.CanvasTexture(c.canvas),
-    page = sheet(false).image,
-    cutting = sheet(true).image;
+    tex = new THREE.CanvasTexture(c.canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   cork.fillStyle = '#9c6b3f';
   cork.fillRect(0, 0, W, H);
@@ -126,9 +124,13 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
   // places across the middle, the death notice in the centre.
   const pin = (id: number, i: number): Point =>
     id < NOTICE ? { x: 150 + (i % 4) * 241, z: i < 4 ? 70 : 540 } : { x: id === NOTICE ? 512 : ([110, 300, 724, 914][id - PHOTOS] ?? 512), z: 300 };
-  // What hangs from each pin, and how big: a page, the cutting, or a polaroid once its picture has loaded.
-  const look = (id: number): [CanvasImageSource | undefined, number, number] =>
-    id < NOTICE ? [typed(id) ? cutting : page, 128, 160] : id === NOTICE ? [cutting, 102, 96] : [photoImage((id - PHOTOS) as MascotIndex), 150, 134];
+  // What hangs from each pin, and how big: each paper as its own kind at its size on the floor, scaled to a page's 128
+  // by 160, or a polaroid once its picture has loaded.
+  const look = (id: number): [CanvasImageSource | undefined, number, number] => {
+    const k = lookOf(id);
+    if (k === 'polaroid') return [photoImage((id - PHOTOS) as MascotIndex), 150, 134];
+    return [sheet(k).image as CanvasImageSource, 128 * SIZE[k].x, 160 * SIZE[k].y];
+  };
   let drawn = '';
   return {
     face,
