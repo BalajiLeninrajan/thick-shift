@@ -54,6 +54,15 @@ body {
   .ts-card .panel-footer { position: sticky; bottom: calc(-1 * var(--space-2)); z-index: 1; border-radius: 0 0 var(--cn-radius-panel) var(--cn-radius-panel); background: var(--cn-surface-raised); }
   .ts-logo { font-size: clamp(2rem, 11vh, 3rem); }
 }
+/* The 6 AM, Flattened and Shift over cards (desk in ui.ts) have no panel round the payslip, so the game behind is
+   dimmed further to keep their words readable. */
+.ts-overlay:has(.ts-desk) { background: color-mix(in srgb, var(--crust) 82%, transparent); }
+.ts-desk-foot { margin-top: var(--space-4); }
+@media (max-height: 500px) {
+  .ts-desk-foot { position: sticky; bottom: calc(-1 * var(--space-2)); z-index: 1; margin-top: var(--space-2); padding-block: var(--space-3) var(--space-2); 
+    /* The fade runs the full width of the screen, not just the card's, without widening the page. */
+    border-image: linear-gradient(#0000, var(--crust) 35%) fill 0 / 0 / 0 100vmax; }
+}
 .ts-selectable, .ts-overlay input { user-select: text; -webkit-user-select: text; }
 /* The pay stub (stub.ts), printed as a payslip on continuous form paper: tractor holes down both sides, perforated
    top and bottom, a form pre-printed in green with the figures typed over it in black and red ribbon, and the grade

@@ -16,6 +16,9 @@ const q = new URLSearchParams(location.search);
 
 export const card = (body: string, footer = '', cls = ''): string =>
   `<div class="panel ts-card ${cls}"><div class="panel-body cn-stack cn-gap-16">${body}</div>${footer && `<div class="panel-footer cn-cluster">${footer}</div>`}</div>`;
+// The cards with a payslip on them have no panel: the words, the slip and the buttons lie straight on the dimmed game.
+const desk = (body: string, footer: string, cls = ''): string =>
+  `<div class="ts-card ts-desk ${cls}"><div class="cn-stack cn-gap-16">${body}</div><div class="ts-desk-foot cn-cluster">${footer}</div></div>`;
 // What net.ts has to say about the connection, on the cards and, during a night, over the game (syncOverlay).
 const netBanner = (): string => (game.netNote ? `<div class="banner cn-tone-warning">${esc(game.netNote)}</div>` : '');
 
@@ -206,7 +209,7 @@ function nightScreen(S: State): OverlayScreen {
     return {
       key,
       wire,
-      html: card(
+      html: desk(
         `<h1 class="ts-logo">6 AM</h1><p class="lede cn-m-0">Night ${S.night} of ${FINAL_NIGHT} survived</p><p class="cn-meta cn-m-0">${note} Guards: ${who}</p>${lastStub(S)}${waiting(S)}${netBanner()}`,
         goButton(S, `Start night ${S.night + 1}`, `Ready for night ${S.night + 1}`) + abandonButton(S)
       ),
@@ -218,7 +221,7 @@ function nightScreen(S: State): OverlayScreen {
     return {
       key,
       wire,
-      html: card(
+      html: desk(
         `
       <h1 class="ts-logo">Shift over</h1>
       <p class="cn-meta cn-m-0">Guards: ${who}</p>
@@ -234,7 +237,7 @@ function nightScreen(S: State): OverlayScreen {
     return {
       key,
       wire,
-      html: card(
+      html: desk(
         `<h1 class="ts-logo ts-logo-bad">Flattened</h1><p class="lede cn-m-0">Everyone is on the floor. ${esc(S.killer === -1 ? 'Something' : MASC[S.killer].name)} got the last of you.</p><p class="cn-meta cn-m-0">Night ${S.night}, ${clockF(S)}. The stub is docked, and the night starts again.</p>${lastStub(S)}${waiting(S)}${netBanner()}`,
         goButton(S, `Retry night ${S.night}`, `Ready to retry night ${S.night}`) + abandonButton(S),
         'ts-card-slow'
