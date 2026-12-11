@@ -2,7 +2,7 @@
 // Everything here is derived from game/client state once per frame.
 
 import { clockF, GRADES, runResult } from '@thick-shift/sim';
-import { DEFAULT_NAME, FINAL_NIGHT, MASC, NAME_MAX } from '@thick-shift/sim/config';
+import { DEFAULT_NAME, MASC, NAME_MAX } from '@thick-shift/sim/config';
 import type { Player, State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
@@ -203,16 +203,11 @@ function nightScreen(S: State): OverlayScreen {
     };
   }
   if (S.phase === 'win') {
-    // From the stub rather than S.tally, which a room saved before the pay stub has in an older shape.
-    const flattened = Object.values(S.run?.at(-1)?.counts.guards ?? {}).some(g => g.flats.some(n => n > 0));
-    const note = S.players.some(p => p.flat) ? 'Anyone still down gets back up at dawn.' : flattened ? 'Everyone made it back up.' : 'Nobody got flattened.';
+    // The payslip says it all: the night, the hours and the crew are on it.
     return {
       key,
       wire,
-      html: desk(
-        `<h1 class="ts-logo">6 AM</h1><p class="lede cn-m-0">Night ${S.night} of ${FINAL_NIGHT} survived</p><p class="cn-meta cn-m-0">${note} Guards: ${who}</p>${lastStub(S)}${waiting(S)}${netBanner()}`,
-        goButton(S, `Start night ${S.night + 1}`, `Ready for night ${S.night + 1}`) + abandonButton(S)
-      ),
+      html: desk(`${lastStub(S)}${waiting(S)}${netBanner()}`, goButton(S, `Start night ${S.night + 1}`, `Ready for night ${S.night + 1}`) + abandonButton(S)),
     };
   }
   if (S.phase === 'won' && !scaring) {
