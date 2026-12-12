@@ -193,6 +193,7 @@ Six rare things happen when the players do two ordinary things at once (`encount
 - `squeak`: a mascot hunting a guard steps on a Mini Biggs that guard threw and left on the floor for 90 seconds. Guards within 14 metres are told; the mascots pay it no mind.
 - `lastlight`: a torch running dry while it alone holds a hunting mascot within 3 metres. The rules do not change: every screen shows it standing still for a second with its eyes lit, then catching up.
 - `party`: 3 AM striking with a guard at the camera desk and Biggs and Flan off their marks. Whoever is watching the Stage feed sees a birthday party there for a second.
+- `conga`: three mascots hunting the same guard in single file (`CONGA`). Taken in order of how near the guard they are, each is within 3 metres of the one ahead, facing it, and facing within about 35 degrees of the way it faces. The building's PA clunks on and hums for a second and a half (`S.conga`), then plays a conga until fewer than three are still after that guard in file, and for 6 seconds at the least. A line already playing holds to 4.5 metres and about 57 degrees, so it does not stutter, and one that breaks while the PA hums gets no tune. There is one PA and no speaker in any room to place it at, so every guard hears it at the same level wherever they are, tinny and clipped. The tune is our own, made in code when it first plays (`congaFor` in `audio.ts`). The rules do not change: the hunters sway a hip each way a beat and lift a foot on the kick.
 
 ## Balance
 

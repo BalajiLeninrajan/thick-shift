@@ -4,7 +4,7 @@
 // feet stay where they land), the pose of its state (styles.ts), its head and
 // eyes, the things particular to it, whatever hangs off it, then feet planted.
 
-import { lightsF } from '@thick-shift/sim';
+import { congaAt, lightsF } from '@thick-shift/sim';
 import { isPlaced } from '@thick-shift/sim/check';
 import type { MascotKind } from '@thick-shift/sim/config';
 import { BIGGS, MASC } from '@thick-shift/sim/config';
@@ -12,6 +12,7 @@ import { KEEPSAKES } from '@thick-shift/sim/log';
 import { angDiff, dist, EYE, glimpses, MASCOT_R, walkable } from '@thick-shift/sim/map';
 import type { MascotIndex, MascotState, Mascot as SimMascot, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
+import { CONGA_BEAT } from '../../audio';
 import type { View } from '../actors';
 import type { ModelStage } from '../assets';
 import { EYE_PALE, instance, loadActor, loadJSON } from '../assets';
@@ -586,6 +587,17 @@ export class Mascot {
       body.rz += 0.018 * swy * Math.sin(this.gt * 0.47);
       body.px += 0.02 * swy * Math.sin(this.gt * 0.47);
       body.rx += 0.01 * swy * Math.sin(this.gt * 0.31 + 1);
+    }
+
+    /* the conga: while the PA plays it, the hunters keep time, a hip each way a beat and a lift on the kick */
+    const tune = congaAt(S);
+    if (tune !== null && tune >= 0 && st === 'hunt') {
+      const beat = tune / CONGA_BEAT,
+        q = beat % 4,
+        kick = q >= 3 ? Math.sin(Math.PI * (q - 3)) : 0;
+      body.rz += 0.14 * Math.sin(Math.PI * beat);
+      root.py += 0.06 * kick;
+      rig.leg_R.rx -= 0.5 * kick;
     }
 
     /* the pose */

@@ -8,12 +8,31 @@
 // into(). Nothing here runs until the audio context is running, and events
 // that happen before then are dropped, not queued.
 
-import { boilAt, COMING, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
+import { boilAt, COMING, congaAt, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, GREG, perMascot } from '@thick-shift/sim/config';
 import { angDiff, BOXES, CHARGER, DESK, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
 import type { DoorKey, Doors, EventData, EventType, Mascot, MascotState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
-import { bang, bell, boom, type Engine, into, live, muffle, noise, oneOf, pick, roomFor, sample, shriek, song, tone, voices, whiteFor } from '../audio';
+import {
+  bang,
+  bell,
+  boom,
+  congaFor,
+  type Engine,
+  into,
+  live,
+  muffle,
+  noise,
+  oneOf,
+  pick,
+  roomFor,
+  sample,
+  shriek,
+  song,
+  tone,
+  voices,
+  whiteFor,
+} from '../audio';
 import { game, myPlayer } from '../state';
 import type { EventOf, Me } from '../types';
 import { CUES } from './actors/scare';
@@ -215,7 +234,9 @@ export function createSound() {
     gasp = false,
     crank = 0,
     holdTick = 0,
-    dim = false;
+    dim = false,
+    paOn = false,
+    tune: AudioBufferSourceNode | null = null;
 
   /* ---------- the graph ---------- */
 
@@ -373,6 +394,14 @@ export function createSound() {
     // The generator's whistle as it overheats, and the steam off it (OVERHEAT).
     const whistle = osc('sine', 1500),
       steam = filter('highpass', 2600);
+    // The building's PA (conga in the sim's encounters.ts). There is one, and no speaker in any room to place it at, so
+    // it is everywhere at once at the same level: through a band like a ceiling speaker's, clipped a little, and
+    // into the reverb. Play into pa.
+    const pa = gain(1),
+      clip = ac.createWaveShaper();
+    clip.curve = Float32Array.from({ length: 256 }, (_, k) => Math.tanh(2.5 * (k / 127.5 - 1)));
+    chain(pa, filter('highpass', 420, 0.7), filter('lowpass', 3000, 0.9), clip, gain(0.5), out);
+    chain(clip, gain(0.15), room);
     const whine = osc('sawtooth', 45),
       buzz = osc('triangle', 100),
       mains = osc('sine', 100),
@@ -406,6 +435,8 @@ export function createSound() {
       steamG: loop(gen.in, hiss, steam),
       buzzG: loop(charger.in, buzz),
       roomTone: loop(out, hiss, air),
+      pa,
+      paHum: loop(pa, osc('sawtooth', 50)),
       // Mains hum from the lights: two notes a hair apart, so it beats slowly.
       hum: loop(out, mains),
       humHigh: loop(out, tube),
@@ -1008,11 +1039,42 @@ export function createSound() {
     doors = { ...S.doors };
   }
 
+  // The PA: it clunks on when three mascots fall into single file and hums, plays the conga from the start of the
+  // tune (congaAt), and clunks off when the room says it is over. A guard who comes in part way hears it from there.
+  function pa(S: State, r: Rig, ac: AudioContext): void {
+    const at = congaAt(S),
+      on = at !== null;
+    if (on !== paOn) {
+      paOn = on;
+      into(r.pa, () => {
+        noise(0.05, 0.5, { band: 1600, q: 0.8 });
+        tone(on ? 140 : 110, 0.08, 'square', 0.2, { to: 60 });
+      });
+    }
+    aim(r.paHum.gain, on ? 0.03 : 0, 0.05);
+    if (at !== null && at >= 0 && !tune) {
+      tune = ac.createBufferSource();
+      tune.buffer = congaFor(ac);
+      tune.loop = true;
+      const src = tune;
+      src.onended = () => src.disconnect();
+      src.connect(r.pa);
+      tune.start(now, at % tune.buffer.duration);
+    } else if ((at === null || at < 0) && tune) stopTune();
+  }
+  function stopTune(): void {
+    if (!tune) return;
+    tune.stop(now + 0.02);
+    tune = null;
+  }
+
   // The loops fall silent. A stinger plays on (cut() stops that).
   function hush(): void {
     const e = live();
     if (!e || !rig) return;
     now = e.ac.currentTime;
+    stopTune();
+    paOn = false;
     for (const g of rig.loops) aim(g.gain, 0, 0.1);
     doors = null;
     if (under) {
@@ -1071,6 +1133,7 @@ export function createSound() {
         l.setOrientation(head.fx, 0, head.fz, 0, 1, 0);
       }
       building(S, dt, r);
+      pa(S, r, ac);
       faults(S, dt, r);
       throws(S, r);
       for (const m of S.m) mascot(S, m, r.mascots[m.i], dt);

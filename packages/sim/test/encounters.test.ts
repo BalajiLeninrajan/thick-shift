@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
-import { boilAt, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
+import { boilAt, CONGA, congaAt, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
 import { BOXES, DESK, GENERATOR, REST, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
@@ -337,5 +337,70 @@ describe('party on the Stage feed', () => {
     expect(step(b.sim, b.S, b.now, 10, 'party')).toBe(0);
     const c = desk(true, '');
     expect(step(c.sim, c.S, c.now, 10, 'party')).toBe(0);
+  });
+});
+
+describe('conga on the PA', () => {
+  // Guard g0 in the West Hall, and Biggs, Flan and Squish hunting them in single file up the hall, `gap` metres apart.
+  function line(gap = 2.5, n = 1) {
+    const night = start(n);
+    const { sim, S } = night;
+    put(sim, S, { x: 3, z: 30 });
+    for (const [k, i] of [BIGGS, FLAN, SQUISH].entries()) {
+      Object.assign(defined(S.m[i], `mascot ${i}`), { x: 3, z: 33 + k * gap, yaw: Math.PI, st: 'hunt' });
+      Object.assign(brainOf(sim, i), { woke: true, tgt: 'g0' });
+    }
+    S.dev = { ...DEV_OFF, freeze: true };
+    return night;
+  }
+
+  it('hums, then plays until the line breaks, and for CONGA.least at the least', () => {
+    const { sim, S, now } = line();
+    expect(step(sim, S, now, 1, 'conga')).toBe(0);
+    expect(congaAt(S)).toBeLessThan(0);
+    expect(step(sim, S, now, CONGA.lead * 10 + 1, 'conga')).toBe(1);
+    expect(S.evs.findLast(e => e.type === 'conga')?.x).toEqual({ id: 'g0' });
+    // Squish wanders off: the tune plays on to CONGA.least, then stops.
+    defined(S.m[SQUISH], 'Squish').st = 'roam';
+    step(sim, S, now, CONGA.least * 10 - 10, 'conga');
+    expect(congaAt(S)).toBeGreaterThanOrEqual(0);
+    step(sim, S, now, 15, 'conga');
+    expect(S.conga).toBe(-1);
+  });
+
+  it('goes on while the line holds, through a wobble the start would not allow', () => {
+    const { sim, S, now } = line();
+    step(sim, S, now, (CONGA.lead + CONGA.least) * 10, 'conga');
+    defined(S.m[SQUISH], 'Squish').z += CONGA.keepGap - 2.6;
+    step(sim, S, now, 50, 'conga');
+    expect(congaAt(S)).toBeGreaterThan(CONGA.least);
+  });
+
+  it('gets no tune if the line breaks while the PA hums', () => {
+    const { sim, S, now } = line();
+    step(sim, S, now, 2, 'conga');
+    defined(S.m[FLAN], 'Madame Flan').st = 'search';
+    expect(step(sim, S, now, CONGA.lead * 10 + 5, 'conga')).toBe(0);
+    expect(S.conga).toBe(-1);
+  });
+
+  it('does not start for a line too spread out, two in file, three after different guards, or switched off', () => {
+    const a = line(CONGA.gap + 0.5);
+    expect(step(a.sim, a.S, a.now, 30, 'conga')).toBe(0);
+    expect(a.S.conga).toBe(-1);
+    const b = line();
+    defined(b.S.m[SQUISH], 'Squish').st = 'roam';
+    expect(step(b.sim, b.S, b.now, 30, 'conga')).toBe(0);
+    const c = line(2.5, 2);
+    brainOf(c.sim, SQUISH).tgt = 'g1';
+    expect(step(c.sim, c.S, c.now, 30, 'conga')).toBe(0);
+    // Facing every which way is a crowd, not a line.
+    const d = line();
+    defined(d.S.m[FLAN], 'Madame Flan').yaw = 0;
+    expect(step(d.sim, d.S, d.now, 30, 'conga')).toBe(0);
+    const e = line();
+    off(e.S, 'conga');
+    expect(step(e.sim, e.S, e.now, 30, 'conga')).toBe(0);
+    expect(e.S.conga).toBe(-1);
   });
 });

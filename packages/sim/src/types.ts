@@ -141,7 +141,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party';
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'conga';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -184,6 +184,7 @@ export interface EventData {
   squeak: { i: MascotIndex; x: number; z: number }; // mascot i stepped on the Mini Biggs lying at x, z
   lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
   party: undefined; // the Stage feed shows the party, for whoever is watching it
+  conga: { id: string }; // the PA started the conga, for three mascots in single file after guard id
   fire: undefined; // 6 AM on the last night, and the breaker boxes start going (ending.ts)
   end: { how: Ending }; // the run is over
 }
@@ -233,6 +234,7 @@ export interface NightState extends LobbyState {
   boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
   locked: number; // S.t until which its handle will not turn, after it overheated
   ring: number; // S.t of the booth phone's next ring while it rings, or -1
+  conga: number; // S.t three mascots fell into single file and the PA came on (congaAt in encounters.ts), or -1
   burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
   ending?: Ending; // how the run ended, once S.phase is 'won'
 }
