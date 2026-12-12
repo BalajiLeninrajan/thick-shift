@@ -27,6 +27,8 @@ const ENCOUNTER_NAME: Record<Encounter, string> = {
   squeak: 'Squeaky step (the nearest mascot)',
   lastlight: 'Last light (the nearest mascot)',
   party: 'Party on the Stage feed (watch it)',
+  snack: 'Snack drop (the Snack Bar machine)',
+  stuck: 'Greg stuck (the nearest doorway)',
   conga: 'Conga on the PA',
   budget: 'Budget cut (lights cut tonight)',
   chair: 'Someone in the desk chair (on your phone map)',

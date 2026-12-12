@@ -736,6 +736,34 @@ export function createSound() {
         for (let k = 0; k < 4; k++) tone([523, 523, 587, 523][k] ?? 523, 0.14, 'square', 0.03, { at: 0.35 + k * 0.16 });
       });
     },
+    // Greg's charge into the vending machine: the crash already sounded, so this is what it shook loose. A thunk inside,
+    // the can clunking into the metal tray, and a short roll as it comes out over the flap and across the floor, its
+    // seam ticking slower as it stops (actors/can.ts keeps time).
+    snack(x: EventData['snack'], S: State, r: Rig): void {
+      at(r, S, { x: x.x0, z: x.z0 }, () => {
+        sample('knock1', { rate: 0.7, gain: 0.6, at: 0.05 }) || tone(90, 0.1, 'square', 0.2, { to: 50, at: 0.05 });
+        sample('sheet3', { rate: 0.8, gain: 0.55, at: 0.25 }) || noise(0.15, 0.4, { band: 1400, q: 3, at: 0.25 });
+        tone(140, 0.12, 'square', 0.12, { to: 70, at: 0.25 });
+        tone(1900, 0.2, 'triangle', 0.04, { at: 0.26 });
+        clank(0.8, 0.78);
+        noise(0.4, 0.06, { band: 1600, band2: 700, q: 3, at: 0.8 });
+        for (let k = 1; k <= 5; k++) tone(rnd(2200, 2800), 0.03, 'triangle', 0.015, { at: 0.8 + 0.4 * (1 - Math.sqrt(1 - k / 6)) });
+      });
+    },
+    // Greg wedged in a doorway: the frame groaning, then his hooves scrabbling at the floor while he is stuck (STUCK.time).
+    stuck(x: EventData['stuck'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        sample(pick('creak1', 'creak2'), { rate: 0.6, gain: 1 }) || tone(70, 0.6, 'sawtooth', 0.1, { to: 50 });
+        for (let k = 0; k < 14; k++) sample('knock2', { rate: rnd(0.5, 0.7), gain: 0.35, at: 0.3 + k * 0.26 + rnd(0, 0.08) });
+      });
+    },
+    // And popping back out of it: a thud and the frame letting go.
+    free(x: EventData['free'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        boom({ from: 70, to: 30, level: 0.7 });
+        sample('slam2', { rate: 0.6, gain: 0.6 }) || noise(0.3, 0.5, { band: 800 });
+      });
+    },
     // A torch dying on a mascot. Its breath stops dead, and the guard whose torch it was gets a hit.
     lastlight(x: EventData['lastlight'], _S: State, r: Rig): void {
       r.mascots[x.i].held = 1.2;
@@ -968,6 +996,38 @@ export function createSound() {
     if (thrown.size > 32) thrown = new Set(list.map(t => t.id));
   }
 
+  // A guard treading on a can Greg knocked out of the vending machine (snack): a tinny clank, once each time a foot
+  // comes onto it. Yours is at your ears. underfoot: `${guard id} ${can}` for each guard on one.
+  const STEP_ON = 0.25; // metres from a guard's middle to a can's that counts as on it
+  let underfoot = new Set<string>();
+  // An empty-sounding can knocked against the floor. at: seconds from now.
+  const clank = (level: number, at = 0): void => {
+    tone(rnd(1700, 2100), 0.12, 'triangle', 0.04 * level, { at });
+    tone(rnd(3300, 3900), 0.07, 'sine', 0.025 * level, { at: at + 0.005 });
+    noise(0.05, 0.1 * level, { band: rnd(3000, 4500), q: 2, at });
+  };
+  function cans(S: State, me: Me, r: Rig): void {
+    const list = S.cans;
+    if (!list?.length) {
+      underfoot.clear();
+      return;
+    }
+    const now = new Set<string>();
+    for (const p of S.players) {
+      if (!isPlaced(p) || p.flat || (p.hid ?? -1) >= 0) continue;
+      const foot = mine(p.id) ? me : p;
+      for (const [i, c] of list.entries()) {
+        if (S.t < c.at + 1 || dist(foot, c) > STEP_ON) continue; // still on its way out of the machine
+        const key = `${p.id} ${i}`;
+        now.add(key);
+        if (underfoot.has(key)) continue;
+        if (mine(p.id)) clank(1);
+        else if (voices() < BUSY) at(r, S, c, () => clank(2));
+      }
+    }
+    underfoot = now;
+  }
+
   // An open fault spits and crackles, now and then, from its box.
   // wait: seconds to its box's next crackle.
   const crackles = BOXES.map(box => ({ box, wait: 0 }));
@@ -1136,6 +1196,7 @@ export function createSound() {
       pa(S, r, ac);
       faults(S, dt, r);
       throws(S, r);
+      cans(S, me, r);
       for (const m of S.m) mascot(S, m, r.mascots[m.i], dt);
       rush(S, r, dt);
       otherGuards(S, r);

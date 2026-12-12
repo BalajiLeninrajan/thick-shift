@@ -23,8 +23,9 @@ export type NonEmpty<T> = readonly [T, ...T[]];
 
 // The booth's three ways in: left door, vent, right door.
 export type DoorKey = 'L' | 'V' | 'R';
-// Which booth doors are shut.
-export type Doors = Record<DoorKey, boolean>;
+// Which booth doors are shut, and jam: the doorway (DOORWAYS index) Greg is wedged in, which nothing can pass while
+// he is (stuck in encounters.ts). Absent when he is not.
+export type Doors = Record<DoorKey, boolean> & { jam?: number };
 
 /* ---------- the state S ---------- */
 
@@ -141,7 +142,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'chair' | 'flanturn' | 'conga' | 'budget';
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'chair' | 'flanturn' | 'conga' | 'budget' | 'snack' | 'stuck';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -184,6 +185,9 @@ export interface EventData {
   squeak: { i: MascotIndex; x: number; z: number }; // mascot i stepped on the Mini Biggs lying at x, z
   lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
   party: undefined; // the Stage feed shows the party, for whoever is watching it
+  snack: Can; // Greg's charge ended in the Snack Bar's vending machine, and this can dropped out of it
+  stuck: { d: number; x: number; z: number }; // Greg is wedged in doorway d (a DOORWAYS index), at x, z
+  free: { x: number; z: number }; // and has popped out of it backwards, to x, z
   conga: { id: string }; // the PA started the conga, for three mascots in single file after guard id
   budget: { night: number }; // head office cut night `night`'s lights to save costs, after an S the night before
   chair: { id: string }; // guard id's phone map shows someone in the camera desk's chair
@@ -239,12 +243,22 @@ export interface NightState extends LobbyState {
   boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
   locked: number; // S.t until which its handle will not turn, after it overheated
   ring: number; // S.t of the booth phone's next ring while it rings, or -1
+  cans?: Can[]; // cans Greg knocked out of the vending machine tonight (snack), none until the first
   conga: number; // S.t three mascots fell into single file and the PA came on (congaAt in encounters.ts), or -1
   budget: boolean; // head office has cut this night's lights to save costs (BUDGET in encounters.ts)
   burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
   ending?: Ending; // how the run ended, once S.phase is 'won'
 }
 export type Ending = 'fire' | 'flowers';
+// A can of soda knocked out of the Snack Bar's vending machine (snack in encounters.ts). It drops into the tray
+// at x0, z0 at S.t `at`, then rolls out onto the floor at x, z, turned to yaw, and lies there for the rest of the night.
+// Nothing can pick it up or use it.
+export interface Can extends Point {
+  x0: number;
+  z0: number;
+  yaw: number;
+  at: number;
+}
 // Employee of the month (month.ts): the guard best on the last `nights` nights in a row, by id and name, and whether
 // their picture hangs crooked this night.
 export interface Month {

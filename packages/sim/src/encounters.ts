@@ -19,6 +19,11 @@
 //              change: the clients draw its eyes flaring and it standing still a second before it catches up.
 //   party      3 AM striking with a guard at the camera desk and Biggs and Flan both off their marks on the stage.
 //              The Stage feed shows a birthday party for a second, to whoever is watching it.
+//   snack      Greg's charge ending in the Snack Bar's vending machine. A can of soda drops into the tray and
+//              rolls out onto the floor, where it lies for the rest of the night. Only the picture changes.
+//   stuck      Greg charging at a guard standing in a doorway, who gets out of the line, so the charge ends in that
+//              doorway's frame. Greg is wedged there for as long as a crash stuns him, and nothing gets through the
+//              doorway past him until he pops back out of it.
 //   conga      Three mascots hunting one guard in single file, each within CONGA.gap metres of the one ahead and
 //              facing the same way. The building's PA hums for CONGA.lead seconds, then plays a conga until the line
 //              breaks, for CONGA.least seconds at the least. The rules do not change.
@@ -35,13 +40,28 @@
 // Their numbers are tuned against the harness.
 //
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
+import { defined } from './check.ts';
 import { BIGGS, DOORS, FINAL_NIGHT, FLAN, GREG } from './config.ts';
-import { angDiff, BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
+import { DRESSING, footprint } from './dressing.ts';
+import { angDiff, BOOTH, BOXES, DESK, DOORWAYS, DUCTS, dist, GENERATOR, hypot, MASCOT_R, PLAYER_R, REST, rectMid, roomAt, standNear, walkable } from './map.ts';
 import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, hourF, noise, outside, type Sim, standing } from './sim.ts';
 import type { NightResult } from './stats.ts';
-import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
+import type { Can, Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'chair', 'flanturn', 'conga', 'budget'];
+export const ENCOUNTERS: readonly Encounter[] = [
+  'overheat',
+  'short',
+  'phone',
+  'squeak',
+  'lastlight',
+  'party',
+  'chair',
+  'flanturn',
+  'conga',
+  'budget',
+  'snack',
+  'stuck',
+];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
@@ -61,12 +81,13 @@ export interface EncounterMemory {
   rings: number; // how many times it has rung since it started
   since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
   stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
+  aim: number; // the doorway (DOORWAYS index) the guard Greg is charging at stood in as he set off, or -1
   line: string | null; // the guard the conga line is after, while S.conga is set
   torn: number; // S.t two torches began holding Madame Flan from either side, or -1 while they do not
   turned: number; // S.t her last turn between two torches began
 }
 const memory = (sim: Sim): EncounterMemory => {
-  sim.encounters ??= { answered: false, called: false, maps: new Map(), rings: 0, since: -1, stepped: new Set(), torn: -1, turned: -1e9, line: null };
+  sim.encounters ??= { answered: false, called: false, maps: new Map(), rings: 0, since: -1, stepped: new Set(), aim: -1, torn: -1, turned: -1e9, line: null };
   return sim.encounters;
 };
 
@@ -75,6 +96,7 @@ export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
   overheat(sim, S, dt);
   phone(sim, S);
   squeak(sim, S);
+  unjam(S);
   conga(sim, S, dt);
   chair(sim, S);
   flanTurn(sim, S);
@@ -129,6 +151,8 @@ export function shortAhead(S: State, m: Mascot): number {
 // already old enough to have put its room's lights out, or one already open starts burning.
 export function onCrash(sim: Sim, S: NightState, m: Mascot): void {
   if (live(S, 'short') && m.i === GREG) shortBox(sim, S, boxNear(m));
+  if (live(S, 'snack') && m.i === GREG && hitMachine(m)) dropCan(S);
+  if (m.i === GREG) wedge(sim, S, m);
 }
 function shortBox(sim: Sim, S: NightState, i: number) {
   const box = BOXES[i];
@@ -234,6 +258,130 @@ export function onHour(S: NightState, hour: number): void {
   if (standing(S).some(atDesk) && offStage(BIGGS) && offStage(FLAN)) emit(S, 'party');
 }
 
+/* ---------- snack ---------- */
+
+// The Snack Bar's vending machine (soda_machine in dressing.ts): the floor it covers, its middle, and the way its front
+// faces (fx, fz). tray: where the delivery tray is, at the foot of its front and 8 cm off the middle, as in the model.
+const MACHINE = (() => {
+  const [name, x, z, yaw] = defined(
+      DRESSING.flat().find(p => p[0] === 'soda_machine'),
+      'the vending machine'
+    ),
+    a = (yaw * Math.PI) / 180,
+    fx = Math.sin(a),
+    fz = Math.cos(a),
+    rect = footprint(name, x, z, yaw);
+  // The front is half the depth (0.76 m) out from the middle. The model's -x, turned by yaw, is (-fz, fx).
+  return { x, z, fx, fz, rect, tray: { x: x + fx * 0.38 - fz * 0.08, z: z + fz * 0.38 + fx * 0.08 } };
+})();
+// HIT: how far past Greg's edge the machine may be and still be what stopped him. A charge moves Greg in steps of
+// MASCOT_R / 2, so he stops up to that far short of whatever he hit. stock: the cans the machine drops in a night;
+// after that a hit is only a crash. out: where each one comes to rest from the tray, as metres out in front and metres
+// across, so they lie side by side rather than in one heap.
+export const SNACK = {
+  hit: MASCOT_R / 2 + 0.05,
+  stock: 6,
+  out: [
+    [0.45, 0],
+    [0.6, 0.25],
+    [0.4, -0.3],
+    [0.7, -0.05],
+    [0.55, 0.45],
+    [0.75, -0.4],
+  ] as const,
+};
+
+// Did Greg's charge end in the machine? Its nearest part is within his reach of his edge, and ahead of him.
+function hitMachine(m: Mascot): boolean {
+  const [x0, z0, x1, z1] = MACHINE.rect,
+    nx = Math.max(x0, Math.min(x1, m.x)) - m.x,
+    nz = Math.max(z0, Math.min(z1, m.z)) - m.z,
+    d = hypot(nx, nz);
+  return d < MASCOT_R + SNACK.hit && Math.sin(m.yaw) * nx + Math.cos(m.yaw) * nz > d * 0.5;
+}
+
+// A can into the tray and out onto the floor in front of it, while the machine has any left. It is only for the
+// picture: nothing picks it up or uses it, and it lies there until the night ends (startFloorNight clears S.cans).
+function dropCan(S: NightState) {
+  S.cans ??= [];
+  const list = S.cans,
+    out = SNACK.out[list.length];
+  if (!out) return;
+  const { fx, fz, tray } = MACHINE,
+    [ahead, across] = out,
+    c: Can = {
+      x0: tray.x,
+      z0: tray.z,
+      x: tray.x + fx * ahead - fz * across,
+      z: tray.z + fz * ahead + fx * across,
+      yaw: Math.atan2(fx, fz) + ((list.length * 2.4) % (Math.PI * 2)),
+      at: S.t,
+    };
+  list.push(c);
+  emit(S, 'snack', c);
+}
+
+/* ---------- stuck ---------- */
+
+// reach: how far short of a doorway's frame Greg may stop and still be in it. A charge moves him in steps of
+// MASCOT_R / 2, so one that clips a jamb stops up to that far short of it. back: how far he pops back out of the frame
+// when he comes free. time: seconds he is wedged, which is the stun of any crash (the charge in runMascot), set again
+// here only for the dev menu.
+export const STUCK = { reach: MASCOT_R / 2 + 0.05, back: 1.2, time: 4 };
+
+// Is a body of radius r at p in doorway i's frame: its middle in the opening, and the body into the frame?
+function inFrame(p: Point, i: number, r: number): boolean {
+  const d = DOORWAYS[i];
+  if (!d) return false;
+  const [x0, z0, x1, z1] = d.rect;
+  return d.axis === 'x' ? p.z >= z0 && p.z <= z1 && p.x > x0 - r && p.x < x1 + r : p.x >= x0 && p.x <= x1 && p.z > z0 - r && p.z < z1 + r;
+}
+
+// Greg has just set off (the wind-up in runMascot): the doorway the guard he is charging at stands in, if any.
+export function onCharge(sim: Sim, S: NightState, p: Guard | undefined): void {
+  memory(sim).aim = live(S, 'stuck') && p ? DOORWAYS.findIndex((_, i) => inFrame(p, i, PLAYER_R)) : -1;
+}
+
+// Greg has just crashed. If the guard got out of the line and the charge ended in their doorway's frame, he is wedged
+// in it for as long as the crash stuns him: in the two 1.8 m doorways into the ducts, which he cannot go on into, or
+// against a jamb of any other, which he caught going through off-centre. A shut booth door is a wall, not a frame.
+function wedge(sim: Sim, S: NightState, m: Mascot) {
+  const mem = memory(sim),
+    i = mem.aim,
+    d = DOORWAYS[i];
+  mem.aim = -1;
+  if (d && live(S, 'stuck') && inFrame(m, i, MASCOT_R + STUCK.reach) && !(d.key && S.doors[d.key])) jamIn(S, m, i);
+}
+// Square in the frame of doorway i on the side he came from, facing through it. Nothing passes the doorway while he
+// is there (Doors.jam, which walkable() reads), guards and mascots alike, and nothing sees through it.
+function jamIn(S: NightState, m: Mascot, i: number) {
+  const d = defined(DOORWAYS[i], `doorway ${i}`),
+    [x0, z0, x1, z1] = d.rect,
+    low = d.axis === 'x' ? m.x < (x0 + x1) / 2 : m.z < (z0 + z1) / 2;
+  if (d.axis === 'x') Object.assign(m, { x: low ? x0 : x1, z: (z0 + z1) / 2, yaw: low ? Math.PI / 2 : -Math.PI / 2 });
+  else Object.assign(m, { x: (x0 + x1) / 2, z: low ? z0 : z1, yaw: low ? 0 : Math.PI });
+  S.doors.jam = i;
+  emit(S, 'stuck', { d: i, x: m.x, z: m.z });
+}
+
+// Greg's stun is over (runMascot): if he is wedged, he pops back out the way he came, STUCK.back metres or to the
+// nearest floor he fits on, and the doorway opens.
+export function popFree(_sim: Sim, S: NightState, m: Mascot): void {
+  const i = S.doors.jam,
+    d = DOORWAYS[i ?? -1];
+  if (m.i !== GREG || i === undefined) return;
+  delete S.doors.jam;
+  if (!d) return;
+  const [x0, z0, x1, z1] = d.rect,
+    back = d.axis === 'x' ? (m.x < (x0 + x1) / 2 ? -1 : 1) : m.z < (z0 + z1) / 2 ? -1 : 1,
+    to = d.axis === 'x' ? { x: m.x + back * STUCK.back, z: m.z } : { x: m.x, z: m.z + back * STUCK.back };
+  Object.assign(m, standNear(to.x, to.z, MASCOT_R, S.doors, false) ?? to);
+  emit(S, 'free', { x: m.x, z: m.z });
+}
+// Never a doorway jammed without Greg stunned in it, whatever took him out of the stun (each step, stepEncounters).
+function unjam(S: NightState) {
+  if (S.doors.jam !== undefined && S.m[GREG]?.st !== 'stun') delete S.doors.jam;
+}
 /* ---------- conga ---------- */
 
 // gap: metres from a mascot to the one ahead of it in the line. cone: radians the one ahead may be off where the one
@@ -388,6 +536,8 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     m = S.m[nearest(S.m)];
   if (e === 'overheat') boilOver(sim, S);
   else if (e === 'short') shortBox(sim, S, nearest(BOXES));
+  else if (e === 'snack') dropCan(S);
+  else if (e === 'stuck') stuckNear(sim, S, p);
   else if (e === 'phone') {
     emit(S, 'phone', { n: 2 });
     noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
@@ -406,3 +556,20 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     if (flan) turnFlan(sim, S, flan, p.id, other?.id ?? '');
   } else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
 }
+
+// Greg wedged in the doorway nearest guard p that is not a shut booth door, as if he had just charged into it from
+// the side that is not the ducts.
+function stuckNear(sim: Sim, S: NightState, p: Guard) {
+  const g = S.m[GREG],
+    open = [...DOORWAYS.keys()].filter(j => !DOORWAYS[j]?.key || !S.doors[DOORWAYS[j].key]),
+    i = open.reduce((best, j) => (dist(mid(j), p) < dist(mid(best), p) ? j : best), open[0] ?? -1),
+    d = DOORWAYS[i];
+  if (!g || !d || S.doors.jam !== undefined) return;
+  const [x0, z0, x1, z1] = d.rect,
+    c = mid(i),
+    low = (d.axis === 'x' ? roomAt(x0 - 0.3, c.z) : roomAt(c.x, z0 - 0.3)) !== DUCTS;
+  Object.assign(g, d.axis === 'x' ? { x: low ? x0 - 0.3 : x1 + 0.3, z: c.z } : { x: c.x, z: low ? z0 - 0.3 : z1 + 0.3 }, { st: 'stun' });
+  Object.assign(brainOf(sim, GREG), { woke: true, timer: STUCK.time, path: [] });
+  jamIn(S, g, i);
+}
+const mid = (i: number): Point => rectMid(defined(DOORWAYS[i], `doorway ${i}`).rect);

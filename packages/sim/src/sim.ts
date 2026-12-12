@@ -47,9 +47,11 @@ import {
   type EncounterMemory,
   flanFrozen,
   lastLight,
+  onCharge,
   onCrash,
   onHour,
   onWin,
+  popFree,
   stepEncounters,
 } from './encounters.ts';
 import { dawn, endRun, stepBurn } from './ending.ts';
@@ -562,6 +564,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
   S.batN = Math.min(spots.length, 3 + all.length); // the night's batteries, lying about or due back
   S.bats = spots.slice(0, S.batN);
   S.toys = [];
+  delete S.cans;
   S.toyId = 0;
   S.toyBox = TOY.box;
   sim.batTimers = [];
@@ -719,7 +722,9 @@ function drainPower(S: NightState, dt: number) {
     if (S.power <= 0) {
       S.out = true;
       S.restart = 0;
+      const jam = S.doors.jam; // the power does not get Greg out of a doorway
       S.doors = OPEN();
+      if (jam !== undefined) S.doors.jam = jam;
       emit(S, 'out');
     }
   }
@@ -1302,6 +1307,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   if (m.st === 'stun') {
     b.timer -= dt;
     if (b.timer > 0) return;
+    popFree(sim, S, m); // Greg wedged in a doorway backs out of it first
     m.st = 'roam';
     b.dest = null;
     b.home = false;
@@ -1319,6 +1325,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
       m.st = 'charge';
       b.timer = CHARGE_TIME;
       b.dir = { x: Math.sin(m.yaw), z: Math.cos(m.yaw) };
+      onCharge(sim, S, tp);
     }
     return;
   }
