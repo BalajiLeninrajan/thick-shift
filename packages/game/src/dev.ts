@@ -28,6 +28,7 @@ const ENCOUNTER_NAME: Record<Encounter, string> = {
   lastlight: 'Last light (the nearest mascot)',
   party: 'Party on the Stage feed (watch it)',
   chair: 'Someone in the desk chair (on your phone map)',
+  flanturn: "Flan's turn (between you and another guard)",
 };
 // The buttons: the dev command each sends, and its label. Each does nothing outside a night.
 const ACTIONS: [DevDo, string][] = [
