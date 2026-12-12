@@ -229,6 +229,7 @@ export interface NightState extends LobbyState {
   toyBox: number; // Mini Biggses left in the booth's carton (TOY_BOX)
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
+  thick?: Record<string, number>; // how many steps thicker each guard is, by id, for the whole run (thick.ts)
   // The encounters (encounters.ts).
   boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
   locked: number; // S.t until which its handle will not turn, after it overheated

@@ -45,6 +45,7 @@ packages/sim/           the simulation as plain TypeScript, with no DOM and no t
   src/pay.ts            what those counts pay, the grade against par, the awards, and a run's total
   src/ending.ts         how a run ends at 6 AM on the last night: the true ending, or the fire
   src/par.ts            the grade cutoffs and par by night and crew size, written by the balance harness
+  src/thick.ts          how much thicker each guard is after the crew's good nights
   src/stats.ts          the shapes of the counts and results, shared with the player records; types and constants
   src/check.ts          defined() and assert(), for a value that is there by construction
   src/random.ts         the seeded random numbers
@@ -124,6 +125,10 @@ Each night ends with a pay stub instead of a score. `count.ts` keeps `S.tally` t
 When a night ends, at 6 AM or with everyone flat, `closeNight` turns the counts into a `NightResult` (`pay.ts`, shapes in `stats.ts`) and appends it to `S.run`, failed nights included. The stub's lines are the crew's: base pay for every guard-hour worked, faults fixed and peels as bonuses, and toys thrown, faults burnt, ceiling lost, flattenings and door-minutes as deductions (`RATE`). A failed night is docked per guard. Money is whole cents. The grade compares net pay with what the harness's competent guards earned on that night with that crew (`par.ts`). S needs their 75th percentile, A the 60th, B the median, C the 30th and D the 10th (`GRADE_AT`); F is anything under that. Par is the median, so B means a competent night. A crew of five takes halfway between four and six, and more than six takes six. Competent crews rarely win nights 3 to 5, so a win there is usually an S. Each guard gets at most one award, the rarest they earned (`RULES` in `pay.ts`). A night any dev cheat was used in is marked `dev` and shown ungraded.
 
 A run's total (`runResult`) adds every attempt's net, par and cutoffs, so a retried night is one more par to beat. Only a run that started at night 1 and won night 5 has one, and it shows ungraded if any night in it was a dev night. When a night starts, the earlier results lose their samples and marks, and two failed tries at the same night fold into one result (`foldTries`), so `S.run` holds at most two results a night however often one is retried. The room leaves `S.run` out of what it sends during a night, so the stubs cost nothing per tick. The room sends net, par and grade with `night_ended` to PostHog.
+
+## Thick guards
+
+A crew that is paid well eats well (`thick.ts`). As each night closes, its grade sets every guard's girth for the rest of the run. After an A or an S every guard in the room at the end is one step thicker, up to four steps (`THICK`). A D or an F puts everyone back to normal, a B or a C leaves everyone as they are, and a dev night changes nothing. A failed night is graded like any other, so it is usually an F. `S.thick` keeps the steps by guard id for the whole run, and a channel's save carries it (`RunSave`). A guard it has no entry for is normal: everyone in a new run or a room saved before thick guards, and anyone who joins after the good nights. Each step draws a guard 8% wider and deeper at the same height (`guard.ts`), and the hand round your own phone 4% (`phone.ts`). Nothing in the sim reads it. A guard's collision radius (`PLAYER_R`) is the same at four steps as at none, so balance does not move. Under the stub's awards, each guard the night made thicker gets "Uniform let out a size." (`thicker` on the `NightResult`).
 
 ## The rules
 
