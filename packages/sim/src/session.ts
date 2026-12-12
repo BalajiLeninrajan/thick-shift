@@ -51,13 +51,23 @@ const unready = (sim: Sim): void => {
 };
 
 // S's RunSave (sim.ts), for a channel's save.
-export const runSave = (S: State): RunSave => ({ run: S.run ?? [], deaths: S.deaths, papers: S.papers ?? [], pinned: S.pinned ?? [] });
+export const runSave = (S: State): RunSave => ({
+  run: S.run ?? [],
+  deaths: S.deaths,
+  papers: S.papers ?? [],
+  pinned: S.pinned ?? [],
+  ...(S.thick && { thick: S.thick }),
+  ...(S.month && { month: S.month }),
+});
 
 // In the lobby, the night the crew starts at and the run it carries on: a saved run at the night after its last win,
 // or a new run at night 1. Anyone who had pressed to start has to again. True if it changed anything.
 export function pickupFloor(sim: Sim, S: State, night: number, save?: RunSave): boolean {
   if (S.phase !== 'lobby' || !isNightNo(night)) return false;
   unready(sim);
+  // A save without these, as one from before them is, has everyone at normal and no employee of the month.
+  delete S.thick;
+  delete S.month;
   Object.assign(S, { night, ...(save ?? newRun()) });
   return true;
 }

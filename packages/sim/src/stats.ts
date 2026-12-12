@@ -100,6 +100,7 @@ export interface NightResult {
   par: number; // cents, for this night and crew
   grade: Grade;
   awards: Award[];
+  thicker?: string[]; // the guards this night made one step thicker (thick.ts), for the stub's remarks
 }
 
 // S.run holds the run's attempts in order, failed ones too. Only the last keeps its counts' samples and marks (the

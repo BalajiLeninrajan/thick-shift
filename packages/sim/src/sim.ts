@@ -41,13 +41,16 @@ import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAM
 import { closeNight, countBullseye, countReturned, countStep, openNight, tallyEvent } from './count.ts';
 import {
   adoptEncounters,
+  budgetNight,
   crankFree,
   ENCOUNTER_STATE,
   type EncounterMemory,
+  flanFrozen,
   lastLight,
   onCharge,
   onCrash,
   onHour,
+  onWin,
   popFree,
   stepEncounters,
 } from './encounters.ts';
@@ -83,6 +86,7 @@ import {
   TOY_BOX,
   walkable,
 } from './map.ts';
+import { knockFrame } from './month.ts';
 import type {
   Action,
   Brain,
@@ -440,7 +444,7 @@ export const brainOf = (sim: Sim, i: number): Brain => defined(sim.brains[i], `m
 const guards = (sim: Sim) => Object.values(sim.players);
 export const standing = (S: NightState) => S.players.filter(p => !p.flat);
 // The guards a mascot could see, light, hear or walk into: standing and not in a locker.
-const outside = (S: NightState) => S.players.filter(p => !p.flat && !hidden(p));
+export const outside = (S: NightState) => S.players.filter(p => !p.flat && !hidden(p));
 
 // A mascot with nothing in mind, and a few seconds before it first stirs.
 const newBrain = (sim: Sim): Brain => ({
@@ -550,6 +554,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
     return p;
   });
   openNight(S);
+  budgetNight(S);
   // Fisher-Yates.
   const spots = BATTERY_SPOTS.map((_, i) => i);
   for (let i = spots.length - 1; i > 0; i--) {
@@ -616,9 +621,12 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
 
 // Back to night 1 with the run's counts and stubs cleared.
 // What a run carries from night to night, as a new run starts it. A channel's save keeps the same (packages/game/worker).
-export type RunSave = Pick<NightState, 'run' | 'deaths' | 'papers' | 'pinned'>;
+// A run with no S.thick has every guard at normal (thick.ts), and one with no S.month no employee of the month (month.ts).
+export type RunSave = Pick<NightState, 'run' | 'deaths' | 'papers' | 'pinned' | 'thick' | 'month'>;
 export const newRun = (): RunSave => ({ run: [], deaths: 0, papers: [], pinned: [] });
 export function restartFloor(sim: Sim, S: State): void {
+  delete S.thick;
+  delete S.month;
   Object.assign(S, newRun());
   startFloorNight(sim, S, 1);
 }
@@ -1022,6 +1030,7 @@ function flatten(sim: Sim, S: NightState, p: Guard, m: Mascot, b: Brain) {
   Object.assign(p, { flat: true, on: false, ph: false, flatBy: m.i, act: '', hid: -1 });
   dropPage(S, p);
   emit(S, 'flat', { id: p.id, by: m.i, x: p.x, z: p.z });
+  knockFrame(S, p.id); // employee of the month's picture, if it is theirs
   p.bat *= FLAT_BAT;
   // It does not sit on what it caught or wait there for whoever comes to peel them up. It goes back to wandering,
   // somewhere else first, and it still comes for any guard it sees on the way.
@@ -1305,6 +1314,8 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
     b.path = [];
     return;
   }
+  // Madame Flan torn between two torches (flanturn in encounters.ts): she stands where she is and does nothing else.
+  if (flanFrozen(sim, S, m)) return;
   if (m.st === 'windup') {
     // It lines up on its guard, then commits: for the last moment of the wind-up it has stopped turning.
     const tp = S.players.find(p => p.id === b.tgt);
@@ -1658,6 +1669,7 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
       S.phase = 'win';
       emit(S, 'win');
       closeNight(S, F.HOUR);
+      onWin(S);
     }
   }
   stepBurn(sim, S);

@@ -142,7 +142,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'snack' | 'stuck';
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'chair' | 'flanturn' | 'conga' | 'budget' | 'snack' | 'stuck';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -188,6 +188,10 @@ export interface EventData {
   snack: Can; // Greg's charge ended in the Snack Bar's vending machine, and this can dropped out of it
   stuck: { d: number; x: number; z: number }; // Greg is wedged in doorway d (a DOORWAYS index), at x, z
   free: { x: number; z: number }; // and has popped out of it backwards, to x, z
+  conga: { id: string }; // the PA started the conga, for three mascots in single file after guard id
+  budget: { night: number }; // head office cut night `night`'s lights to save costs, after an S the night before
+  chair: { id: string }; // guard id's phone map shows someone in the camera desk's chair
+  flanturn: { a: string; b: string; x: number; z: number }; // Madame Flan, at x, z, froze between guard a's torch and b's ('' for nobody)
   fire: undefined; // 6 AM on the last night, and the breaker boxes start going (ending.ts)
   end: { how: Ending }; // the run is over
 }
@@ -233,11 +237,15 @@ export interface NightState extends LobbyState {
   toyBox: number; // Mini Biggses left in the booth's carton (TOY_BOX)
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
+  thick?: Record<string, number>; // how many steps thicker each guard is, by id, for the whole run (thick.ts)
+  month?: Month; // the guard best on the last few nights in a row, for the whole run (month.ts)
   // The encounters (encounters.ts).
   boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
   locked: number; // S.t until which its handle will not turn, after it overheated
   ring: number; // S.t of the booth phone's next ring while it rings, or -1
   cans?: Can[]; // cans Greg knocked out of the vending machine tonight (snack), none until the first
+  conga: number; // S.t three mascots fell into single file and the PA came on (congaAt in encounters.ts), or -1
+  budget: boolean; // head office has cut this night's lights to save costs (BUDGET in encounters.ts)
   burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
   ending?: Ending; // how the run ended, once S.phase is 'won'
 }
@@ -250,6 +258,14 @@ export interface Can extends Point {
   z0: number;
   yaw: number;
   at: number;
+}
+// Employee of the month (month.ts): the guard best on the last `nights` nights in a row, by id and name, and whether
+// their picture hangs crooked this night.
+export interface Month {
+  id: string;
+  name: string;
+  nights: number;
+  crooked?: boolean;
 }
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.

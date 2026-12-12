@@ -1,9 +1,10 @@
 // Another guard: guard.glb (or a stand-in with the same parts) walking where
 // the room says they are, looking where they look, with their torch, their
 // phone when they have it up, a name tag, and the two things that happen to
-// guards: being flattened and being peeled back up.
+// guards: being flattened and being peeled back up. A guard the crew's good
+// nights have made thicker (the sim's thick.ts) is drawn wider and deeper.
 
-import { F } from '@thick-shift/sim';
+import { F, girth } from '@thick-shift/sim';
 import { dist, glimpses, PLAYER_R } from '@thick-shift/sim/map';
 import type { Joined, Guard as SimGuard, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
@@ -244,10 +245,11 @@ export class Guard {
     const f = this.flat,
       lie = clamp(f * 1.6, 0, 1),
       thin = clamp(1 - f * (1 - THIN), THIN * 0.6, 1.3),
-      spread = 1 + Math.max(0, f) * 0.22 + Math.max(0, 1 - Math.abs(1 - f) * 6) * Math.sin(this.t * 30) * 0.04;
+      spread = 1 + Math.max(0, f) * 0.22 + Math.max(0, 1 - Math.abs(1 - f) * 6) * Math.sin(this.t * 30) * 0.04,
+      wide = girth(S, this.id); // only the picture: the sim's guard is as wide as ever
     this.pivot.rotation.x = (-lie * Math.PI) / 2;
     this.pivot.position.y = lie * 0.02;
-    this.pivot.scale.set(spread, f < 0 ? 1 - f * 0.12 : spread, thin); // the pop on the way up is a stretch
+    this.pivot.scale.set(spread * wide, f < 0 ? 1 - f * 0.12 : spread, thin * wide); // the pop on the way up is a stretch
 
     // Name: only where you could have read a badge, or when they are on the floor waiting for you.
     // A flat guard watching through this one's eyes (view.watch) is inside their head: draw none of them.
