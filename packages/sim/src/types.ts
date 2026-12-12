@@ -141,7 +141,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party';
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'snack';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -184,6 +184,7 @@ export interface EventData {
   squeak: { i: MascotIndex; x: number; z: number }; // mascot i stepped on the Mini Biggs lying at x, z
   lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
   party: undefined; // the Stage feed shows the party, for whoever is watching it
+  snack: Crisps; // Greg's charge ended in the Snack Bar's vending machine, and this packet dropped out of it
   fire: undefined; // 6 AM on the last night, and the breaker boxes start going (ending.ts)
   end: { how: Ending }; // the run is over
 }
@@ -233,10 +234,20 @@ export interface NightState extends LobbyState {
   boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
   locked: number; // S.t until which its handle will not turn, after it overheated
   ring: number; // S.t of the booth phone's next ring while it rings, or -1
+  crisps?: Crisps[]; // packets Greg knocked out of the vending machine tonight (snack), none until the first
   burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
   ending?: Ending; // how the run ended, once S.phase is 'won'
 }
 export type Ending = 'fire' | 'flowers';
+// A packet of crisps knocked out of the Snack Bar's vending machine (snack in encounters.ts). It drops into the tray
+// at x0, z0 at S.t `at`, then falls out onto the floor at x, z, turned to yaw, and lies there for the rest of the night.
+// Nothing can pick it up or use it.
+export interface Crisps extends Point {
+  x0: number;
+  z0: number;
+  yaw: number;
+  at: number;
+}
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.
 export interface Paper extends Point {
