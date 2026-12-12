@@ -3,11 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
-import { boilAt, CHAIR, FLAN_TURN, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
+import { boilAt, CHAIR, CONGA, congaAt, FLAN_TURN, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
 import { BOXES, DESK, dist, GENERATOR, REST, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
-import { actFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
+import { actFloor, adoptFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
 import type { DoorKey, Encounter, EventType, GuardAct, NightState, SimEvent } from '../src/types.ts';
 import { eventsSince } from './nights.ts';
 
@@ -337,6 +337,137 @@ describe('party on the Stage feed', () => {
     expect(step(b.sim, b.S, b.now, 10, 'party')).toBe(0);
     const c = desk(true, '');
     expect(step(c.sim, c.S, c.now, 10, 'party')).toBe(0);
+  });
+});
+
+describe('conga on the PA', () => {
+  // Guard g0 in the West Hall, and Biggs, Flan and Squish hunting them in single file up the hall, `gap` metres apart.
+  function line(gap = 2.5, n = 1) {
+    const night = start(n);
+    const { sim, S } = night;
+    put(sim, S, { x: 3, z: 30 });
+    for (const [k, i] of [BIGGS, FLAN, SQUISH].entries()) {
+      Object.assign(defined(S.m[i], `mascot ${i}`), { x: 3, z: 33 + k * gap, yaw: Math.PI, st: 'hunt' });
+      Object.assign(brainOf(sim, i), { woke: true, tgt: 'g0' });
+    }
+    S.dev = { ...DEV_OFF, freeze: true };
+    return night;
+  }
+
+  it('hums, then plays until the line breaks, and for CONGA.least at the least', () => {
+    const { sim, S, now } = line();
+    expect(step(sim, S, now, 1, 'conga')).toBe(0);
+    expect(congaAt(S)).toBeLessThan(0);
+    expect(step(sim, S, now, CONGA.lead * 10 + 1, 'conga')).toBe(1);
+    expect(S.evs.findLast(e => e.type === 'conga')?.x).toEqual({ id: 'g0' });
+    // Squish wanders off: the tune plays on to CONGA.least, then stops.
+    defined(S.m[SQUISH], 'Squish').st = 'roam';
+    step(sim, S, now, CONGA.least * 10 - 10, 'conga');
+    expect(congaAt(S)).toBeGreaterThanOrEqual(0);
+    step(sim, S, now, 15, 'conga');
+    expect(S.conga).toBe(-1);
+  });
+
+  it('goes on while the line holds, through a wobble the start would not allow', () => {
+    const { sim, S, now } = line();
+    step(sim, S, now, (CONGA.lead + CONGA.least) * 10, 'conga');
+    defined(S.m[SQUISH], 'Squish').z += CONGA.keepGap - 2.6;
+    step(sim, S, now, 50, 'conga');
+    expect(congaAt(S)).toBeGreaterThan(CONGA.least);
+  });
+
+  it('gets no tune if the line breaks while the PA hums', () => {
+    const { sim, S, now } = line();
+    step(sim, S, now, 2, 'conga');
+    defined(S.m[FLAN], 'Madame Flan').st = 'search';
+    expect(step(sim, S, now, CONGA.lead * 10 + 5, 'conga')).toBe(0);
+    expect(S.conga).toBe(-1);
+  });
+
+  it('does not start for a line too spread out, two in file, three after different guards, or switched off', () => {
+    const a = line(CONGA.gap + 0.5);
+    expect(step(a.sim, a.S, a.now, 30, 'conga')).toBe(0);
+    expect(a.S.conga).toBe(-1);
+    const b = line();
+    defined(b.S.m[SQUISH], 'Squish').st = 'roam';
+    expect(step(b.sim, b.S, b.now, 30, 'conga')).toBe(0);
+    const c = line(2.5, 2);
+    brainOf(c.sim, SQUISH).tgt = 'g1';
+    expect(step(c.sim, c.S, c.now, 30, 'conga')).toBe(0);
+    // Facing every which way is a crowd, not a line.
+    const d = line();
+    defined(d.S.m[FLAN], 'Madame Flan').yaw = 0;
+    expect(step(d.sim, d.S, d.now, 30, 'conga')).toBe(0);
+    const e = line();
+    off(e.S, 'conga');
+    expect(step(e.sim, e.S, e.now, 30, 'conga')).toBe(0);
+    expect(e.S.conga).toBe(-1);
+  });
+});
+
+describe('budget cut', () => {
+  // Play the night S is on to 6 AM, from half a second before. paid: breaker boxes fixed, at RATE.fixed each, enough
+  // for an S on night 1 or 2 alone.
+  function dawn(sim: Sim, S: NightState, now: { ms: number }, paid = 0): number {
+    defined(S.tally.guards.g0, "g0's counts").fixed = paid;
+    S.t = 6 * F.HOUR - 0.5;
+    return step(sim, S, now, 10, 'budget');
+  }
+
+  it('cuts the lights for the night after a night won with an S, and that night alone', () => {
+    const { sim, S, now } = start();
+    expect(S.budget).toBe(false);
+    expect(dawn(sim, S, now, 30)).toBe(1);
+    expect(S.run.at(-1)).toMatchObject({ outcome: 'win', grade: 'S', dev: false });
+    expect(S.evs.findLast(e => e.type === 'budget')?.x).toEqual({ night: 2 });
+    startFloorNight(sim, S, 2);
+    expect(S.budget).toBe(true);
+    // Night 2 won, but not with an S: night 3 has its lights back.
+    expect(dawn(sim, S, now)).toBe(0);
+    expect(S.run.at(-1)?.grade).not.toBe('S');
+    startFloorNight(sim, S, 3);
+    expect(S.budget).toBe(false);
+  });
+
+  it('ends with the night it was for: a try again after everyone went flat has the lights back', () => {
+    const { sim, S, now } = start();
+    dawn(sim, S, now, 30);
+    startFloorNight(sim, S, 2);
+    expect(S.budget).toBe(true);
+    defined(S.players[0], 'g0').flat = true;
+    step(sim, S, now, 1, 'budget');
+    expect(S.phase).toBe('dead');
+    startFloorNight(sim, S, 2);
+    expect(S.budget).toBe(false);
+  });
+
+  it('is kept through a night picked up from S alone, and a night saved before it has none', () => {
+    const { sim, S, now } = start();
+    dawn(sim, S, now, 30);
+    startFloorNight(sim, S, 2);
+    adoptFloor(newSim({ rng: seeded(2), now: now.ms }), S, now.ms);
+    expect(S.budget).toBe(true);
+    Reflect.deleteProperty(S, 'budget');
+    adoptFloor(newSim({ rng: seeded(2), now: now.ms }), S, now.ms);
+    expect(S.budget).toBe(false);
+  });
+
+  it('does not cut after a win without an S, a dev night, or switched off', () => {
+    const a = start();
+    expect(dawn(a.sim, a.S, a.now)).toBe(0);
+    startFloorNight(a.sim, a.S, 2);
+    expect(a.S.budget).toBe(false);
+    const b = start();
+    b.S.dev = { ...DEV_OFF, god: true };
+    expect(dawn(b.sim, b.S, b.now, 30)).toBe(0);
+    expect(b.S.run.at(-1)).toMatchObject({ grade: 'S', dev: true });
+    startFloorNight(b.sim, b.S, 2);
+    expect(b.S.budget).toBe(false);
+    const c = start();
+    off(c.S, 'budget');
+    expect(dawn(c.sim, c.S, c.now, 30)).toBe(0);
+    startFloorNight(c.sim, c.S, 2);
+    expect(c.S.budget).toBe(false);
   });
 });
 

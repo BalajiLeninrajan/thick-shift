@@ -19,6 +19,12 @@
 //              change: the clients draw its eyes flaring and it standing still a second before it catches up.
 //   party      3 AM striking with a guard at the camera desk and Biggs and Flan both off their marks on the stage.
 //              The Stage feed shows a birthday party for a second, to whoever is watching it.
+//   conga      Three mascots hunting one guard in single file, each within CONGA.gap metres of the one ahead and
+//              facing the same way. The building's PA hums for CONGA.lead seconds, then plays a conga until the line
+//              breaks, for CONGA.least seconds at the least. The rules do not change.
+//   budget     A night won with an S, with no dev cheat, and a night after it. The next night's fax congratulates the
+//              crew and says the lights are cut to save costs, and every room's lamps are drawn at BUDGET.lights for
+//              that night alone. Only the picture changes.
 //   chair      Between 3 and 4 AM, a guard in the booth with the phone's map up for CHAIR.look seconds while nobody
 //              sits at the camera desk. Their map shows someone in the desk's chair for a second; nobody else's does.
 //   flanturn   Two guards' torches holding Madame Flan for FLAN_TURN.tell seconds from more than FLAN_TURN.wide apart,
@@ -29,19 +35,21 @@
 // Their numbers are tuned against the harness.
 //
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
-import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
+import { BIGGS, DOORS, FINAL_NIGHT, FLAN, GREG } from './config.ts';
 import { angDiff, BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
 import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, hourF, noise, outside, type Sim, standing } from './sim.ts';
+import type { NightResult } from './stats.ts';
 import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'chair', 'flanturn'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'chair', 'flanturn', 'conga', 'budget'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
 // What a night starts with, and a night saved before the encounters is given (adoptEncounters).
-export const ENCOUNTER_STATE = { boil: 0, locked: 0, ring: -1 };
+export const ENCOUNTER_STATE = { boil: 0, locked: 0, ring: -1, conga: -1 };
 export function adoptEncounters(S: NightState): void {
   for (const k of Object.keys(ENCOUNTER_STATE) as (keyof typeof ENCOUNTER_STATE)[]) S[k] ??= ENCOUNTER_STATE[k];
+  S.budget ??= false; // set as each night starts (budgetNight), so not in ENCOUNTER_STATE
 }
 
 // What the encounters keep between steps that nobody else needs. It lives on the Sim, made the first time it is
@@ -53,11 +61,12 @@ export interface EncounterMemory {
   rings: number; // how many times it has rung since it started
   since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
   stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
+  line: string | null; // the guard the conga line is after, while S.conga is set
   torn: number; // S.t two torches began holding Madame Flan from either side, or -1 while they do not
   turned: number; // S.t her last turn between two torches began
 }
 const memory = (sim: Sim): EncounterMemory => {
-  sim.encounters ??= { answered: false, called: false, maps: new Map(), rings: 0, since: -1, stepped: new Set(), torn: -1, turned: -1e9 };
+  sim.encounters ??= { answered: false, called: false, maps: new Map(), rings: 0, since: -1, stepped: new Set(), torn: -1, turned: -1e9, line: null };
   return sim.encounters;
 };
 
@@ -66,6 +75,7 @@ export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
   overheat(sim, S, dt);
   phone(sim, S);
   squeak(sim, S);
+  conga(sim, S, dt);
   chair(sim, S);
   flanTurn(sim, S);
 }
@@ -224,6 +234,80 @@ export function onHour(S: NightState, hour: number): void {
   if (standing(S).some(atDesk) && offStage(BIGGS) && offStage(FLAN)) emit(S, 'party');
 }
 
+/* ---------- conga ---------- */
+
+// gap: metres from a mascot to the one ahead of it in the line. cone: radians the one ahead may be off where the one
+// behind is facing, and that the two may face apart. A line already playing holds to the looser keepGap and keepCone,
+// so it does not stutter. lead: seconds the PA hums before the tune, the tell. least: seconds the tune plays at the
+// least.
+export const CONGA = { gap: 3, cone: 0.6, keepGap: 4.5, keepCone: 1, lead: 1.5, least: 6 };
+
+// Seconds into the conga, or null while there is none. Negative while the PA hums before the tune. The clients ask,
+// for the tune and the mascots keeping time.
+export const congaAt = (S: State): number | null => ((S.conga ?? -1) < 0 ? null : S.t - (S.conga ?? 0) - CONGA.lead);
+
+// b is close behind a, facing it, and facing the way a faces.
+function follows(a: Mascot, b: Mascot, gap: number, cone: number): boolean {
+  return dist(a, b) <= gap && Math.abs(angDiff(Math.atan2(a.x - b.x, a.z - b.z), b.yaw)) < cone && Math.abs(angDiff(a.yaw, b.yaw)) < cone;
+}
+// Three of the mascots hunting guard id are in single file: in order of how near the guard they are, three in a row
+// each following the one ahead. keep: the looser numbers, for a line already playing.
+function inFile(sim: Sim, S: NightState, id: string, keep: boolean): boolean {
+  const p = S.players.find(q => q.id === id);
+  if (!p || p.flat) return false;
+  const gap = keep ? CONGA.keepGap : CONGA.gap,
+    cone = keep ? CONGA.keepCone : CONGA.cone,
+    line = S.m.filter(m => m.st === 'hunt' && brainOf(sim, m.i).tgt === id).sort((a, b) => dist(a, p) - dist(b, p));
+  for (let k = 0; k + 2 < line.length; k++) {
+    const [a, b, c] = line.slice(k, k + 3);
+    if (a && b && c && follows(a, b, gap, cone) && follows(b, c, gap, cone)) return true;
+  }
+  return false;
+}
+
+// S.conga is when the line formed. The PA hums from then, plays the tune from CONGA.lead later (the conga event), and
+// goes quiet once the line has broken and the tune has had CONGA.least. A line that breaks while the PA hums never
+// gets its tune.
+function conga(sim: Sim, S: NightState, dt: number) {
+  const mem = memory(sim);
+  if (!live(S, 'conga')) S.conga = -1;
+  if (S.conga < 0) {
+    mem.line = live(S, 'conga') ? (standing(S).find(p => inFile(sim, S, p.id, false))?.id ?? null) : null;
+    if (mem.line !== null) S.conga = S.t;
+    return;
+  }
+  // A night picked up from S alone has lost which guard the line is after: any guard with a line will do.
+  mem.line ??= standing(S).find(p => inFile(sim, S, p.id, true))?.id ?? null;
+  const at = S.t - S.conga - CONGA.lead,
+    held = mem.line !== null && inFile(sim, S, mem.line, true);
+  if (mem.line !== null && at >= 0 && at - dt < 0) emit(S, 'conga', { id: mem.line });
+  if (!held && (at < 0 || at >= CONGA.least)) {
+    S.conga = -1;
+    mem.line = null;
+  }
+}
+
+/* ---------- budget ---------- */
+
+// lights: how bright the lamps are drawn on a night head office has cut them. Only the clients use it
+// (world/light.ts): the sim's own light (darkRoom), and every rule that reads it, is the same either way.
+export const BUDGET = { lights: 0.8 };
+
+// A night's result that cuts the next night's lights: won with an S and no dev cheat, with a night after it.
+const earnsCut = (S: NightState, r: NightResult): boolean => live(S, 'budget') && r.outcome === 'win' && r.grade === 'S' && !r.dev && r.night < FINAL_NIGHT;
+
+// A night has just been won and closed (stepFloor). The budget event says head office has cut the next one.
+export function onWin(S: NightState): void {
+  const r = S.run.at(-1);
+  if (r && earnsCut(S, r)) emit(S, 'budget', { night: r.night + 1 });
+}
+// A night is starting (startFloorNight). Its lights are cut if the last thing the crew played was the night before
+// it, and that earned it. So the cut lasts one night: the night after has its own last result, and a try at the same
+// night after everyone went flat follows a lost night.
+export function budgetNight(S: NightState): void {
+  const r = S.run.at(-1);
+  S.budget = !!r && r.night === S.night - 1 && earnsCut(S, r);
+}
 /* ---------- chair ---------- */
 
 // hour: the one hour it can happen. look: seconds a guard's map has to have been up, so the phone is in front of them
@@ -308,7 +392,14 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     emit(S, 'phone', { n: 2 });
     noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
   } else if (e === 'party') emit(S, 'party');
-  else if (e === 'chair') emit(S, 'chair', { id: p.id });
+  else if (e === 'conga') {
+    S.conga = S.t - CONGA.lead; // straight to the tune, for CONGA.least
+    memory(sim).line = p.id;
+    emit(S, 'conga', { id: p.id });
+  } else if (e === 'budget') {
+    S.budget = true; // this night, not the next
+    emit(S, 'budget', { night: S.night });
+  } else if (e === 'chair') emit(S, 'chair', { id: p.id });
   else if (e === 'flanturn') {
     const flan = S.m[FLAN],
       other = standing(S).find(o => o.id !== p.id);

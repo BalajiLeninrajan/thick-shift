@@ -39,7 +39,19 @@
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
 import { closeNight, countBullseye, countReturned, countStep, openNight, tallyEvent } from './count.ts';
-import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, flanFrozen, lastLight, onCrash, onHour, stepEncounters } from './encounters.ts';
+import {
+  adoptEncounters,
+  budgetNight,
+  crankFree,
+  ENCOUNTER_STATE,
+  type EncounterMemory,
+  flanFrozen,
+  lastLight,
+  onCrash,
+  onHour,
+  onWin,
+  stepEncounters,
+} from './encounters.ts';
 import { dawn, endRun, stepBurn } from './ending.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
@@ -539,6 +551,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
     return p;
   });
   openNight(S);
+  budgetNight(S);
   // Fisher-Yates.
   const spots = BATTERY_SPOTS.map((_, i) => i);
   for (let i = spots.length - 1; i > 0; i--) {
@@ -1644,6 +1657,7 @@ export function stepFloor(sim: Sim, state: State, now: number): void {
       S.phase = 'win';
       emit(S, 'win');
       closeNight(S, F.HOUR);
+      onWin(S);
     }
   }
   stepBurn(sim, S);
