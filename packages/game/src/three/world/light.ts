@@ -9,7 +9,7 @@
 // give: a little spill round the beam, so a mascot standing beside it is a
 // shape, and a trace of night vision, so the dark is not one flat black.
 
-import { darkRoom } from '@thick-shift/sim';
+import { BUDGET, darkRoom } from '@thick-shift/sim';
 import { defined, isNight } from '@thick-shift/sim/check';
 import type { Lamp, LampGroup, RGB } from '@thick-shift/sim/data';
 // The lamps and the dead fittings are plain data in @thick-shift/sim.
@@ -489,8 +489,9 @@ export function createLight(scene: THREE.Scene, trim: Batch, artTex: THREE.Textu
     },
     // dread and threat: 0 to 1. torch: the local guard's torch brightness, 0 to 1.
     update(S: State, t: number, dt: number, camera: THREE.Camera, torch: number, dread: number, threat: number): void {
-      // the lamps give less every night, and less again when the power is nearly gone
-      const power = S.power <= 0 ? 0 : (S.power < 20 ? 0.6 : 1) * Math.max(0.6, 1 - (S.night - 1) * 0.1),
+      // the lamps give less every night, less again when the power is nearly gone, and less on a night head office has
+      // cut them (budget in the sim's encounters.ts)
+      const power = S.power <= 0 ? 0 : (S.power < 20 ? 0.6 : 1) * Math.max(0.6, 1 - (S.night - 1) * 0.1) * (S.budget ? BUDGET.lights : 1),
         worse = Math.max(dread, threat);
       // brown-outs: the whole building dips now and then, more as the night goes wrong
       const sag = jump(t, 7, 1) > 0.97 - worse * 0.12 ? 0.45 : 1;

@@ -1,5 +1,6 @@
 // What is written on the paper in the booth. Head office's memos name only rules and events the game has.
 
+import { BUDGET } from '@thick-shift/sim';
 import { NOTICE, PHOTOS } from '@thick-shift/sim/log';
 import type { Readable } from './types';
 
@@ -17,6 +18,8 @@ const MEMOS = [
   'Head office will inspect the costume rack in the morning. There should be four bodies and four heads. Any extras are company property.',
 ] as const;
 export const memoFor = (night: number): string => MEMOS[Math.min(night, MEMOS.length) - 1] ?? MEMOS[0];
+// The line under the memo on a night head office has cut the lights, after an S (budget in the sim's encounters.ts).
+export const BUDGET_MEMO = `Congratulations on last night's results. To save costs, the lights will run at ${Math.round(BUDGET.lights * 100)}% tonight.`;
 
 // The rest of Wes's papers, by id: the pages packages/sim/src/log.ts spreads round the building. Only what happened at
 // work is in the shift log, as Shift n. What is his own is in what he would have written it on: his notebook, a card,
