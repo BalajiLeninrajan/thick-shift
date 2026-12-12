@@ -186,7 +186,7 @@ export interface EventData {
   lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
   party: undefined; // the Stage feed shows the party, for whoever is watching it
   snack: Can; // Greg's charge ended in the Snack Bar's vending machine, and this can dropped out of it
-  stuck: { d: number; x: number; z: number }; // Greg is wedged in narrow doorway d (a DOORWAYS index), at x, z
+  stuck: { d: number; x: number; z: number }; // Greg is wedged in doorway d (a DOORWAYS index), at x, z
   free: { x: number; z: number }; // and has popped out of it backwards, to x, z
   fire: undefined; // 6 AM on the last night, and the breaker boxes start going (ending.ts)
   end: { how: Ending }; // the run is over

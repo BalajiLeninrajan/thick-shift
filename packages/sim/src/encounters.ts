@@ -21,9 +21,9 @@
 //              The Stage feed shows a birthday party for a second, to whoever is watching it.
 //   snack      Greg's charge ending in the Snack Bar's vending machine. A can of soda drops into the tray and
 //              rolls out onto the floor, where it lies for the rest of the night. Only the picture changes.
-//   stuck      Greg charging at a guard standing in a narrow doorway (under STUCK.narrow metres), who gets out of the
-//              line, so the charge ends in that doorway's frame. Greg is wedged there for as long as a crash stuns
-//              him, and nothing gets through the doorway past him until he pops back out of it.
+//   stuck      Greg charging at a guard standing in a doorway, who gets out of the line, so the charge ends in that
+//              doorway's frame. Greg is wedged there for as long as a crash stuns him, and nothing gets through the
+//              doorway past him until he pops back out of it.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
@@ -53,7 +53,7 @@ export interface EncounterMemory {
   rings: number; // how many times it has rung since it started
   since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
   stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
-  aim: number; // the narrow doorway (DOORWAYS index) the guard Greg is charging at stood in as he set off, or -1
+  aim: number; // the doorway (DOORWAYS index) the guard Greg is charging at stood in as he set off, or -1
 }
 const memory = (sim: Sim): EncounterMemory => {
   sim.encounters ??= { answered: false, rings: 0, since: -1, stepped: new Set(), aim: -1 };
@@ -289,16 +289,11 @@ function dropCan(S: NightState) {
 
 /* ---------- stuck ---------- */
 
-// narrow: a doorway narrower than this many metres is one Greg can wedge in. Only the two into the ducts are, at 1.8 m,
-// which Greg's 1.4 m clears by 20 cm a side; the rest are 2.6 m. back: how far he pops back out of the frame when he
-// comes free. time: seconds he is wedged, which is the stun of any crash (the charge in runMascot), set again here
-// only for the dev menu.
-export const STUCK = { narrow: 2, back: 1.2, time: 4 };
-// The narrow doorways, as DOORWAYS indices.
-export const NARROW: readonly number[] = DOORWAYS.flatMap((d, i) => {
-  const [x0, z0, x1, z1] = d.rect;
-  return (d.axis === 'x' ? z1 - z0 : x1 - x0) < STUCK.narrow ? [i] : [];
-});
+// reach: how far short of a doorway's frame Greg may stop and still be in it. A charge moves him in steps of
+// MASCOT_R / 2, so one that clips a jamb stops up to that far short of it. back: how far he pops back out of the frame
+// when he comes free. time: seconds he is wedged, which is the stun of any crash (the charge in runMascot), set again
+// here only for the dev menu.
+export const STUCK = { reach: MASCOT_R / 2 + 0.05, back: 1.2, time: 4 };
 
 // Is a body of radius r at p in doorway i's frame: its middle in the opening, and the body into the frame?
 function inFrame(p: Point, i: number, r: number): boolean {
@@ -308,19 +303,20 @@ function inFrame(p: Point, i: number, r: number): boolean {
   return d.axis === 'x' ? p.z >= z0 && p.z <= z1 && p.x > x0 - r && p.x < x1 + r : p.x >= x0 && p.x <= x1 && p.z > z0 - r && p.z < z1 + r;
 }
 
-// Greg has just set off (the wind-up in runMascot): the narrow doorway the guard he is charging at stands in, if any.
+// Greg has just set off (the wind-up in runMascot): the doorway the guard he is charging at stands in, if any.
 export function onCharge(sim: Sim, S: NightState, p: Guard | undefined): void {
-  memory(sim).aim = live(S, 'stuck') && p ? (NARROW.find(i => inFrame(p, i, PLAYER_R)) ?? -1) : -1;
+  memory(sim).aim = live(S, 'stuck') && p ? DOORWAYS.findIndex((_, i) => inFrame(p, i, PLAYER_R)) : -1;
 }
 
 // Greg has just crashed. If the guard got out of the line and the charge ended in their doorway's frame, he is wedged
-// in it for as long as the crash stuns him. A shut booth door is a wall, not a frame.
+// in it for as long as the crash stuns him: in the two 1.8 m doorways into the ducts, which he cannot go on into, or
+// against a jamb of any other, which he caught going through off-centre. A shut booth door is a wall, not a frame.
 function wedge(sim: Sim, S: NightState, m: Mascot) {
   const mem = memory(sim),
     i = mem.aim,
     d = DOORWAYS[i];
   mem.aim = -1;
-  if (d && live(S, 'stuck') && inFrame(m, i, MASCOT_R) && !(d.key && S.doors[d.key])) jamIn(S, m, i);
+  if (d && live(S, 'stuck') && inFrame(m, i, MASCOT_R + STUCK.reach) && !(d.key && S.doors[d.key])) jamIn(S, m, i);
 }
 // Square in the frame of doorway i on the side he came from, facing through it. Nothing passes the doorway while he
 // is there (Doors.jam, which walkable() reads), guards and mascots alike, and nothing sees through it.
@@ -370,13 +366,14 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
   else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
 }
 
-// Greg wedged in the narrow doorway nearest guard p, as if he had just charged into it from the side that is not the
-// ducts.
+// Greg wedged in the doorway nearest guard p that is not a shut booth door, as if he had just charged into it from
+// the side that is not the ducts.
 function stuckNear(sim: Sim, S: NightState, p: Guard) {
   const g = S.m[GREG],
-    i = NARROW.reduce((best, j) => (dist(mid(j), p) < dist(mid(best), p) ? j : best), defined(NARROW[0], 'a narrow doorway')),
-    d = defined(DOORWAYS[i], `doorway ${i}`);
-  if (!g || S.doors.jam !== undefined) return;
+    open = [...DOORWAYS.keys()].filter(j => !DOORWAYS[j]?.key || !S.doors[DOORWAYS[j].key]),
+    i = open.reduce((best, j) => (dist(mid(j), p) < dist(mid(best), p) ? j : best), open[0] ?? -1),
+    d = DOORWAYS[i];
+  if (!g || !d || S.doors.jam !== undefined) return;
   const [x0, z0, x1, z1] = d.rect,
     c = mid(i),
     low = (d.axis === 'x' ? roomAt(x0 - 0.3, c.z) : roomAt(c.x, z0 - 0.3)) !== DUCTS;
