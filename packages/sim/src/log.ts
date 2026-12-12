@@ -1,5 +1,5 @@
-// Wes's lost log. From night 2 its pages turn up round the building, two more each night, and a guard carries one at a
-// time back to the board in the booth. A page turns up once a run and counts once it is pinned: one dropped by a
+// Wes's lost log. From night 2 its pages turn up round the building, one to four more each night, and a guard carries
+// one at a time back to the board in the booth. A page turns up once a run and counts once it is pinned: one dropped by a
 // flattened guard, or left lying at 6 AM, waits where it is for the next night. The words are the game's
 // (packages/game/src/lore.ts); here a page is its shift number. The keepsakes go round the same way.
 
@@ -15,7 +15,16 @@ const FROM = (shift: number): number => (shift <= 10 ? 2 : shift <= 22 ? 3 : 4);
 // Pages that always lie in one place, because they say where they were found: the party hats in the Storage Stage
 // trunk, the hospital band under the camera desk, the coat on the Backstage costume rack.
 const PLACED: Record<number, Point> = { 13: { x: 22.4, z: 9.75 }, 21: { x: 20, z: 37.35 }, 28: { x: 36.75, z: 6.4 } };
-const A_NIGHT = 2;
+// How likely each number of new pages is on a night from night 2, in percent: index 1 is one page, up to four. Mostly two.
+export const PAGES_A_NIGHT = [0, 15, 45, 28, 12];
+const pagesTonight = (rng: Rng): number => {
+  let u = rng() * 100;
+  for (let c = 1; c < PAGES_A_NIGHT.length; c++) {
+    u -= PAGES_A_NIGHT[c] ?? 0;
+    if (u < 0) return c;
+  }
+  return PAGES_A_NIGHT.length - 1;
+};
 
 // The keepsakes, numbered past the shifts: mascot i's polaroid is PHOTOS + i, and Wes's death notice is NOTICE, the
 // shift after his last. Each turns up on its own night in a place of its own, the hardest to get to in the building:
@@ -36,8 +45,9 @@ export const PAPERS = [...SHIFTS, ...KEEPSAKES.map(k => k.id)];
 export const paperAt = (S: NightState, q: Paper): Point => (q.on === undefined ? q : (S.m[q.on] ?? q));
 
 // At the start of night n, before the guards are placed: a page still in someone's hands goes down where they stood,
-// and new pages turn up until A_NIGHT have for every night after the first. A night played again after the crew went
-// flat brings none, since its pages are already out.
+// and new pages turn up, PAGES_A_NIGHT's worth for each night since the last that had them (S.paged), so a run started
+// at a later night catches up. A night played again after the crew went flat brings none. A run saved before S.paged
+// existed counts as having had its pages up to the night before, if any have turned up.
 export function spreadPages(rng: Rng, S: NightState, n: number, all: Player[]): void {
   S.papers ||= [];
   S.pinned ||= [];
@@ -45,11 +55,17 @@ export function spreadPages(rng: Rng, S: NightState, n: number, all: Player[]): 
   const out = new Set([...S.pinned, ...S.papers.map(q => q.id)]);
   // Keepsakes first, so no page turns up on top of one.
   for (const { night, ...q } of KEEPSAKES) if (night <= n && !out.has(q.id)) S.papers.push(q);
-  const left = SHIFTS.filter(id => !out.has(id) && FROM(id) <= n);
-  for (let k = SHIFTS.filter(id => out.has(id)).length; k < A_NIGHT * (n - 1) && left.length; k++) {
+  const left = SHIFTS.filter(id => !out.has(id) && FROM(id) <= n),
+    from = S.paged ?? (SHIFTS.some(id => out.has(id)) ? n - 1 : 1);
+  let due = 0;
+  for (let m = Math.max(from, 1) + 1; m <= n; m++) due += pagesTonight(rng);
+  S.paged = Math.max(from, n);
+  for (let k = 0; k < due && left.length; k++) {
     const id = defined(left.splice(Math.floor(rng() * left.length), 1)[0], 'a page left to turn up');
-    const open = PAGE_SPOTS.filter(s => !S.papers.some(q => dist(q, s) < 1));
-    const at = PLACED[id] ?? defined(open[Math.floor(rng() * open.length)], 'a free page spot');
+    // A crew that pins nothing can run out of free spots, and then a page shares one.
+    const free = PAGE_SPOTS.filter(s => !S.papers.some(q => dist(q, s) < 1)),
+      open = free.length ? free : PAGE_SPOTS;
+    const at = PLACED[id] ?? defined(open[Math.floor(rng() * open.length)], 'a page spot');
     S.papers.push({ id, x: at.x, z: at.z });
   }
 }

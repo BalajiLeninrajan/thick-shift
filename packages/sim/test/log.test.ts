@@ -32,17 +32,64 @@ function take(sim: Sim, S: NightState, id: string): number {
 }
 
 describe('the log', () => {
-  it('turns up two pages a night from night 2, once each, and none again when a night is played again', () => {
+  it('turns up one to four pages a night from night 2, once each, and none again when a night is played again', () => {
     const { sim, S } = night(1, 'a');
     expect(S.papers).toEqual([]);
     const pages = () => S.papers.filter(q => q.id < NOTICE).length;
     startFloorNight(sim, S, 2);
-    expect(pages()).toBe(2);
+    const two = pages();
+    expect(two).toBeGreaterThanOrEqual(1);
+    expect(two).toBeLessThanOrEqual(4);
     startFloorNight(sim, S, 2);
-    expect(pages()).toBe(2);
+    expect(pages()).toBe(two);
+    // Skipping night 3 still brings its pages along with night 4's.
     startFloorNight(sim, S, 4);
-    expect(pages()).toBe(6);
+    expect(pages() - two).toBeGreaterThanOrEqual(2);
+    expect(pages() - two).toBeLessThanOrEqual(8);
+    expect(S.paged).toBe(4);
     expect(new Set(S.papers.map(q => q.id)).size).toBe(S.papers.length);
+  });
+
+  it('finds every page somewhere to lie when nobody pins anything all run', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const sim = newSim({ rng: seeded(seed), now: 0 }),
+        S: State = newState('TEST');
+      joinFloor(sim, S, 'a');
+      for (let n = 1; n <= 5; n++) startFloorNight(sim, S, n);
+      expect(S.papers?.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('brings two pages most often, and one or four now and then', () => {
+    const seen = [0, 0, 0, 0, 0];
+    for (let seed = 1; seed <= 400; seed++) {
+      const sim = newSim({ rng: seeded(seed), now: 0 }),
+        S: State = newState('TEST');
+      joinFloor(sim, S, 'a');
+      startFloorNight(sim, S, 1);
+      startFloorNight(sim, S, 2);
+      const c = (S.papers ?? []).filter(q => q.id < NOTICE).length;
+      seen[c] = (seen[c] ?? 0) + 1;
+    }
+    expect(seen[0]).toBe(0);
+    expect(Math.max(...seen)).toBe(seen[2]);
+    for (const c of [1, 4]) expect(seen[c]).toBeGreaterThan(400 * 0.06);
+    for (const c of [1, 4]) expect(seen[c]).toBeLessThan(400 * 0.22);
+  });
+
+  it('counts a run saved before it kept S.paged from what is out, and a fresh run from nothing', () => {
+    // Saved at 6 AM on night 2, so night 3 is next: only night 3's pages are new.
+    const { sim, S } = night(2, 'a');
+    const pages = () => S.papers.filter(q => q.id < NOTICE).length,
+      before = pages();
+    delete S.paged;
+    startFloorNight(sim, S, 3);
+    expect(pages() - before).toBeGreaterThanOrEqual(1);
+    expect(pages() - before).toBeLessThanOrEqual(4);
+    const fresh = night(1, 'b');
+    delete fresh.S.paged;
+    startFloorNight(fresh.sim, fresh.S, 3);
+    expect(fresh.S.papers.filter(q => q.id < NOTICE).length).toBeGreaterThanOrEqual(2);
   });
 
   it('turns up each keepsake on its own night, and the one taped to Flan goes where she goes', () => {
