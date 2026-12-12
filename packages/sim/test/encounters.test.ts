@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
-import { boilAt, CHAIR, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
-import { BOXES, DESK, GENERATOR, REST, spawnPoint } from '../src/map.ts';
+import { boilAt, CHAIR, FLAN_TURN, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
+import { BOXES, DESK, dist, GENERATOR, REST, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
 import { actFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
@@ -384,5 +384,77 @@ describe('someone in the desk chair', () => {
     const c = reading();
     off(c.S, 'chair');
     expect(step(c.sim, c.S, c.now, 20, 'chair')).toBe(0);
+  });
+});
+
+describe("Flan's turn", () => {
+  // Madame Flan wandering in the West Hall, g0 south of her and g1 north, both torches on her. `g1At` moves g1, and
+  // `on` says whose torches are lit. Everything stands still unless `move`.
+  const FLAN_AT = { x: 3, z: 32.5 };
+  function between(g1At = { x: 3, z: 35 }, on = [true, true], move = false, n = 2) {
+    const night = start(n);
+    const { sim, S } = night;
+    const m = defined(S.m[FLAN], 'Madame Flan');
+    Object.assign(m, { ...FLAN_AT, yaw: 0, st: 'roam' });
+    brainOf(sim, FLAN).woke = true;
+    const aim = (id: string, at: { x: number; z: number }, lit: boolean) =>
+      actFloor(sim, S, id, { t: 'p', x: at.x, z: at.z, yaw: Math.atan2(FLAN_AT.x - at.x, FLAN_AT.z - at.z), pitch: 0, on: lit, sp: false, act: '' });
+    aim('g0', { x: 3, z: 30 }, on[0] ?? false);
+    if (n > 1) aim('g1', g1At, on[1] ?? false);
+    S.dev = { ...DEV_OFF, freeze: !move };
+    return { ...night, m, aim };
+  }
+  const beams = (S: NightState) => S.players.filter(p => beamOn(S, p, defined(S.m[FLAN], 'Madame Flan'))).length;
+
+  it('freezes her after two torches hold her from either side for FLAN_TURN.tell', () => {
+    const { sim, S, now } = between();
+    expect(beams(S)).toBe(2);
+    expect(step(sim, S, now, FLAN_TURN.tell * 10 - 2, 'flanturn')).toBe(0);
+    expect(step(sim, S, now, 4, 'flanturn')).toBe(1);
+    expect(S.evs.find(e => e.type === 'flanturn')?.x).toMatchObject({ a: 'g0', b: 'g1' });
+  });
+
+  it('holds her still for FLAN_TURN.hold, torches or not, and then lets her go', () => {
+    const { sim, S, now, m, aim } = between(undefined, undefined, true);
+    expect(step(sim, S, now, FLAN_TURN.tell * 10 + 2, 'flanturn')).toBe(1);
+    // Both torches off: nothing holds her but the turn.
+    aim('g0', { x: 3, z: 30 }, false);
+    aim('g1', { x: 3, z: 35 }, false);
+    const at = { x: m.x, z: m.z, yaw: m.yaw };
+    step(sim, S, now, FLAN_TURN.hold * 10 - 5, 'flanturn');
+    expect({ x: m.x, z: m.z, yaw: m.yaw }).toEqual(at);
+    step(sim, S, now, 30, 'flanturn');
+    expect(dist(m, at)).toBeGreaterThan(0.3);
+  });
+
+  it('does not happen again for FLAN_TURN.gap', () => {
+    const { sim, S, now } = between();
+    expect(step(sim, S, now, 20, 'flanturn')).toBe(1);
+    for (let k = 0; k < FLAN_TURN.gap - 3; k++) {
+      for (const p of S.players) p.bat = 1;
+      expect(step(sim, S, now, 10, 'flanturn')).toBe(0);
+    }
+    for (const p of S.players) p.bat = 1;
+    expect(step(sim, S, now, 10 * (3 + FLAN_TURN.tell) + 2, 'flanturn')).toBe(1);
+  });
+
+  it('does not happen for one guard, two torches on the same side, one torch off, another mascot, or switched off', () => {
+    const solo = between(undefined, undefined, false, 1);
+    expect(beams(solo.S)).toBe(1);
+    expect(step(solo.sim, solo.S, solo.now, 30, 'flanturn')).toBe(0);
+    // g1 beside g0: about 20 degrees apart at Flan.
+    const same = between({ x: 4, z: 30 });
+    expect(beams(same.S)).toBe(2);
+    expect(step(same.sim, same.S, same.now, 30, 'flanturn')).toBe(0);
+    const dark = between(undefined, [true, false]);
+    expect(step(dark.sim, dark.S, dark.now, 30, 'flanturn')).toBe(0);
+    // Biggs where Flan was, and Flan back on her mark.
+    const biggs = between();
+    Object.assign(defined(biggs.S.m[BIGGS], 'Big Biggs'), { ...FLAN_AT, st: 'roam' });
+    Object.assign(biggs.m, { ...REST[FLAN], st: 'rest' });
+    expect(step(biggs.sim, biggs.S, biggs.now, 30, 'flanturn')).toBe(0);
+    const c = between();
+    off(c.S, 'flanturn');
+    expect(step(c.sim, c.S, c.now, 30, 'flanturn')).toBe(0);
   });
 });
