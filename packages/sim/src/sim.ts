@@ -39,7 +39,18 @@
 import { assert, defined, isNonEmpty, isPlaced } from './check.ts';
 import { BIGGS, DEFAULT_NAME, DOORS, FINAL_NIGHT, FLAN, GREG, MASC, MASCOTS, NAME_MAX, SQUISH } from './config.ts';
 import { closeNight, countBullseye, countReturned, countStep, openNight, tallyEvent } from './count.ts';
-import { adoptEncounters, crankFree, ENCOUNTER_STATE, type EncounterMemory, lastLight, onCrash, onHour, stepEncounters } from './encounters.ts';
+import {
+  adoptEncounters,
+  crankFree,
+  ENCOUNTER_STATE,
+  type EncounterMemory,
+  lastLight,
+  onCharge,
+  onCrash,
+  onHour,
+  popFree,
+  stepEncounters,
+} from './encounters.ts';
 import { dawn, endRun, stepBurn } from './ending.ts';
 import { dropPage, spreadPages, usePaper } from './log.ts';
 import {
@@ -703,7 +714,9 @@ function drainPower(S: NightState, dt: number) {
     if (S.power <= 0) {
       S.out = true;
       S.restart = 0;
+      const jam = S.doors.jam; // the power does not get Greg out of a doorway
       S.doors = OPEN();
+      if (jam !== undefined) S.doors.jam = jam;
       emit(S, 'out');
     }
   }
@@ -1285,6 +1298,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
   if (m.st === 'stun') {
     b.timer -= dt;
     if (b.timer > 0) return;
+    popFree(sim, S, m); // Greg wedged in a doorway backs out of it first
     m.st = 'roam';
     b.dest = null;
     b.home = false;
@@ -1300,6 +1314,7 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
       m.st = 'charge';
       b.timer = CHARGE_TIME;
       b.dir = { x: Math.sin(m.yaw), z: Math.cos(m.yaw) };
+      onCharge(sim, S, tp);
     }
     return;
   }
