@@ -261,7 +261,7 @@ The web game plays in a WebXR headset (it is built for a Meta Quest 3S): open th
 The controls are in `pollVR` in `player.ts`:
 
 - Left stick walks, where the head faces. Left grip, or the stick pressed, runs. X raises the phone, which is in the left hand, and Y zooms its map.
-- Right stick turns, 30 degrees at a push; pressed, it measures the player's height again. Right trigger is use, on whatever is in reach in front of the head or where the right hand points. A is the torch and B throws the Mini Biggs.
+- Right stick turns, 30 degrees at a push; pressed, it measures the player's height again. Pushed up or down while reading a paper, it scrolls the paper. Right trigger is use, on whatever is in reach in front of the head or where the right hand points. A is the torch and B throws the Mini Biggs.
 - The torch is in the right hand and points where the hand does. With it on, the direction the room is told (`p`) is the beam's, not the head's, since that is what the mascots answer to (`beamOn`).
 - Flat on the floor, A calls out and B looks through the next teammate. With hands in a breaker box the right hand points at a part or the left stick chooses one, the trigger works it and B lets go. At the camera desk the left stick moves to the camera of the next room that way, and the trigger or B gets up.
 
@@ -272,6 +272,9 @@ What is drawn differently:
 - The catch (`scare.ts`) does not drag the camera, which is the player's head. It is a cut through black to in front of the mascot's face, and another to the floor.
 - The locker's slats are a drum round the head (`slats.ts`), not a pattern on the picture.
 - The HUD, the fault minigames and the cards between nights are HTML, which a headset does not show. `three/vr/` has their headset versions, drawn on canvases in the scene. A fault's panel opens straight in front of the head and is drawn over whatever is there.
+- The headset's card between nights (`vr/hud.ts`) prints the stub as text: the night's lines, net pay, what the grade went by, the grade and the awards, or on Shift over the run's total (no strip). A is this guard's ready vote, B takes a vote back, and B held for a second abandons the run. Shift over keeps the building drawn under the card while a headset is on (`main.ts`), since hiding the floor ends the session.
+- A paper held up to read (the log page, the fax, the board) is `vr/paper.ts`: each kind drawn on a canvas from the same words as `paper.ts`, on a sheet held below the eye that turns after the head's yaw as the floating panel does.
+- The ending films (`film.ts`) play in a cinema: each reel frame is drawn from the film's camera into a render target with the headset off for that render, and shown on a screen hung in front of the player in the dark. The screen is drawn every headset frame, so the head stays tracked while the picture moves at the film's 15 frames a second. Holding A, B or the trigger skips it, as holding Space does on the page, with the hint and its bar under the screen.
 - At the camera desk the frame is still the player's own eyes, so `cams.ts` draws the feed (`shoot`) onto a monitor hung in front of them, in a dark that hides the building, which is being drawn as the camera sees it. Anything the headset adds to the scene is marked `userData.headset` and left out of the feed.
 
 Add `?vremu` to the URL to work on any of this without a headset on: `vremu.ts` installs Meta's WebXR emulation runtime (`iwer`) as `navigator.xr`, Enter VR appears in a desktop browser, and both eyes are drawn side by side. The device is `window.xrDevice` (the head and each controller's `position` and `quaternion`, `updateButtonValue('trigger', 1)`, `updateAxes('thumbstick', x, y)`).
