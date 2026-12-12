@@ -94,7 +94,7 @@ function create() {
   const cams = createCams(scene, root, player, vr); // the booth's cameras, and the frame while a guard watches them
   const slats = createSlats(scene, camera); // the locker doors, drawn behind the hands
   const lurk = createLurk(scene); // the tell on the locker Biggs is in
-  const film = createFilm(post, root); // the run's ending, which takes over the picture
+  const film = createFilm(post, root, renderer, vr); // the run's ending, which takes over the picture
   let last = performance.now(),
     lastT = 1e9,
     lastNight = 0,
