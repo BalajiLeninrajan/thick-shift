@@ -72,6 +72,7 @@ import {
   TOY_BOX,
   walkable,
 } from './map.ts';
+import { knockFrame } from './month.ts';
 import type {
   Action,
   Brain,
@@ -604,11 +605,12 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
 
 // Back to night 1 with the run's counts and stubs cleared.
 // What a run carries from night to night, as a new run starts it. A channel's save keeps the same (packages/game/worker).
-// A run with no S.thick has every guard at normal (thick.ts).
-export type RunSave = Pick<NightState, 'run' | 'deaths' | 'papers' | 'pinned' | 'thick'>;
+// A run with no S.thick has every guard at normal (thick.ts), and one with no S.month no employee of the month (month.ts).
+export type RunSave = Pick<NightState, 'run' | 'deaths' | 'papers' | 'pinned' | 'thick' | 'month'>;
 export const newRun = (): RunSave => ({ run: [], deaths: 0, papers: [], pinned: [] });
 export function restartFloor(sim: Sim, S: State): void {
   delete S.thick;
+  delete S.month;
   Object.assign(S, newRun());
   startFloorNight(sim, S, 1);
 }
@@ -1010,6 +1012,7 @@ function flatten(sim: Sim, S: NightState, p: Guard, m: Mascot, b: Brain) {
   Object.assign(p, { flat: true, on: false, ph: false, flatBy: m.i, act: '', hid: -1 });
   dropPage(S, p);
   emit(S, 'flat', { id: p.id, by: m.i, x: p.x, z: p.z });
+  knockFrame(S, p.id); // employee of the month's picture, if it is theirs
   p.bat *= FLAT_BAT;
   // It does not sit on what it caught or wait there for whoever comes to peel them up. It goes back to wandering,
   // somewhere else first, and it still comes for any guard it sees on the way.

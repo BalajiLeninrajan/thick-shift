@@ -11,7 +11,7 @@ exports[`crew nights > crew of 2 competent n2, seed 1 1`] = `
   "outcome": "dead",
   "peels": 2,
   "power": "0.000",
-  "stateDigest": "514ac5d894dbcd52",
+  "stateDigest": "d79e554d7e050b2b",
   "t": "356.000",
   "ticks": 3560,
 }
@@ -28,7 +28,7 @@ exports[`crew nights > crew of 3 competent n4, seed 1 1`] = `
   "outcome": "dead",
   "peels": 1,
   "power": "52.202",
-  "stateDigest": "adac2311357f97ae",
+  "stateDigest": "5a22781d45d217cc",
   "t": "189.400",
   "ticks": 1894,
 }

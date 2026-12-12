@@ -7,6 +7,7 @@ export * from './dressing.ts';
 export * from './encounters.ts';
 export * from './ending.ts';
 export * from './map.ts';
+export * from './month.ts';
 export * from './pay.ts';
 export * from './random.ts';
 export * from './session.ts';
