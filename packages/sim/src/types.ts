@@ -230,6 +230,7 @@ export interface NightState extends LobbyState {
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
   thick?: Record<string, number>; // how many steps thicker each guard is, by id, for the whole run (thick.ts)
+  month?: Month; // the guard best on the last few nights in a row, for the whole run (month.ts)
   // The encounters (encounters.ts).
   boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
   locked: number; // S.t until which its handle will not turn, after it overheated
@@ -238,6 +239,14 @@ export interface NightState extends LobbyState {
   ending?: Ending; // how the run ended, once S.phase is 'won'
 }
 export type Ending = 'fire' | 'flowers';
+// Employee of the month (month.ts): the guard best on the last `nights` nights in a row, by id and name, and whether
+// their picture hangs crooked this night.
+export interface Month {
+  id: string;
+  name: string;
+  nights: number;
+  crooked?: boolean;
+}
 // A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
 // it is taped to, which it goes round with; then x and z are only where it started.
 export interface Paper extends Point {

@@ -46,6 +46,7 @@ packages/sim/           the simulation as plain TypeScript, with no DOM and no t
   src/ending.ts         how a run ends at 6 AM on the last night: the true ending, or the fire
   src/par.ts            the grade cutoffs and par by night and crew size, written by the balance harness
   src/thick.ts          how much thicker each guard is after the crew's good nights
+  src/month.ts          each night's best guard, and the employee of the month on the booth wall
   src/stats.ts          the shapes of the counts and results, shared with the player records; types and constants
   src/check.ts          defined() and assert(), for a value that is there by construction
   src/random.ts         the seeded random numbers
@@ -129,6 +130,12 @@ A run's total (`runResult`) adds every attempt's net, par and cutoffs, so a retr
 ## Thick guards
 
 A crew that is paid well eats well (`thick.ts`). As each night closes, its grade sets every guard's girth for the rest of the run. After an A or an S every guard in the room at the end is one step thicker, up to four steps (`THICK`). A D or an F puts everyone back to normal, a B or a C leaves everyone as they are, and a dev night changes nothing. A failed night is graded like any other, so it is usually an F. `S.thick` keeps the steps by guard id for the whole run, and a channel's save carries it (`RunSave`). A guard it has no entry for is normal: everyone in a new run or a room saved before thick guards, and anyone who joins after the good nights. Each step draws a guard 8% wider and deeper at the same height (`guard.ts`), and the hand round your own phone 4% (`phone.ts`). Nothing in the sim reads it. A guard's collision radius (`PLAYER_R`) is the same at four steps as at none, so balance does not move. Under the stub's awards, each guard the night made thicker gets "Uniform let out a size." (`thicker` on the `NightResult`).
+
+## Employee of the month
+
+In a crew of two or more, each night has a best guard (`bestOf` in `month.ts`): the one who fixed the most faults, with fewer flattenings breaking a tie. A guard who left before the end is not in the running, and a night where nobody fixed a fault, or two guards tie on both, has no best. Failed nights count like won ones, and a dev night leaves the streak as it was. `S.month` is the best guard's id and name and how many nights in a row they have been best. Once that is two (`MONTH`), the booth's front wall has their picture for the next night, and for every night after that the streak goes on (`framed`). Someone else best starts the count again for them, and a night with no best, or played by a guard alone, ends it. If the guard on the wall is flattened during the night, the frame hangs crooked (`knockFrame`, from `flatten` in `sim.ts`) until the night ends (`monthEnds`, from `closeNight`). The streak lasts the run, and a channel's save carries it like `S.thick`. Nothing in the sim reads it.
+
+`three/world/frame.ts` draws it: a black plastic frame on one nail above the monitors, right of the wall map, in front of a guard at the desk. The certificate inside is a canvas: "EMPLOYEE OF THE MONTH" over a passport photo of a guard in uniform, drawn as thick as that guard is, and the name on a gold sticker. Flattening its guard swings it over on the nail, and a new night hangs it straight again.
 
 ## The rules
 
