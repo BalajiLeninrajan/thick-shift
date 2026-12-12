@@ -22,17 +22,21 @@
 //   conga      Three mascots hunting one guard in single file, each within CONGA.gap metres of the one ahead and
 //              facing the same way. The building's PA hums for CONGA.lead seconds, then plays a conga until the line
 //              breaks, for CONGA.least seconds at the least. The rules do not change.
+//   budget     A night won with an S, with no dev cheat, and a night after it. The next night's fax congratulates the
+//              crew and says the lights are cut to save costs, and every room's lamps are drawn at BUDGET.lights for
+//              that night alone. Only the picture changes.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
 //
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
-import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
+import { BIGGS, DOORS, FINAL_NIGHT, FLAN, GREG } from './config.ts';
 import { angDiff, BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
 import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
+import type { NightResult } from './stats.ts';
 import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'conga'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'conga', 'budget'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
@@ -40,6 +44,7 @@ const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 export const ENCOUNTER_STATE = { boil: 0, locked: 0, ring: -1, conga: -1 };
 export function adoptEncounters(S: NightState): void {
   for (const k of Object.keys(ENCOUNTER_STATE) as (keyof typeof ENCOUNTER_STATE)[]) S[k] ??= ENCOUNTER_STATE[k];
+  S.budget ??= false; // set as each night starts (budgetNight), so not in ENCOUNTER_STATE
 }
 
 // What the encounters keep between steps that nobody else needs. It lives on the Sim, made the first time it is
@@ -271,6 +276,28 @@ function conga(sim: Sim, S: NightState, dt: number) {
   }
 }
 
+/* ---------- budget ---------- */
+
+// lights: how bright the lamps are drawn on a night head office has cut them. Only the clients use it
+// (world/light.ts): the sim's own light (darkRoom), and every rule that reads it, is the same either way.
+export const BUDGET = { lights: 0.8 };
+
+// A night's result that cuts the next night's lights: won with an S and no dev cheat, with a night after it.
+const earnsCut = (S: NightState, r: NightResult): boolean => live(S, 'budget') && r.outcome === 'win' && r.grade === 'S' && !r.dev && r.night < FINAL_NIGHT;
+
+// A night has just been won and closed (stepFloor). The budget event says head office has cut the next one.
+export function onWin(S: NightState): void {
+  const r = S.run.at(-1);
+  if (r && earnsCut(S, r)) emit(S, 'budget', { night: r.night + 1 });
+}
+// A night is starting (startFloorNight). Its lights are cut if the last thing the crew played was the night before
+// it, and that earned it. So the cut lasts one night: the night after has its own last result, and a try at the same
+// night after everyone went flat follows a lost night.
+export function budgetNight(S: NightState): void {
+  const r = S.run.at(-1);
+  S.budget = !!r && r.night === S.night - 1 && earnsCut(S, r);
+}
+
 /* ---------- the dev menu ---------- */
 
 // Encounter e now, whatever its trigger and even switched off, at the breaker box or mascot nearest guard p.
@@ -287,5 +314,8 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     S.conga = S.t - CONGA.lead; // straight to the tune, for CONGA.least
     memory(sim).line = p.id;
     emit(S, 'conga', { id: p.id });
+  } else if (e === 'budget') {
+    S.budget = true; // this night, not the next
+    emit(S, 'budget', { night: S.night });
   } else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
 }

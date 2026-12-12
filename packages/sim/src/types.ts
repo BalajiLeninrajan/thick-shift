@@ -141,7 +141,7 @@ export interface Dev {
 
 // The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
 // that marks it, and the lore memos name them, so they stay as they are.
-export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'conga';
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'conga' | 'budget';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -185,6 +185,7 @@ export interface EventData {
   lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
   party: undefined; // the Stage feed shows the party, for whoever is watching it
   conga: { id: string }; // the PA started the conga, for three mascots in single file after guard id
+  budget: { night: number }; // head office cut night `night`'s lights to save costs, after an S the night before
   fire: undefined; // 6 AM on the last night, and the breaker boxes start going (ending.ts)
   end: { how: Ending }; // the run is over
 }
@@ -235,6 +236,7 @@ export interface NightState extends LobbyState {
   locked: number; // S.t until which its handle will not turn, after it overheated
   ring: number; // S.t of the booth phone's next ring while it rings, or -1
   conga: number; // S.t three mascots fell into single file and the PA came on (congaAt in encounters.ts), or -1
+  budget: boolean; // head office has cut this night's lights to save costs (BUDGET in encounters.ts)
   burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
   ending?: Ending; // how the run ended, once S.phase is 'won'
 }

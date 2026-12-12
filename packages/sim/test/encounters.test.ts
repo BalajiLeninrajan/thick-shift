@@ -7,7 +7,7 @@ import { boilAt, CONGA, congaAt, OVERHEAT, PHONE, SQUEAK } from '../src/encounte
 import { BOXES, DESK, GENERATOR, REST, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
-import { actFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
+import { actFloor, adoptFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
 import type { DoorKey, Encounter, EventType, GuardAct, NightState, SimEvent } from '../src/types.ts';
 import { eventsSince } from './nights.ts';
 
@@ -402,5 +402,71 @@ describe('conga on the PA', () => {
     off(e.S, 'conga');
     expect(step(e.sim, e.S, e.now, 30, 'conga')).toBe(0);
     expect(e.S.conga).toBe(-1);
+  });
+});
+
+describe('budget cut', () => {
+  // Play the night S is on to 6 AM, from half a second before. paid: breaker boxes fixed, at RATE.fixed each, enough
+  // for an S on night 1 or 2 alone.
+  function dawn(sim: Sim, S: NightState, now: { ms: number }, paid = 0): number {
+    defined(S.tally.guards.g0, "g0's counts").fixed = paid;
+    S.t = 6 * F.HOUR - 0.5;
+    return step(sim, S, now, 10, 'budget');
+  }
+
+  it('cuts the lights for the night after a night won with an S, and that night alone', () => {
+    const { sim, S, now } = start();
+    expect(S.budget).toBe(false);
+    expect(dawn(sim, S, now, 30)).toBe(1);
+    expect(S.run.at(-1)).toMatchObject({ outcome: 'win', grade: 'S', dev: false });
+    expect(S.evs.findLast(e => e.type === 'budget')?.x).toEqual({ night: 2 });
+    startFloorNight(sim, S, 2);
+    expect(S.budget).toBe(true);
+    // Night 2 won, but not with an S: night 3 has its lights back.
+    expect(dawn(sim, S, now)).toBe(0);
+    expect(S.run.at(-1)?.grade).not.toBe('S');
+    startFloorNight(sim, S, 3);
+    expect(S.budget).toBe(false);
+  });
+
+  it('ends with the night it was for: a try again after everyone went flat has the lights back', () => {
+    const { sim, S, now } = start();
+    dawn(sim, S, now, 30);
+    startFloorNight(sim, S, 2);
+    expect(S.budget).toBe(true);
+    defined(S.players[0], 'g0').flat = true;
+    step(sim, S, now, 1, 'budget');
+    expect(S.phase).toBe('dead');
+    startFloorNight(sim, S, 2);
+    expect(S.budget).toBe(false);
+  });
+
+  it('is kept through a night picked up from S alone, and a night saved before it has none', () => {
+    const { sim, S, now } = start();
+    dawn(sim, S, now, 30);
+    startFloorNight(sim, S, 2);
+    adoptFloor(newSim({ rng: seeded(2), now: now.ms }), S, now.ms);
+    expect(S.budget).toBe(true);
+    Reflect.deleteProperty(S, 'budget');
+    adoptFloor(newSim({ rng: seeded(2), now: now.ms }), S, now.ms);
+    expect(S.budget).toBe(false);
+  });
+
+  it('does not cut after a win without an S, a dev night, or switched off', () => {
+    const a = start();
+    expect(dawn(a.sim, a.S, a.now)).toBe(0);
+    startFloorNight(a.sim, a.S, 2);
+    expect(a.S.budget).toBe(false);
+    const b = start();
+    b.S.dev = { ...DEV_OFF, god: true };
+    expect(dawn(b.sim, b.S, b.now, 30)).toBe(0);
+    expect(b.S.run.at(-1)).toMatchObject({ grade: 'S', dev: true });
+    startFloorNight(b.sim, b.S, 2);
+    expect(b.S.budget).toBe(false);
+    const c = start();
+    off(c.S, 'budget');
+    expect(dawn(c.sim, c.S, c.now, 30)).toBe(0);
+    startFloorNight(c.sim, c.S, 2);
+    expect(c.S.budget).toBe(false);
   });
 });

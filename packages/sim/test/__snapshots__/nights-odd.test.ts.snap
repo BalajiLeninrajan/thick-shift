@@ -11,7 +11,7 @@ exports[`odd nights > empty building x2 n1, seed 1 1`] = `
   "outcome": "win",
   "peels": 0,
   "power": "63.214",
-  "stateDigest": "79d385bedce5b79c",
+  "stateDigest": "bd8bdfb550bc3aee",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -28,7 +28,7 @@ exports[`odd nights > x1 sit in a locker all night n1, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "8dc6496fc999187d",
+  "stateDigest": "9344c82a9f65df1e",
   "t": "239.700",
   "ticks": 2397,
 }
@@ -45,7 +45,7 @@ exports[`odd nights > x4 camp the charger n3, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "51.722",
-  "stateDigest": "86d323a210fd9241",
+  "stateDigest": "5a6d0fbe7f0f6ae7",
   "t": "53.700",
   "ticks": 537,
 }
@@ -62,7 +62,7 @@ exports[`odd nights > x4 sit in the ducts n1, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "94.684",
-  "stateDigest": "f31caa037dd6df82",
+  "stateDigest": "b6b2b4523efdddcb",
   "t": "84.900",
   "ticks": 849,
 }
@@ -79,7 +79,7 @@ exports[`odd nights > x4 turtle, toys at the doors n1, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "de400aaac7e757a3",
+  "stateDigest": "54dc7d98c7f006f9",
   "t": "190.800",
   "ticks": 1908,
 }
@@ -96,7 +96,7 @@ exports[`odd nights > x4 turtle: doors shut, nobody moves n3, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "e0be34de81178f75",
+  "stateDigest": "c9d082ac2630198e",
   "t": "166.200",
   "ticks": 1662,
 }
