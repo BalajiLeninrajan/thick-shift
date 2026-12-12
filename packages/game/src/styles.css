@@ -568,15 +568,10 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
 .ts-board.is-empty p { margin: 0; font: 500 26px/1.2 var(--hand); color: #d9cfb4; text-align: center; }
 .ts-pin { position: relative; transform: rotate(var(--tilt)); filter: drop-shadow(0 5px 8px rgb(0 0 0 / .6)); }
 .ts-pin .ts-p { filter: sepia(.35) saturate(.8) brightness(.82); }
-/* Grime: darker toward the edges, and now and then a mug ring. Over the paper, under the pin. */
+/* Grime: darker toward the edges. Over the paper, under the pin. */
 .ts-pin::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply;
   background: radial-gradient(ellipse at 50% 45%, transparent 50%, rgb(90 60 25 / .35));
-}
-.ts-pin:nth-child(4n + 2)::after {
-  background:
-    radial-gradient(circle at 72% 68%, transparent 30px, rgb(110 70 30 / .35) 31px 34px, transparent 36px),
-    radial-gradient(ellipse at 50% 45%, transparent 50%, rgb(90 60 25 / .35));
 }
 .ts-pin::before { content: ""; position: absolute; z-index: 2; top: -9px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8a7a, #b3261e 60%, #6e140e); box-shadow: 0 3px 4px rgb(0 0 0 / .45); }
 .ts-pin .ts-p { transform: none; }
