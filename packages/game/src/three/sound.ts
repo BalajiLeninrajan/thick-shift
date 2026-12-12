@@ -705,6 +705,16 @@ export function createSound() {
         for (let k = 0; k < 4; k++) tone([523, 523, 587, 523][k] ?? 523, 0.14, 'square', 0.03, { at: 0.35 + k * 0.16 });
       });
     },
+    // Greg's charge into the vending machine: the crash already sounded, so this is what it shook loose. A thunk inside,
+    // the packet landing in the tray, and its rustle as it slides out onto the floor (actors/crisps.ts keeps time).
+    snack(x: EventData['snack'], S: State, r: Rig): void {
+      at(r, S, { x: x.x0, z: x.z0 }, () => {
+        sample('knock1', { rate: 0.7, gain: 0.6, at: 0.05 }) || tone(90, 0.1, 'square', 0.2, { to: 50, at: 0.05 });
+        noise(0.08, 0.3, { band: 900, q: 1, at: 0.25 });
+        crinkle(1.5);
+        noise(0.25, 0.15, { band: 4500, q: 0.8, at: 0.6 });
+      });
+    },
     // A torch dying on a mascot. Its breath stops dead, and the guard whose torch it was gets a hit.
     lastlight(x: EventData['lastlight'], _S: State, r: Rig): void {
       r.mascots[x.i].held = 1.2;
@@ -937,6 +947,36 @@ export function createSound() {
     if (thrown.size > 32) thrown = new Set(list.map(t => t.id));
   }
 
+  // A guard treading on a packet of crisps Greg knocked out of the vending machine (snack): a crinkle, once each time
+  // a foot comes onto it. Yours is at your ears. underfoot: `${guard id} ${packet}` for each guard on one.
+  const STEP_ON = 0.25; // metres from a guard's middle to a packet's that counts as on it
+  let underfoot = new Set<string>();
+  const crinkle = (level: number): void => {
+    noise(0.18, 0.12 * level, { band: rnd(3500, 5500), q: 0.9 });
+    noise(0.1, 0.08 * level, { band: rnd(6000, 8000), q: 1.5, at: rnd(0.05, 0.1) });
+  };
+  function crisps(S: State, me: Me, r: Rig): void {
+    const list = S.crisps;
+    if (!list?.length) {
+      underfoot.clear();
+      return;
+    }
+    const now = new Set<string>();
+    for (const p of S.players) {
+      if (!isPlaced(p) || p.flat || (p.hid ?? -1) >= 0) continue;
+      const foot = mine(p.id) ? me : p;
+      for (const [i, c] of list.entries()) {
+        if (S.t < c.at + 1 || dist(foot, c) > STEP_ON) continue; // still on its way out of the machine
+        const key = `${p.id} ${i}`;
+        now.add(key);
+        if (underfoot.has(key)) continue;
+        if (mine(p.id)) crinkle(1);
+        else if (voices() < BUSY) at(r, S, c, () => crinkle(2));
+      }
+    }
+    underfoot = now;
+  }
+
   // An open fault spits and crackles, now and then, from its box.
   // wait: seconds to its box's next crackle.
   const crackles = BOXES.map(box => ({ box, wait: 0 }));
@@ -1073,6 +1113,7 @@ export function createSound() {
       building(S, dt, r);
       faults(S, dt, r);
       throws(S, r);
+      crisps(S, me, r);
       for (const m of S.m) mascot(S, m, r.mascots[m.i], dt);
       rush(S, r, dt);
       otherGuards(S, r);

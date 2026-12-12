@@ -9,6 +9,7 @@
 //   hands.ts   your own torch, held in view
 //   phone.ts   your own phone, held in view, with the minimap (app.ts makes it)
 //   plush.ts   the Mini Biggs guards throw, in the air and singing on the floor
+//   crisps.ts  packets Greg knocks out of the Snack Bar's vending machine
 
 import { isPlaced } from '@thick-shift/sim/check';
 import { GREG, perMascot } from '@thick-shift/sim/config';
@@ -17,6 +18,7 @@ import type { SimEvent, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { game } from '../state';
 import type { Me } from '../types';
+import { createCrisps } from './actors/crisps';
 import { Guard } from './actors/guard';
 import { createHands } from './actors/hands';
 import { Mascot } from './actors/mascot';
@@ -52,7 +54,8 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
   const guards = new Map<string, Guard>(),
     scare = createScare(camera, renderer.domElement),
     hands = createHands(camera),
-    plush = createPlush(scene);
+    plush = createPlush(scene),
+    crisps = createCrisps(scene);
   const view: View = { x: 0, y: 0, z: 0, id: '', flat: false, watch: null, third: false, cam: false, frustum: new THREE.Frustum() },
     viewProj = new THREE.Matrix4();
   let lights: THREE.SpotLight[] | null = null; // made when the first other guard turns up, so a guard alone pays for none
@@ -92,6 +95,7 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     reset(): void {
       scare.stop();
       plush.reset();
+      crisps.reset();
       for (const m of mascots) m.reset();
     },
     // Every new event in S.evs comes through here.
@@ -151,6 +155,7 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       if (gone) relist();
       if (guards.size || lights) lendLights();
       plush.sync(S, view);
+      crisps.sync(S, view);
       scare.update(me, dt, torch);
       hands.update(me, dt, scare.active);
     },

@@ -27,6 +27,7 @@ const ENCOUNTER_NAME: Record<Encounter, string> = {
   squeak: 'Squeaky step (the nearest mascot)',
   lastlight: 'Last light (the nearest mascot)',
   party: 'Party on the Stage feed (watch it)',
+  snack: 'Snack drop (the Snack Bar machine)',
 };
 // The buttons: the dev command each sends, and its label. Each does nothing outside a night.
 const ACTIONS: [DevDo, string][] = [

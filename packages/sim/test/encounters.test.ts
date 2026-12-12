@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
-import { boilAt, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
-import { BOXES, DESK, GENERATOR, REST, spawnPoint } from '../src/map.ts';
+import { boilAt, OVERHEAT, PHONE, SNACK, SQUEAK } from '../src/encounters.ts';
+import { BOXES, DESK, GENERATOR, PLAYER_R, REST, spawnPoint, walkable } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
 import { actFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
@@ -337,5 +337,63 @@ describe('party on the Stage feed', () => {
     expect(step(b.sim, b.S, b.now, 10, 'party')).toBe(0);
     const c = desk(true, '');
     expect(step(c.sim, c.S, c.now, 10, 'party')).toBe(0);
+  });
+});
+
+describe('snack drop', () => {
+  // The Snack Bar's vending machine stands against the east wall at (30.5, 29), its front facing west. Greg charging
+  // east at it from 3 metres off, `dz` metres south of its middle.
+  function charge(dz: number) {
+    const night = start();
+    const { sim, S } = night;
+    const m = defined(S.m[GREG], 'Greg'),
+      b = brainOf(sim, GREG);
+    put(sim, S, spawnPoint(0));
+    Object.assign(m, { x: 26.5, z: 29 + dz, yaw: Math.PI / 2, st: 'charge' });
+    Object.assign(b, { woke: true, dir: { x: 1, z: 0 }, timer: 2.4 });
+    return night;
+  }
+
+  it('drops a packet into the tray and onto the floor in front of the machine, and it stays there', () => {
+    const { sim, S, now } = charge(0.3);
+    expect(step(sim, S, now, 15, 'snack')).toBe(1);
+    const c = defined(S.crisps?.[0], 'the packet');
+    expect(c.x0).toBeCloseTo(30.12, 2);
+    expect(c.x).toBeLessThan(c.x0);
+    expect(walkable(c.x, c.z, PLAYER_R)).toBe(true);
+    // Nothing on the floor touches it: a guard standing on it leaves it there.
+    put(sim, S, c);
+    step(sim, S, now, 50, 'snack');
+    expect(S.crisps).toEqual([c]);
+  });
+
+  it('runs out after SNACK.stock packets, each on its own bit of floor', () => {
+    const { sim, S, now } = charge(0);
+    for (let k = 0; k < SNACK.stock + 2; k++) {
+      Object.assign(defined(S.m[GREG], 'Greg'), { x: 26.5, z: 29, yaw: Math.PI / 2, st: 'charge' });
+      Object.assign(brainOf(sim, GREG), { dir: { x: 1, z: 0 }, timer: 2.4 });
+      step(sim, S, now, 15, 'snack');
+    }
+    const list = S.crisps ?? [];
+    expect(list).toHaveLength(SNACK.stock);
+    for (const [i, a] of list.entries()) for (const c of list.slice(i + 1)) expect(Math.hypot(a.x - c.x, a.z - c.z)).toBeGreaterThan(0.2);
+  });
+
+  it('does not drop one for a charge into the wall beside the machine, or switched off', () => {
+    const a = charge(-2);
+    expect(step(a.sim, a.S, a.now, 15, 'crash')).toBe(1);
+    expect(defined(a.S.m[GREG], 'Greg').x).toBeGreaterThan(30); // at the wall, past the machine's front
+    expect(a.S.crisps).toBeUndefined();
+    const b = charge(0.3);
+    off(b.S, 'snack');
+    expect(step(b.sim, b.S, b.now, 15, 'snack')).toBe(0);
+    expect(b.S.crisps).toBeUndefined();
+  });
+
+  it('sweeps the floor for the next night', () => {
+    const { sim, S, now } = charge(0.3);
+    step(sim, S, now, 15, 'snack');
+    startFloorNight(sim, S, 2);
+    expect(S.crisps).toBeUndefined();
   });
 });

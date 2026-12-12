@@ -548,6 +548,7 @@ export function startFloorNight(sim: Sim, state: State, n: number): asserts stat
   S.batN = Math.min(spots.length, 3 + all.length); // the night's batteries, lying about or due back
   S.bats = spots.slice(0, S.batN);
   S.toys = [];
+  delete S.crisps;
   S.toyId = 0;
   S.toyBox = TOY.box;
   sim.batTimers = [];
