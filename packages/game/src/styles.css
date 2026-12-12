@@ -689,6 +689,8 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
   transform: none; pointer-events: auto; touch-action: pan-y;
 }
 .ts-fhud[data-touch="true"] .ts-f-paper:has(.ts-board) { max-width: 980px; }
+/* A photo held up alone fits the height, frame and all, with no need to scroll. */
+.ts-fhud[data-touch="true"] .ts-f-paper > .ts-p-polaroid { width: min(100%, calc(100cqh - 160px)); margin-inline: auto; }
 .ts-fhud[data-touch="true"] .ts-board { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 26px 14px; padding: 28px 14px 32px; border-width: 10px; }
 .ts-t-btn[aria-pressed="true"] { border-color: var(--yellow); color: var(--yellow); }
 .ts-t-use.is-ready { border-color: var(--yellow); }
