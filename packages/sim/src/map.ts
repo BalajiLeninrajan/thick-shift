@@ -334,7 +334,8 @@ export const OBSTACLES: readonly Rect[] = obstacles(GENERATOR);
 
 /* ---------- standing and seeing ---------- */
 
-const shutDoor = (d: Doorway, doors?: Doors | null) => d.key && doors?.[d.key];
+// A booth door that is shut, or the doorway Greg is wedged in (Doors.jam).
+const shutDoor = (d: Doorway, doors?: Doors | null) => (d.key && doors?.[d.key]) || (doors?.jam !== undefined && DOORWAYS[doors.jam] === d);
 
 // The obstacles sorted into two-metre squares of floor, so walkable() only asks about the few near its point.
 // Each is filed under every square within a metre of it, which covers any radius walkable() is asked about.
@@ -471,7 +472,7 @@ const NEAR_STEP = 0.15,
 let ring: [number, number][] | null = null;
 let lastNear: { x: number; z: number; r: number; doors: string; ducts: boolean; at: Point | undefined } | null = null;
 export function standNear(x: number, z: number, r: number, doors?: Doors | null, ducts = true): Point | undefined {
-  const shut = doors ? `${+doors.L}${+doors.V}${+doors.R}` : '';
+  const shut = doors ? `${+doors.L}${+doors.V}${+doors.R}${doors.jam ?? ''}` : '';
   // Every mascot after the same guard asks the same thing, and asks again each time it thinks.
   if (lastNear && lastNear.x === x && lastNear.z === z && lastNear.r === r && lastNear.doors === shut && lastNear.ducts === ducts) return lastNear.at;
   if (!ring) {

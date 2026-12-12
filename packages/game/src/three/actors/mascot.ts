@@ -7,7 +7,7 @@
 import { lightsF } from '@thick-shift/sim';
 import { isPlaced } from '@thick-shift/sim/check';
 import type { MascotKind } from '@thick-shift/sim/config';
-import { BIGGS, MASC } from '@thick-shift/sim/config';
+import { BIGGS, GREG, MASC } from '@thick-shift/sim/config';
 import { KEEPSAKES } from '@thick-shift/sim/log';
 import { angDiff, dist, EYE, glimpses, MASCOT_R, walkable } from '@thick-shift/sim/map';
 import type { MascotIndex, MascotState, Mascot as SimMascot, State } from '@thick-shift/sim/types';
@@ -101,6 +101,28 @@ function scuttle(a: Mascot, rig: Rig, g: Gait, wk: number, dt: number): void {
   const fling = 0.9 * wk;
   lag(rig.neck, (hash(n + 8) - 0.5) * fling * 0.5 + Math.sin(a.t * 1.1) * 0.05, (hash(n + 9) - 0.5) * fling * 0.5, dt, 70, 3, 0.35);
   lag(rig.head, (hash(n + 10) - 0.5) * fling + Math.sin(a.t * 1.3) * 0.08, (hash(n + 11) - 0.5) * fling, dt, 90, 3.5, 0.6);
+}
+
+// Greg wedged in a doorway frame: every limb kicks and scrabbles at the floor, out of step and fast, and the body
+// heaves against the jambs. RATE: kicks a second.
+const KICK = { rate: 6, leg: 0.7, arm: 0.45, heave: 0.08 };
+function kick(rig: Rig, t: number): void {
+  const k = t * KICK.rate * TAU;
+  for (const [j, [limb, low, amp]] of (
+    [
+      [rig.leg_L, rig.shin_L, KICK.leg],
+      [rig.leg_R, rig.shin_R, KICK.leg],
+      [rig.arm_L, rig.forearm_L, KICK.arm],
+      [rig.arm_R, rig.forearm_R, KICK.arm],
+    ] as const
+  ).entries()) {
+    const s = Math.sin(k * (1 + j * 0.13) + j * 1.9);
+    limb.rx += amp * s;
+    limb.rz += amp * 0.3 * Math.cos(k * 0.7 + j);
+    low.rx += amp * 0.8 * Math.max(0, -s);
+  }
+  rig.body.rz += KICK.heave * Math.sin(k * 0.5);
+  rig.body.py += KICK.heave * 0.4 * Math.abs(Math.sin(k * 0.5));
 }
 
 const SEEN_RANGE = 46; // metres: past this the fog has it anyway
@@ -227,6 +249,7 @@ export class Mascot {
   stare = 0;
   kRecoil = 0;
   kSpot = 0;
+  jammed = false; // Greg wedged in a doorway (stuck in the sim's encounters.ts): his legs kick until he pops out
   // The catch: where it stood and which way it turned to the guard, and how far it is held to each (0 to 1).
   hold = { x: 0, z: 0, yaw: 0, w: 0, v: 0, turn: 0 };
   // Waving at a security camera (CAM_WAVE): seconds left of it, its weight easing in and out, whether this spell on
@@ -419,7 +442,7 @@ export class Mascot {
     } // the light went off it
     if (st !== this.st) {
       if (st === 'charge') this.kLunge = 1;
-      if (st === 'stun' && this.st === 'charge' && this.cur.style.ahead) {
+      if (st === 'stun' && this.st === 'charge' && this.cur.style.ahead && S.doors.jam === undefined) {
         const k = this.knock,
           behind = clearAhead(tr.x, tr.z, tr.yaw + Math.PI, BOUNCE.back + MASCOT_R, S.doors);
         k.x = -Math.sin(tr.yaw);
@@ -439,6 +462,10 @@ export class Mascot {
       if (this.stare > 0) this.kFlare = Math.max(this.kFlare, 1.5);
       else this.kLunge = 1;
     }
+    // Wedged in a doorway he does not bounce off it. Popping out of it is a recoil.
+    const jammed = this.i === GREG && st === 'stun' && S.doors.jam !== undefined;
+    if (this.jammed && !jammed) this.kRecoil = 1;
+    this.jammed = jammed;
     this.kRecoil *= Math.exp(-dt * 2.5);
     this.kSpot *= decay;
 
@@ -628,6 +655,8 @@ export class Mascot {
         lag(rig.arm_R, tr.vf * 0.12 + Math.sin(this.t * 1.1 + 2) * 0.04, -tr.spin * 0.08, dt, 16, 2.5, 0.7);
       }
     }
+
+    if (this.jammed) kick(rig, this.t);
 
     /* gestures: the small things it does between everything else */
     const up = st === 'roam' || st === 'search' || st === 'hunt';

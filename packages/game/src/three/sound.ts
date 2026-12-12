@@ -715,6 +715,20 @@ export function createSound() {
         noise(0.25, 0.15, { band: 4500, q: 0.8, at: 0.6 });
       });
     },
+    // Greg wedged in a doorway: the frame groaning, then his hooves scrabbling at the floor while he is stuck (STUCK.time).
+    stuck(x: EventData['stuck'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        sample(pick('creak1', 'creak2'), { rate: 0.6, gain: 1 }) || tone(70, 0.6, 'sawtooth', 0.1, { to: 50 });
+        for (let k = 0; k < 14; k++) sample('knock2', { rate: rnd(0.5, 0.7), gain: 0.35, at: 0.3 + k * 0.26 + rnd(0, 0.08) });
+      });
+    },
+    // And popping back out of it: a thud and the frame letting go.
+    free(x: EventData['free'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        boom({ from: 70, to: 30, level: 0.7 });
+        sample('slam2', { rate: 0.6, gain: 0.6 }) || noise(0.3, 0.5, { band: 800 });
+      });
+    },
     // A torch dying on a mascot. Its breath stops dead, and the guard whose torch it was gets a hit.
     lastlight(x: EventData['lastlight'], _S: State, r: Rig): void {
       r.mascots[x.i].held = 1.2;
