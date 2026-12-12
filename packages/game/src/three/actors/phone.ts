@@ -99,6 +99,8 @@ export function createPhone(camera: THREE.Camera) {
   let up = 0,
     away = 0;
   return {
+    // Someone in the desk chair on this guard's map (chair in the sim's encounters.ts). now: milliseconds.
+    chair: map.chair,
     // me: player.ts's guard (ph, zoom, x, z, yaw, bob, flat). busy: the catch has the camera. now: milliseconds.
     update(S: State, me: Me, dt: number, now: number, busy: boolean): void {
       up += ((me.ph ? 1 : 0) - up) * Math.min(1, dt * 9);

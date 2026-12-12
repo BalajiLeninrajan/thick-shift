@@ -11,7 +11,7 @@
 //   plush.ts   the Mini Biggs guards throw, in the air and singing on the floor
 
 import { isPlaced } from '@thick-shift/sim/check';
-import { GREG, perMascot } from '@thick-shift/sim/config';
+import { FLAN, GREG, perMascot } from '@thick-shift/sim/config';
 import { dist, doorwayOf, rectMid } from '@thick-shift/sim/map';
 import type { SimEvent, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
@@ -110,7 +110,9 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       else if (e.type === 'spot') mascots[e.x.i].spotted();
       else if (e.type === 'lastlight')
         mascots[e.x.i].lastLight(); // a torch died on it: it stares, then comes
-      else if (e.type === 'check' || e.type === 'found') mascots[e.x.i].bang(); // the yank on the locker door
+      else if (e.type === 'check' || e.type === 'found')
+        mascots[e.x.i].bang(); // the yank on the locker door
+      else if (e.type === 'flanturn') mascots[FLAN].flanTurn(e.x.a, e.x.b); // frozen between two torches, her head snapping
     },
     // me, torch: player.ts's guard and its light. eye: what the frame is drawn from, the guard's camera or the security
     // camera they are watching (cams.ts). Call after player.update, which has put the camera where the guard is.
