@@ -354,27 +354,27 @@ describe('snack drop', () => {
     return night;
   }
 
-  it('drops a packet into the tray and onto the floor in front of the machine, and it stays there', () => {
+  it('drops a can into the tray and onto the floor in front of the machine, and it stays there', () => {
     const { sim, S, now } = charge(0.3);
     expect(step(sim, S, now, 15, 'snack')).toBe(1);
-    const c = defined(S.crisps?.[0], 'the packet');
+    const c = defined(S.cans?.[0], 'the can');
     expect(c.x0).toBeCloseTo(30.12, 2);
     expect(c.x).toBeLessThan(c.x0);
     expect(walkable(c.x, c.z, PLAYER_R)).toBe(true);
     // Nothing on the floor touches it: a guard standing on it leaves it there.
     put(sim, S, c);
     step(sim, S, now, 50, 'snack');
-    expect(S.crisps).toEqual([c]);
+    expect(S.cans).toEqual([c]);
   });
 
-  it('runs out after SNACK.stock packets, each on its own bit of floor', () => {
+  it('runs out after SNACK.stock cans, each on its own bit of floor', () => {
     const { sim, S, now } = charge(0);
     for (let k = 0; k < SNACK.stock + 2; k++) {
       Object.assign(defined(S.m[GREG], 'Greg'), { x: 26.5, z: 29, yaw: Math.PI / 2, st: 'charge' });
       Object.assign(brainOf(sim, GREG), { dir: { x: 1, z: 0 }, timer: 2.4 });
       step(sim, S, now, 15, 'snack');
     }
-    const list = S.crisps ?? [];
+    const list = S.cans ?? [];
     expect(list).toHaveLength(SNACK.stock);
     for (const [i, a] of list.entries()) for (const c of list.slice(i + 1)) expect(Math.hypot(a.x - c.x, a.z - c.z)).toBeGreaterThan(0.2);
   });
@@ -383,17 +383,17 @@ describe('snack drop', () => {
     const a = charge(-2);
     expect(step(a.sim, a.S, a.now, 15, 'crash')).toBe(1);
     expect(defined(a.S.m[GREG], 'Greg').x).toBeGreaterThan(30); // at the wall, past the machine's front
-    expect(a.S.crisps).toBeUndefined();
+    expect(a.S.cans).toBeUndefined();
     const b = charge(0.3);
     off(b.S, 'snack');
     expect(step(b.sim, b.S, b.now, 15, 'snack')).toBe(0);
-    expect(b.S.crisps).toBeUndefined();
+    expect(b.S.cans).toBeUndefined();
   });
 
   it('sweeps the floor for the next night', () => {
     const { sim, S, now } = charge(0.3);
     step(sim, S, now, 15, 'snack');
     startFloorNight(sim, S, 2);
-    expect(S.crisps).toBeUndefined();
+    expect(S.cans).toBeUndefined();
   });
 });

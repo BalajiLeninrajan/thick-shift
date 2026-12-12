@@ -706,13 +706,17 @@ export function createSound() {
       });
     },
     // Greg's charge into the vending machine: the crash already sounded, so this is what it shook loose. A thunk inside,
-    // the packet landing in the tray, and its rustle as it slides out onto the floor (actors/crisps.ts keeps time).
+    // the can clunking into the metal tray, and a short roll as it comes out over the flap and across the floor, its
+    // seam ticking slower as it stops (actors/can.ts keeps time).
     snack(x: EventData['snack'], S: State, r: Rig): void {
       at(r, S, { x: x.x0, z: x.z0 }, () => {
         sample('knock1', { rate: 0.7, gain: 0.6, at: 0.05 }) || tone(90, 0.1, 'square', 0.2, { to: 50, at: 0.05 });
-        noise(0.08, 0.3, { band: 900, q: 1, at: 0.25 });
-        crinkle(1.5);
-        noise(0.25, 0.15, { band: 4500, q: 0.8, at: 0.6 });
+        sample('sheet3', { rate: 0.8, gain: 0.55, at: 0.25 }) || noise(0.15, 0.4, { band: 1400, q: 3, at: 0.25 });
+        tone(140, 0.12, 'square', 0.12, { to: 70, at: 0.25 });
+        tone(1900, 0.2, 'triangle', 0.04, { at: 0.26 });
+        clank(0.8, 0.78);
+        noise(0.4, 0.06, { band: 1600, band2: 700, q: 3, at: 0.8 });
+        for (let k = 1; k <= 5; k++) tone(rnd(2200, 2800), 0.03, 'triangle', 0.015, { at: 0.8 + 0.4 * (1 - Math.sqrt(1 - k / 6)) });
       });
     },
     // A torch dying on a mascot. Its breath stops dead, and the guard whose torch it was gets a hit.
@@ -947,16 +951,18 @@ export function createSound() {
     if (thrown.size > 32) thrown = new Set(list.map(t => t.id));
   }
 
-  // A guard treading on a packet of crisps Greg knocked out of the vending machine (snack): a crinkle, once each time
-  // a foot comes onto it. Yours is at your ears. underfoot: `${guard id} ${packet}` for each guard on one.
-  const STEP_ON = 0.25; // metres from a guard's middle to a packet's that counts as on it
+  // A guard treading on a can Greg knocked out of the vending machine (snack): a tinny clank, once each time a foot
+  // comes onto it. Yours is at your ears. underfoot: `${guard id} ${can}` for each guard on one.
+  const STEP_ON = 0.25; // metres from a guard's middle to a can's that counts as on it
   let underfoot = new Set<string>();
-  const crinkle = (level: number): void => {
-    noise(0.18, 0.12 * level, { band: rnd(3500, 5500), q: 0.9 });
-    noise(0.1, 0.08 * level, { band: rnd(6000, 8000), q: 1.5, at: rnd(0.05, 0.1) });
+  // An empty-sounding can knocked against the floor. at: seconds from now.
+  const clank = (level: number, at = 0): void => {
+    tone(rnd(1700, 2100), 0.12, 'triangle', 0.04 * level, { at });
+    tone(rnd(3300, 3900), 0.07, 'sine', 0.025 * level, { at: at + 0.005 });
+    noise(0.05, 0.1 * level, { band: rnd(3000, 4500), q: 2, at });
   };
-  function crisps(S: State, me: Me, r: Rig): void {
-    const list = S.crisps;
+  function cans(S: State, me: Me, r: Rig): void {
+    const list = S.cans;
     if (!list?.length) {
       underfoot.clear();
       return;
@@ -970,8 +976,8 @@ export function createSound() {
         const key = `${p.id} ${i}`;
         now.add(key);
         if (underfoot.has(key)) continue;
-        if (mine(p.id)) crinkle(1);
-        else if (voices() < BUSY) at(r, S, c, () => crinkle(2));
+        if (mine(p.id)) clank(1);
+        else if (voices() < BUSY) at(r, S, c, () => clank(2));
       }
     }
     underfoot = now;
@@ -1113,7 +1119,7 @@ export function createSound() {
       building(S, dt, r);
       faults(S, dt, r);
       throws(S, r);
-      crisps(S, me, r);
+      cans(S, me, r);
       for (const m of S.m) mascot(S, m, r.mascots[m.i], dt);
       rush(S, r, dt);
       otherGuards(S, r);

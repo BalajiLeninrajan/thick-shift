@@ -19,8 +19,8 @@
 //              change: the clients draw its eyes flaring and it standing still a second before it catches up.
 //   party      3 AM striking with a guard at the camera desk and Biggs and Flan both off their marks on the stage.
 //              The Stage feed shows a birthday party for a second, to whoever is watching it.
-//   snack      Greg's charge ending in the Snack Bar's vending machine. A packet of crisps drops into the tray and
-//              falls out onto the floor, where it lies for the rest of the night. Only the picture changes.
+//   snack      Greg's charge ending in the Snack Bar's vending machine. A can of soda drops into the tray and
+//              rolls out onto the floor, where it lies for the rest of the night. Only the picture changes.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
@@ -31,7 +31,7 @@ import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
 import { DRESSING, footprint } from './dressing.ts';
 import { BOOTH, BOXES, DESK, dist, GENERATOR, hypot, MASCOT_R, REST, roomAt, walkable } from './map.ts';
 import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
-import type { Crisps, Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
+import type { Can, Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
 export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'snack'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
@@ -112,7 +112,7 @@ export function shortAhead(S: State, m: Mascot): number {
 // already old enough to have put its room's lights out, or one already open starts burning.
 export function onCrash(sim: Sim, S: NightState, m: Mascot): void {
   if (live(S, 'short') && m.i === GREG) shortBox(sim, S, boxNear(m));
-  if (live(S, 'snack') && m.i === GREG && hitMachine(m)) dropCrisps(S);
+  if (live(S, 'snack') && m.i === GREG && hitMachine(m)) dropCan(S);
 }
 function shortBox(sim: Sim, S: NightState, i: number) {
   const box = BOXES[i];
@@ -235,7 +235,7 @@ const MACHINE = (() => {
   return { x, z, fx, fz, rect, tray: { x: x + fx * 0.38 - fz * 0.08, z: z + fz * 0.38 + fx * 0.08 } };
 })();
 // HIT: how far past Greg's edge the machine may be and still be what stopped him. A charge moves Greg in steps of
-// MASCOT_R / 2, so he stops up to that far short of whatever he hit. stock: the packets the machine drops in a night;
+// MASCOT_R / 2, so he stops up to that far short of whatever he hit. stock: the cans the machine drops in a night;
 // after that a hit is only a crash. out: where each one comes to rest from the tray, as metres out in front and metres
 // across, so they lie side by side rather than in one heap.
 export const SNACK = {
@@ -260,16 +260,16 @@ function hitMachine(m: Mascot): boolean {
   return d < MASCOT_R + SNACK.hit && Math.sin(m.yaw) * nx + Math.cos(m.yaw) * nz > d * 0.5;
 }
 
-// A packet into the tray and out onto the floor in front of it, while the machine has any left. It is only for the
-// picture: nothing picks it up or uses it, and it lies there until the night ends (startFloorNight clears S.crisps).
-function dropCrisps(S: NightState) {
-  S.crisps ??= [];
-  const list = S.crisps,
+// A can into the tray and out onto the floor in front of it, while the machine has any left. It is only for the
+// picture: nothing picks it up or uses it, and it lies there until the night ends (startFloorNight clears S.cans).
+function dropCan(S: NightState) {
+  S.cans ??= [];
+  const list = S.cans,
     out = SNACK.out[list.length];
   if (!out) return;
   const { fx, fz, tray } = MACHINE,
     [ahead, across] = out,
-    c: Crisps = {
+    c: Can = {
       x0: tray.x,
       z0: tray.z,
       x: tray.x + fx * ahead - fz * across,
@@ -289,7 +289,7 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     m = S.m[nearest(S.m)];
   if (e === 'overheat') boilOver(sim, S);
   else if (e === 'short') shortBox(sim, S, nearest(BOXES));
-  else if (e === 'snack') dropCrisps(S);
+  else if (e === 'snack') dropCan(S);
   else if (e === 'phone') {
     emit(S, 'phone', { n: 2 });
     noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
