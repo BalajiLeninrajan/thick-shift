@@ -57,6 +57,7 @@ export const runSave = (S: State): RunSave => ({
   papers: S.papers ?? [],
   pinned: S.pinned ?? [],
   ...(S.thick && { thick: S.thick }),
+  ...(S.month && { month: S.month }),
 });
 
 // In the lobby, the night the crew starts at and the run it carries on: a saved run at the night after its last win,
@@ -64,7 +65,9 @@ export const runSave = (S: State): RunSave => ({
 export function pickupFloor(sim: Sim, S: State, night: number, save?: RunSave): boolean {
   if (S.phase !== 'lobby' || !isNightNo(night)) return false;
   unready(sim);
-  delete S.thick; // and a save without it, as one from before thick guards is, has everyone at normal
+  // A save without these, as one from before them is, has everyone at normal and no employee of the month.
+  delete S.thick;
+  delete S.month;
   Object.assign(S, { night, ...(save ?? newRun()) });
   return true;
 }
