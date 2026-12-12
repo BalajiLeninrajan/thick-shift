@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
-import { boilAt, OVERHEAT, PHONE, SNACK, SQUEAK } from '../src/encounters.ts';
-import { BOXES, DESK, GENERATOR, PLAYER_R, REST, spawnPoint, walkable } from '../src/map.ts';
+import { boilAt, OVERHEAT, PHONE, SNACK, SQUEAK, STUCK } from '../src/encounters.ts';
+import { BOXES, DESK, DOORWAYS, GENERATOR, MASCOT_R, PLAYER_R, REST, spawnPoint, walkable } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
 import { actFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
@@ -395,5 +395,92 @@ describe('snack drop', () => {
     step(sim, S, now, 15, 'snack');
     startFloorNight(sim, S, 2);
     expect(S.cans).toBeUndefined();
+  });
+});
+
+describe('Greg stuck in a doorway', () => {
+  // The doorway from the Snack Bar into the ducts, 1.8 m wide, its frame from z 33 to 33.5 at x 15 to 16.8.
+  const DUCT_DOOR = DOORWAYS.findIndex(d => d.a === 6 && d.b === 8);
+  // Guard g0 at `at`, and Greg 5 metres north of the doorway, about to charge at them due south (yaw 0), so the
+  // charge runs into the doorway. The guard then steps out of the line to `to`.
+  function charge(at: { x: number; z: number }, from = { x: 15.9, z: 28 }, to = { x: 13.8, z: 31 }) {
+    const night = start();
+    const { sim, S, now } = night;
+    const m = defined(S.m[GREG], 'Greg'),
+      b = brainOf(sim, GREG);
+    put(sim, S, at);
+    Object.assign(m, { ...from, yaw: 0, st: 'windup' });
+    Object.assign(b, { woke: true, tgt: 'g0', timer: 0.05 });
+    step(sim, S, now, 1, 'stuck');
+    expect(m.st).toBe('charge');
+    put(sim, S, to);
+    return { ...night, m };
+  }
+  const inDoor = { x: 15.9, z: 33.2 };
+
+  // The 2.6 m doorway from the hall into the Snack Bar, its frame from z 25 to 25.5 at x 18 to 20.6. Greg charging
+  // south at a guard standing in it, from 5 metres north, along a line x metres east.
+  const WIDE_DOOR = DOORWAYS.findIndex(d => d.a === 3 && d.b === 6);
+  const wide = (x: number) => charge({ x, z: 25.25 }, { x, z: 20 }, { x: 22, z: 27 });
+
+  it('wedges him against the jamb of a wide doorway he catches going through off-centre', () => {
+    const { sim, S, now, m } = wide(20.1);
+    expect(step(sim, S, now, 15, 'stuck')).toBe(1);
+    expect(S.doors.jam).toBe(WIDE_DOOR);
+    expect([m.st, m.x, m.z]).toEqual(['stun', 19.3, 25]);
+    expect(walkable(19.3, 25.25, PLAYER_R, S.doors)).toBe(false);
+  });
+
+  it('lets him through a wide doorway he hits square', () => {
+    const { sim, S, now, m } = wide(19.3);
+    expect(step(sim, S, now, 15, 'stuck')).toBe(0);
+    expect(S.doors.jam).toBeUndefined();
+    expect(m.z).toBeGreaterThan(26);
+  });
+
+  it('wedges Greg in the frame when the guard he charged at in it steps out of the line, and shuts it to everyone', () => {
+    const { sim, S, now, m } = charge(inDoor);
+    expect(step(sim, S, now, 15, 'stuck')).toBe(1);
+    expect(S.doors.jam).toBe(DUCT_DOOR);
+    expect([m.st, m.x, m.z]).toEqual(['stun', 15.9, 33]);
+    // Nobody fits through it: not a guard, not a mascot, and the room will not put a guard there.
+    for (const r of [PLAYER_R, MASCOT_R]) expect(walkable(15.9, 33.5, r, S.doors)).toBe(false);
+    expect(walkable(15.9, 33.5, PLAYER_R)).toBe(true);
+    put(sim, S, { x: 15.9, z: 33.4 });
+    expect(defined(S.players[0], 'g0').z).toBe(31);
+  });
+
+  it('always lets him go after a crash stun, popping back out the way he came', () => {
+    const { sim, S, now, m } = charge(inDoor);
+    step(sim, S, now, 15, 'stuck');
+    expect(step(sim, S, now, STUCK.time * 10 + 5, 'free')).toBe(1);
+    expect(S.doors.jam).toBeUndefined();
+    expect(m.st).not.toBe('stun');
+    expect(m.z).toBeLessThan(33 - 0.9);
+    expect(walkable(m.x, m.z, MASCOT_R, S.doors)).toBe(true);
+    expect(walkable(15.9, 33.5, PLAYER_R, S.doors)).toBe(true);
+  });
+
+  it('keeps the doorway shut through the power going out, and opens it if anything else takes Greg out of the stun', () => {
+    const { sim, S, now, m } = charge(inDoor);
+    step(sim, S, now, 15, 'stuck');
+    S.power = 0.001;
+    step(sim, S, now, 2, 'stuck');
+    expect(S.out).toBe(true);
+    expect(S.doors.jam).toBe(DUCT_DOOR);
+    m.st = 'roam';
+    step(sim, S, now, 1, 'stuck');
+    expect(S.doors.jam).toBeUndefined();
+  });
+
+  it('is only a crash when the guard was not in the doorway, or switched off', () => {
+    const a = charge({ x: 20, z: 30 });
+    expect(step(a.sim, a.S, a.now, 15, 'crash')).toBe(1);
+    expect(a.S.evs.some(e => e.type === 'stuck')).toBe(false);
+    expect(a.S.doors.jam).toBeUndefined();
+    const b = charge(inDoor);
+    off(b.S, 'stuck');
+    expect(step(b.sim, b.S, b.now, 15, 'crash')).toBe(1);
+    expect(b.S.doors.jam).toBeUndefined();
   });
 });
