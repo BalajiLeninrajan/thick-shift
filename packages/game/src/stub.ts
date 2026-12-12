@@ -3,7 +3,7 @@
 // keeps in S.run (packages/sim/src/pay.ts); nothing here decides anything.
 
 import { F } from '@thick-shift/sim';
-import { FINAL_NIGHT, MASC } from '@thick-shift/sim/config';
+import { DEFAULT_NAME, FINAL_NIGHT, MASC } from '@thick-shift/sim/config';
 import type { Award, AwardKey, LineKey, NightResult, RunResult, StubLine } from '@thick-shift/sim/stats';
 import { esc } from './dom';
 
@@ -98,13 +98,14 @@ function totals(net: number, par: number, grade: string, parSays: string, dev: b
 
 // The awards, typed under Remarks, one line each.
 const remarks = (lines: string[]): string => (lines.length ? `<div class="ts-slip-remarks"><h3>Remarks</h3><ul>${lines.join('')}</ul></div>` : '');
-const awardList = (awards: readonly Award[]): string =>
-  remarks(
-    awards.map(a => {
-      const [title, why] = AWARD[a.key](a);
-      return `<li><b>${esc(a.name)}:</b> ${esc(title)}. ${esc(why)}</li>`;
-    })
-  );
+const awardLines = (awards: readonly Award[]): string[] =>
+  awards.map(a => {
+    const [title, why] = AWARD[a.key](a);
+    return `<li><b>${esc(a.name)}:</b> ${esc(title)}. ${esc(why)}</li>`;
+  });
+// Each guard the night made one step thicker (the sim's thick.ts), after the awards.
+const thickerLines = (r: NightResult): string[] =>
+  (r.thicker ?? []).map(id => `<li><b>${esc(r.counts.guards[id]?.name ?? DEFAULT_NAME)}:</b> Uniform let out a size.</li>`);
 // Every award of a run, one line per guard: each award once, with how many times they got it.
 function runAwards(awards: readonly Award[]): string {
   const by = Map.groupBy(awards, a => a.id);
@@ -192,7 +193,7 @@ export function nightStub(r: NightResult): string {
     ])}
     ${lineTable(r.lines)}
     ${totals(r.net, r.par, r.grade, `Par for ${crewOf(r.crew)}, night ${r.night}`, r.dev)}
-    ${awardList(r.awards)}
+    ${remarks([...awardLines(r.awards), ...thickerLines(r)])}
     ${nightGraph(r)}
     ${SMALL_PRINT}`
   );

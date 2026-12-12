@@ -6,8 +6,10 @@
 import { DOORS, perMascot } from './config.ts';
 import { NOTICE } from './log.ts';
 import { BOOTH, dist, roomAt } from './map.ts';
+import { monthEnds } from './month.ts';
 import { foldTries, nightResult } from './pay.ts';
 import { type GuardCounts, MARKS_MAX, type Mark, type NightCounts } from './stats.ts';
+import { thicken } from './thick.ts';
 import type { NightState, SimEvent, State } from './types.ts';
 
 // The night graph takes one sample of power and ceiling every sixth of an hour: 36 in a full night.
@@ -193,6 +195,10 @@ export function closeNight(S: NightState, hour: number): void {
   }
   c.crew.doors = tenth(c.crew.doors);
   const dev = looseOf(c).dev || cheating(S);
+  const r = nightResult(c, { night: S.night, crew: S.players.length, outcome: S.phase === 'dead' ? 'dead' : 'win', t: tenth(S.t), dev, hour }),
+    thicker = thicken(S, r);
+  if (thicker.length) r.thicker = thicker;
+  monthEnds(S, r);
   S.run ??= [];
-  S.run.push(nightResult(c, { night: S.night, crew: S.players.length, outcome: S.phase === 'dead' ? 'dead' : 'win', t: tenth(S.t), dev, hour }));
+  S.run.push(r);
 }
