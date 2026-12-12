@@ -261,7 +261,7 @@ burnt   share of faults left to burn    power   mean power at the end    out%   
 bangs   bangs on shut doors    dock s  guard-seconds spent charging at the dock    toys/g  Mini Biggses thrown per guard per night
 lured   mascots that went to look, per one thrown    hit     mascots stunned by a direct hit, per one thrown
 net $   median crew net pay on the 6 AM stub    par%    that as a share of par (packages/sim/src/par.ts)
-overheat% lastlight% party% short% phone% squeak%   share of nights each encounter happened in (packages/sim/src/encounters.ts)`);
+overheat% lastlight% party% short% phone% squeak% conga%   share of nights each encounter happened in (packages/sim/src/encounters.ts)`);
   if (opts.deaths)
     for (const { sc, runs } of todo)
       console.log(

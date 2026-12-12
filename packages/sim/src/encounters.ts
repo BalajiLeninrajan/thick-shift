@@ -19,22 +19,25 @@
 //              change: the clients draw its eyes flaring and it standing still a second before it catches up.
 //   party      3 AM striking with a guard at the camera desk and Biggs and Flan both off their marks on the stage.
 //              The Stage feed shows a birthday party for a second, to whoever is watching it.
+//   conga      Three mascots hunting one guard in single file, each within CONGA.gap metres of the one ahead and
+//              facing the same way. The building's PA hums for CONGA.lead seconds, then plays a conga until the line
+//              breaks, for CONGA.least seconds at the least. The rules do not change.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
 //
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
 import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
-import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
+import { angDiff, BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
 import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
 import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'conga'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
 // What a night starts with, and a night saved before the encounters is given (adoptEncounters).
-export const ENCOUNTER_STATE = { boil: 0, locked: 0, ring: -1 };
+export const ENCOUNTER_STATE = { boil: 0, locked: 0, ring: -1, conga: -1 };
 export function adoptEncounters(S: NightState): void {
   for (const k of Object.keys(ENCOUNTER_STATE) as (keyof typeof ENCOUNTER_STATE)[]) S[k] ??= ENCOUNTER_STATE[k];
 }
@@ -46,9 +49,10 @@ export interface EncounterMemory {
   rings: number; // how many times it has rung since it started
   since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
   stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
+  line: string | null; // the guard the conga line is after, while S.conga is set
 }
 const memory = (sim: Sim): EncounterMemory => {
-  sim.encounters ??= { answered: false, rings: 0, since: -1, stepped: new Set() };
+  sim.encounters ??= { answered: false, rings: 0, since: -1, stepped: new Set(), line: null };
   return sim.encounters;
 };
 
@@ -57,6 +61,7 @@ export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
   overheat(sim, S, dt);
   phone(sim, S);
   squeak(sim, S);
+  conga(sim, S, dt);
 }
 
 /* ---------- overheat ---------- */
@@ -213,6 +218,59 @@ export function onHour(S: NightState, hour: number): void {
   if (standing(S).some(atDesk) && offStage(BIGGS) && offStage(FLAN)) emit(S, 'party');
 }
 
+/* ---------- conga ---------- */
+
+// gap: metres from a mascot to the one ahead of it in the line. cone: radians the one ahead may be off where the one
+// behind is facing, and that the two may face apart. A line already playing holds to the looser keepGap and keepCone,
+// so it does not stutter. lead: seconds the PA hums before the tune, the tell. least: seconds the tune plays at the
+// least.
+export const CONGA = { gap: 3, cone: 0.6, keepGap: 4.5, keepCone: 1, lead: 1.5, least: 6 };
+
+// Seconds into the conga, or null while there is none. Negative while the PA hums before the tune. The clients ask,
+// for the tune and the mascots keeping time.
+export const congaAt = (S: State): number | null => ((S.conga ?? -1) < 0 ? null : S.t - (S.conga ?? 0) - CONGA.lead);
+
+// b is close behind a, facing it, and facing the way a faces.
+function follows(a: Mascot, b: Mascot, gap: number, cone: number): boolean {
+  return dist(a, b) <= gap && Math.abs(angDiff(Math.atan2(a.x - b.x, a.z - b.z), b.yaw)) < cone && Math.abs(angDiff(a.yaw, b.yaw)) < cone;
+}
+// Three of the mascots hunting guard id are in single file: in order of how near the guard they are, three in a row
+// each following the one ahead. keep: the looser numbers, for a line already playing.
+function inFile(sim: Sim, S: NightState, id: string, keep: boolean): boolean {
+  const p = S.players.find(q => q.id === id);
+  if (!p || p.flat) return false;
+  const gap = keep ? CONGA.keepGap : CONGA.gap,
+    cone = keep ? CONGA.keepCone : CONGA.cone,
+    line = S.m.filter(m => m.st === 'hunt' && brainOf(sim, m.i).tgt === id).sort((a, b) => dist(a, p) - dist(b, p));
+  for (let k = 0; k + 2 < line.length; k++) {
+    const [a, b, c] = line.slice(k, k + 3);
+    if (a && b && c && follows(a, b, gap, cone) && follows(b, c, gap, cone)) return true;
+  }
+  return false;
+}
+
+// S.conga is when the line formed. The PA hums from then, plays the tune from CONGA.lead later (the conga event), and
+// goes quiet once the line has broken and the tune has had CONGA.least. A line that breaks while the PA hums never
+// gets its tune.
+function conga(sim: Sim, S: NightState, dt: number) {
+  const mem = memory(sim);
+  if (!live(S, 'conga')) S.conga = -1;
+  if (S.conga < 0) {
+    mem.line = live(S, 'conga') ? (standing(S).find(p => inFile(sim, S, p.id, false))?.id ?? null) : null;
+    if (mem.line !== null) S.conga = S.t;
+    return;
+  }
+  // A night picked up from S alone has lost which guard the line is after: any guard with a line will do.
+  mem.line ??= standing(S).find(p => inFile(sim, S, p.id, true))?.id ?? null;
+  const at = S.t - S.conga - CONGA.lead,
+    held = mem.line !== null && inFile(sim, S, mem.line, true);
+  if (mem.line !== null && at >= 0 && at - dt < 0) emit(S, 'conga', { id: mem.line });
+  if (!held && (at < 0 || at >= CONGA.least)) {
+    S.conga = -1;
+    mem.line = null;
+  }
+}
+
 /* ---------- the dev menu ---------- */
 
 // Encounter e now, whatever its trigger and even switched off, at the breaker box or mascot nearest guard p.
@@ -225,5 +283,9 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     emit(S, 'phone', { n: 2 });
     noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
   } else if (e === 'party') emit(S, 'party');
-  else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
+  else if (e === 'conga') {
+    S.conga = S.t - CONGA.lead; // straight to the tune, for CONGA.least
+    memory(sim).line = p.id;
+    emit(S, 'conga', { id: p.id });
+  } else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
 }
