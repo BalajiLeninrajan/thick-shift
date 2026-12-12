@@ -175,6 +175,9 @@ export function createTouch(root: HTMLElement, player: PlayerHandle) {
       flag(runBtn, 'aria-pressed', pad.sprint);
       useBtn.classList.toggle('is-ready', !!me.target);
       layer.classList.toggle('is-busy', !!me.task);
+      layer.classList.toggle('is-reading', !!me.read);
+      const use = me.read ? 'Done' : 'Use';
+      if (useBtn.textContent !== use) useBtn.textContent = use;
       // Greyed out with empty hands, or while the battery has less than a throw costs.
       const mine = game.S && myPlayer(game.S);
       // Holding a toy means stepFloor has placed them, so isPlaced holds whenever toy is set.
