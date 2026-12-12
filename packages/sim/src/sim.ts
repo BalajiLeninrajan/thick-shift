@@ -45,6 +45,7 @@ import {
   crankFree,
   ENCOUNTER_STATE,
   type EncounterMemory,
+  flanFrozen,
   lastLight,
   onCrash,
   onHour,
@@ -440,7 +441,7 @@ export const brainOf = (sim: Sim, i: number): Brain => defined(sim.brains[i], `m
 const guards = (sim: Sim) => Object.values(sim.players);
 export const standing = (S: NightState) => S.players.filter(p => !p.flat);
 // The guards a mascot could see, light, hear or walk into: standing and not in a locker.
-const outside = (S: NightState) => S.players.filter(p => !p.flat && !hidden(p));
+export const outside = (S: NightState) => S.players.filter(p => !p.flat && !hidden(p));
 
 // A mascot with nothing in mind, and a few seconds before it first stirs.
 const newBrain = (sim: Sim): Brain => ({
@@ -1302,6 +1303,8 @@ function runMascot(sim: Sim, S: NightState, m: Mascot, b: Brain, dt: number) {
     b.path = [];
     return;
   }
+  // Madame Flan torn between two torches (flanturn in encounters.ts): she stands where she is and does nothing else.
+  if (flanFrozen(sim, S, m)) return;
   if (m.st === 'windup') {
     // It lines up on its guard, then commits: for the last moment of the wind-up it has stopped turning.
     const tp = S.players.find(p => p.id === b.tgt);
