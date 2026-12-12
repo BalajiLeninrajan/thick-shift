@@ -56,6 +56,7 @@ export const runSave = (S: State): RunSave => ({
   deaths: S.deaths,
   papers: S.papers ?? [],
   pinned: S.pinned ?? [],
+  ...(S.paged !== undefined && { paged: S.paged }),
   ...(S.thick && { thick: S.thick }),
   ...(S.month && { month: S.month }),
 });
@@ -65,9 +66,11 @@ export const runSave = (S: State): RunSave => ({
 export function pickupFloor(sim: Sim, S: State, night: number, save?: RunSave): boolean {
   if (S.phase !== 'lobby' || !isNightNo(night)) return false;
   unready(sim);
-  // A save without these, as one from before them is, has everyone at normal and no employee of the month.
+  // A save without these, as one from before them is, has everyone at normal, no employee of the month, and its pages
+  // counted from what is out (spreadPages).
   delete S.thick;
   delete S.month;
+  delete S.paged;
   Object.assign(S, { night, ...(save ?? newRun()) });
   return true;
 }
