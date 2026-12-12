@@ -681,6 +681,15 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
 .ts-t-toy[aria-disabled="true"] { opacity: .45; }
 /* Hands in a breaker box: nothing to walk or press but the panel. Dragging still looks round. */
 .ts-t-layer.is-busy :is(.ts-t-stick, .ts-t-btn) { display: none; }
+/* A paper held up: it sits over the touch layer, so a finger drags it up and down, between the stick and Use (Done)
+   and under the menu. The other buttons would be under it. */
+.ts-t-layer.is-reading :is(.ts-t-run, .ts-t-torch, .ts-t-phone, .ts-t-zoom, .ts-t-toy) { display: none; }
+.ts-fhud[data-touch="true"] .ts-f-paper {
+  z-index: 3; top: 64px; left: 176px; right: 124px; width: auto; max-width: 460px; max-height: calc(100% - 76px); margin-inline: auto;
+  transform: none; pointer-events: auto; touch-action: pan-y;
+}
+.ts-fhud[data-touch="true"] .ts-f-paper:has(.ts-board) { max-width: 980px; }
+.ts-fhud[data-touch="true"] .ts-board { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 26px 14px; padding: 28px 14px 32px; border-width: 10px; }
 .ts-t-btn[aria-pressed="true"] { border-color: var(--yellow); color: var(--yellow); }
 .ts-t-use.is-ready { border-color: var(--yellow); }
 .ts-t-use.is-held { background: color-mix(in srgb, var(--yellow) 30%, var(--neu-ink)); }
