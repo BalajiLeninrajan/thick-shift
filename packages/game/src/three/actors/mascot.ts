@@ -4,10 +4,10 @@
 // feet stay where they land), the pose of its state (styles.ts), its head and
 // eyes, the things particular to it, whatever hangs off it, then feet planted.
 
-import { lightsF } from '@thick-shift/sim';
-import { isPlaced } from '@thick-shift/sim/check';
+import { FLAN_TURN, flanTorn, lightsF } from '@thick-shift/sim';
+import { isNight, isPlaced } from '@thick-shift/sim/check';
 import type { MascotKind } from '@thick-shift/sim/config';
-import { BIGGS, MASC } from '@thick-shift/sim/config';
+import { BIGGS, FLAN, MASC } from '@thick-shift/sim/config';
 import { KEEPSAKES } from '@thick-shift/sim/log';
 import { angDiff, dist, EYE, glimpses, MASCOT_R, walkable } from '@thick-shift/sim/map';
 import type { MascotIndex, MascotState, Mascot as SimMascot, State } from '@thick-shift/sim/types';
@@ -21,6 +21,10 @@ import { bounds, buildRig, eachMesh, glowTexture, lag } from './rig';
 import type { Gait, PerStage, Stage, Style } from './styles';
 import { BOUNCE, CH, hash, isLitState, isStage, RATE, standIn, styleOf, ZERO } from './styles';
 import { nightClock, TAU, Track } from './track';
+
+// Madame Flan between two torches (flanturn in the sim's encounters.ts): how many times a second her head snaps from
+// one guard to the other, and how far it may turn while it does, past where her head turns at other times.
+const TORN = { snaps: 4, yaw: 1.25 };
 
 const { clamp } = THREE.MathUtils,
   smooth = (u: number): number => THREE.MathUtils.smoothstep(u, 0, 1);
@@ -227,6 +231,9 @@ export class Mascot {
   stare = 0;
   kRecoil = 0;
   kSpot = 0;
+  // Madame Flan torn between two torches (flanturn in the sim's encounters.ts): seconds left of it, the guards she is
+  // torn between, and this.t when it last began, so the tell keeps still while the room will not let it happen again.
+  torn = { left: 0, a: '', b: '', at: -1e9 };
   // The catch: where it stood and which way it turned to the guard, and how far it is held to each (0 to 1).
   hold = { x: 0, z: 0, yaw: 0, w: 0, v: 0, turn: 0 };
   // Waving at a security camera (CAM_WAVE): seconds left of it, its weight easing in and out, whether this spell on
@@ -344,6 +351,29 @@ export class Mascot {
     this.hold.v = 0;
     this.stare = 1;
   }
+  flanTurn(a: string, b: string): void {
+    Object.assign(this.torn, { left: FLAN_TURN.hold, a, b, at: this.t });
+  }
+  // Where Flan's head goes while two torches hold her: snapping from one guard to the other while she is frozen, and
+  // turning to the one behind her before that (the tell). Null at any other time. x, z: where she is drawn.
+  private tornLook(m: SimMascot, S: State, view: View, x: number, z: number): { x: number; y: number; z: number } | null {
+    // A guard to look at, by id. The one watching is where the eye is, unless the eye is a security camera. One that
+    // is not there (the dev menu's, alone) is the other one's mirror, through her.
+    const at = (id: string) => {
+      if (id === view.id && !view.cam) return { x: view.x, y: view.y, z: view.z };
+      const q = S.players.find(o => o.id === id);
+      return q && isPlaced(q) ? { x: q.x, y: EYE, z: q.z } : null;
+    };
+    const either = (id: string, other: string) => {
+      const o = at(other);
+      return at(id) ?? (o && { x: 2 * x - o.x, y: o.y, z: 2 * z - o.z });
+    };
+    const t = this.torn;
+    if (t.left > 0) return Math.floor((FLAN_TURN.hold - t.left) * TORN.snaps) % 2 ? either(t.b, t.a) : either(t.a, t.b);
+    if (this.t - t.at < FLAN_TURN.gap || !isNight(S)) return null;
+    const pair = flanTorn(S, m);
+    return pair ? either(pair[1].id, pair[0].id) : null;
+  }
   // lookT = 0: it may have jumped home, so ask again next frame whether it can be seen.
   reset(): void {
     this.track.n = 0;
@@ -351,6 +381,8 @@ export class Mascot {
     this.hold.w = this.hold.v = this.hold.turn = 0;
     this.scareOn = false;
     this.stare = 0;
+    this.torn.left = 0;
+    this.torn.at = -1e9;
     this.scareW = 0;
     this.scareBite = 0;
     this.slump = 0;
@@ -439,6 +471,7 @@ export class Mascot {
       if (this.stare > 0) this.kFlare = Math.max(this.kFlare, 1.5);
       else this.kLunge = 1;
     }
+    this.torn.left -= dt;
     this.kRecoil *= Math.exp(-dt * 2.5);
     this.kSpot *= decay;
 
@@ -684,6 +717,13 @@ export class Mascot {
         tz = q.z;
       }
     }
+    const torn = this.i === FLAN ? this.tornLook(m, S, view, x, z) : null,
+      snapping = !!torn && this.torn.left > 0;
+    if (torn) {
+      tx = torn.x;
+      ty = torn.y;
+      tz = torn.z;
+    }
     const hs = style.head,
       dx = tx - x,
       dz = tz - z,
@@ -706,17 +746,23 @@ export class Mascot {
       this.offP = away ? (hash(lb + 7) * 2 - 1) * 0.3 : 0;
       if (style.stage === 1 && hash(lb * 1.3) > 0.8) this.side = -this.side; // the angle it holds its head at flips
     }
-    const tk = Math.max(ch.track, cw),
-      free = (1 - tk) * alive;
+    // Between two torches, her head is on one of them and nowhere else.
+    const tk = torn ? 1 : Math.max(ch.track, cw),
+      free = (1 - tk) * alive,
+      offY = torn ? 0 : this.offY,
+      offP = torn ? 0 : this.offP,
+      yawMax = snapping ? TORN.yaw : hs.yaw;
     const wantY = clamp(
-      (this.aimY + this.offY) * tk + ch.sweep * Math.sin(this.gt * 1.15) * 0.85 + free * Math.sin(this.gt * 0.31 + this.i) * 0.3 + ch.headY * this.side,
-      -hs.yaw,
-      hs.yaw
+      (this.aimY + offY) * tk + ch.sweep * Math.sin(this.gt * 1.15) * 0.85 + free * Math.sin(this.gt * 0.31 + this.i) * 0.3 + ch.headY * this.side,
+      -yawMax,
+      yawMax
     );
-    const wantP = clamp((this.aimP + this.offP) * tk + free * Math.sin(this.gt * 0.23 + this.i * 2) * 0.06, -hs.pitch, hs.pitch);
-    // At stage 1 the head moves in steps, held between, like bad stop motion.
-    const follow =
-      hs.step && Math.floor(this.gt * hs.step) === Math.floor((this.gt - dt) * hs.step)
+    const wantP = clamp((this.aimP + offP) * tk + free * Math.sin(this.gt * 0.23 + this.i * 2) * 0.06, -hs.pitch, hs.pitch);
+    // At stage 1 the head moves in steps, held between, like bad stop motion. Snapping between two torches, it gets
+    // there at once.
+    const follow = snapping
+      ? Math.min(1, dt * 30)
+      : hs.step && Math.floor(this.gt * hs.step) === Math.floor((this.gt - dt) * hs.step)
         ? 0
         : Math.min(1, hs.step ? 1 : dt * hs.rate * (1 + this.kSpot * 4 + this.kFlare * 4));
     const before = this.lookY;

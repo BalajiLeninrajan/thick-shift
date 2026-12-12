@@ -21,17 +21,20 @@
 //              The Stage feed shows a birthday party for a second, to whoever is watching it.
 //   chair      Between 3 and 4 AM, a guard in the booth with the phone's map up for CHAIR.look seconds while nobody
 //              sits at the camera desk. Their map shows someone in the desk's chair for a second; nobody else's does.
+//   flanturn   Two guards' torches holding Madame Flan for FLAN_TURN.tell seconds from more than FLAN_TURN.wide apart,
+//              as she sees them. Her head turns to the second beam while they do (the tell). Then she stands frozen for
+//              FLAN_TURN.hold seconds, her head snapping between the two, and it cannot happen again for FLAN_TURN.gap.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
 //
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
 import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
-import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
-import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, hourF, noise, type Sim, standing } from './sim.ts';
+import { angDiff, BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
+import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, hourF, noise, outside, type Sim, standing } from './sim.ts';
 import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'chair'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'chair', 'flanturn'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
@@ -50,9 +53,11 @@ export interface EncounterMemory {
   rings: number; // how many times it has rung since it started
   since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
   stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
+  torn: number; // S.t two torches began holding Madame Flan from either side, or -1 while they do not
+  turned: number; // S.t her last turn between two torches began
 }
 const memory = (sim: Sim): EncounterMemory => {
-  sim.encounters ??= { answered: false, called: false, maps: new Map(), rings: 0, since: -1, stepped: new Set() };
+  sim.encounters ??= { answered: false, called: false, maps: new Map(), rings: 0, since: -1, stepped: new Set(), torn: -1, turned: -1e9 };
   return sim.encounters;
 };
 
@@ -62,6 +67,7 @@ export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
   phone(sim, S);
   squeak(sim, S);
   chair(sim, S);
+  flanTurn(sim, S);
 }
 
 /* ---------- overheat ---------- */
@@ -247,6 +253,49 @@ function chair(sim: Sim, S: NightState) {
   }
 }
 
+/* ---------- flanturn ---------- */
+
+// wide: radians between the two guards, measured at Flan. tell: seconds both beams have to hold her before she
+// freezes. hold: seconds she stands frozen. gap: seconds from one turn before the next can start, so a crew cannot
+// keep her pinned.
+export const FLAN_TURN = { wide: (2 * Math.PI) / 3, tell: 1, hold: 2, gap: 60 };
+
+// The two guards whose torches hold Madame Flan from either side, as runMascot decides a beam holds a mascot: first the
+// one she turns to face, then the one behind her. Or null. The clients ask too, for the tell: her head turning to the
+// second while this holds.
+export function flanTorn(S: NightState, m: Mascot): [Guard, Guard] | null {
+  if (m.i !== FLAN || m.st === 'rest' || m.st === 'lurk' || m.st === 'stun' || !live(S, 'flanturn')) return null;
+  const on = outside(S).filter(p => beamOn(S, p, m)),
+    [a] = on;
+  if (!a) return null;
+  const from = (p: Guard) => Math.atan2(p.x - m.x, p.z - m.z),
+    b = on.find(p => Math.abs(angDiff(from(p), from(a))) > FLAN_TURN.wide);
+  return b ? [a, b] : null;
+}
+
+// Two torches hold Madame Flan from either side for FLAN_TURN.tell seconds: she cannot decide whom to face, and
+// freezes for FLAN_TURN.hold (flanFrozen). Not again until FLAN_TURN.gap has passed.
+function flanTurn(sim: Sim, S: NightState) {
+  const mem = memory(sim),
+    m = S.m[FLAN],
+    pair = m && S.t >= mem.turned + FLAN_TURN.gap ? flanTorn(S, m) : null;
+  if (!m || !pair) {
+    mem.torn = -1;
+    return;
+  }
+  if (mem.torn < 0) mem.torn = S.t;
+  if (S.t - mem.torn >= FLAN_TURN.tell) turnFlan(sim, S, m, pair[0].id, pair[1].id);
+}
+// a and b: the guards she is torn between, '' for none (the dev menu's, with nobody else about).
+function turnFlan(sim: Sim, S: NightState, m: Mascot, a: string, b: string) {
+  const mem = memory(sim);
+  mem.turned = S.t;
+  mem.torn = -1;
+  emit(S, 'flanturn', { a, b, x: m.x, z: m.z });
+}
+// Is this Madame Flan, frozen between two torches? runMascot does nothing else with her while she is.
+export const flanFrozen = (sim: Sim, S: NightState, m: Mascot): boolean => m.i === FLAN && S.t < memory(sim).turned + FLAN_TURN.hold;
+
 /* ---------- the dev menu ---------- */
 
 // Encounter e now, whatever its trigger and even switched off, at the breaker box or mascot nearest guard p.
@@ -260,5 +309,9 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
   } else if (e === 'party') emit(S, 'party');
   else if (e === 'chair') emit(S, 'chair', { id: p.id });
-  else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
+  else if (e === 'flanturn') {
+    const flan = S.m[FLAN],
+      other = standing(S).find(o => o.id !== p.id);
+    if (flan) turnFlan(sim, S, flan, p.id, other?.id ?? '');
+  } else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
 }
