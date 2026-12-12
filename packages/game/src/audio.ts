@@ -474,6 +474,89 @@ function songBuffer(ac: AudioContext, secs: number): AudioBuffer {
   return buf;
 }
 
+// The conga the building's PA plays (conga in packages/sim/src/encounters.ts): four bars of a tune of our own on a
+// cheap keyboard, over the conga line's beat of three steps and a kick, made once into a buffer that loops. The PA
+// (three/sound.ts) makes it tinny. CONGA_BEAT is seconds a beat, for the mascots keeping time (actors/mascot.ts).
+export const CONGA_BEAT = 60 / 128;
+let congaBuf: AudioBuffer | null = null;
+export const congaFor = (ac: AudioContext): AudioBuffer => (congaBuf ??= congaBuffer(ac));
+function congaBuffer(ac: AudioContext): AudioBuffer {
+  const sr = ac.sampleRate,
+    eighth = CONGA_BEAT / 2,
+    bars = 4,
+    len = Math.round(sr * bars * 8 * eighth),
+    buf = ac.createBuffer(1, len, sr),
+    d = buf.getChannelData(0);
+  const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
+  // Adds a sound s(seconds into it) from eighth `at` for `secs`, cut off at the end of the loop.
+  const add = (at: number, secs: number, s: (t: number) => number): void => {
+    const i0 = Math.round(at * eighth * sr);
+    for (let k = 0; k < secs * sr && i0 + k < len; k++) d[i0 + k] = (d[i0 + k] ?? 0) + s(k / sr);
+  };
+  // The tune, as [eighth in the bar, MIDI note, eighths long] for each bar. Every bar lands on beat 4, the kick.
+  const TUNE: [number, number, number][][] = [
+    [
+      [0, 74, 2],
+      [2, 71, 2],
+      [4, 67, 2],
+      [6, 74, 2],
+    ],
+    [
+      [0, 76, 2],
+      [2, 74, 2],
+      [4, 72, 2],
+      [6, 71, 2],
+    ],
+    [
+      [0, 72, 1],
+      [1, 74, 1],
+      [2, 76, 2],
+      [4, 72, 2],
+      [6, 69, 2],
+    ],
+    [
+      [0, 71, 1],
+      [1, 69, 1],
+      [2, 67, 2],
+      [4, 62, 2],
+      [6, 67, 2],
+    ],
+  ];
+  // The bass: the root on beat 1, the fifth just before beat 3, the root again on the kick. G, C, D, G.
+  const ROOTS = [43, 48, 50, 43];
+  for (let bar = 0; bar < bars; bar++) {
+    const b0 = bar * 8;
+    for (const [at, note, long] of TUNE[bar] ?? []) {
+      const f = hz(note),
+        secs = long * eighth,
+        kick = at === 6 ? 1.3 : 1;
+      // A narrow pulse: a keyboard's cheapest voice.
+      add(b0 + at, secs, t => ((t * f) % 1 < 0.25 ? 0.75 : -0.25) * Math.min(1, t * 200) * Math.exp(-t * 3.5) * Math.min(1, (secs - t) * 60) * 0.3 * kick);
+    }
+    const root = ROOTS[bar] ?? 43;
+    for (const [at, note] of [
+      [0, root],
+      [3, root + 7],
+      [6, root],
+    ] as const) {
+      const f = hz(note);
+      add(b0 + at, eighth * 1.8, t => (2 * Math.abs(2 * ((t * f) % 1) - 1) - 1) * Math.min(1, t * 300) * Math.exp(-t * 4) * 0.35);
+    }
+    // The drum: a low one on beats 1, 2 and 3, and a slap over it on the kick.
+    for (const at of [0, 2, 4, 6]) {
+      const kick = at === 6;
+      add(b0 + at, 0.25, t => Math.sin(2 * Math.PI * (170 * t - 60 * t * t)) * Math.exp(-t * 18) * (kick ? 0.6 : 0.4));
+      if (kick) add(b0 + at, 0.08, t => (Math.random() * 2 - 1) * Math.exp(-t * 60) * 0.35);
+    }
+    // A shaker on every eighth, a little louder off the beat.
+    for (let at = 0; at < 8; at++) add(b0 + at, 0.05, t => (Math.random() * 2 - 1) * Math.exp(-t * 90) * (at % 2 ? 0.12 : 0.07));
+  }
+  let peak = 0;
+  for (const v of d) peak = Math.max(peak, Math.abs(v));
+  for (const [i, v] of d.entries()) d[i] = v / (peak * 1.1);
+  return buf;
+}
+
 // The part of a heavy impact you feel more than hear.
 export interface BoomOpts {
   from?: number;

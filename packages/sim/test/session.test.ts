@@ -318,8 +318,13 @@ describe('the dev menu', () => {
     commandFloor(sim, S, 'a', { t: 'go' });
     night(S);
     commandFloor(sim, S, 'a', { t: 'dev', set: { off: ['overheat'] } });
-    for (const e of ENCOUNTERS) commandFloor(sim, S, 'a', { t: 'dev', fire: e });
-    expect(S.evs.map(e => e.type)).toEqual(expect.arrayContaining([...ENCOUNTERS]));
+    // S.evs keeps only the latest few, so look after each one.
+    const seen = new Set<string>();
+    for (const e of ENCOUNTERS) {
+      commandFloor(sim, S, 'a', { t: 'dev', fire: e });
+      for (const ev of S.evs) seen.add(ev.type);
+    }
+    expect([...seen]).toEqual(expect.arrayContaining([...ENCOUNTERS]));
     expect(S.locked).toBeGreaterThan(S.t);
     expect(S.faults.some(Boolean)).toBe(true);
   });
