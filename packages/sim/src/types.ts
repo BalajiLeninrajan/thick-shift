@@ -230,7 +230,7 @@ export interface NightState extends LobbyState {
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
   // The encounters (encounters.ts).
-  boil: number; // seconds the generator has been cranked with every booth door shut
+  boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
   locked: number; // S.t until which its handle will not turn, after it overheated
   ring: number; // S.t of the booth phone's next ring while it rings, or -1
   burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
