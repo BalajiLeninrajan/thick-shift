@@ -108,15 +108,7 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
     r = rand(41),
     tex = new THREE.CanvasTexture(c.canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  cork.fillStyle = '#9c6b3f';
-  cork.fillRect(0, 0, W, H);
-  for (let i = 0; i < 6000; i++) {
-    cork.fillStyle = r() < 0.5 ? '#7d5230' : '#b58556';
-    cork.fillRect(r() * W, r() * H, 1 + r() * 3, 1 + r() * 3);
-  }
-  cork.strokeStyle = '#4a3220';
-  cork.lineWidth = 28;
-  cork.strokeRect(14, 14, W - 28, H - 28);
+  grimyCork(cork, W, H, r);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.05), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
   face.position.z = 0.02;
   mount(scene, 'board', BOARD, 1.45).add(face);
@@ -173,9 +165,128 @@ function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState
         c.arc(x, z, 9, 0, Math.PI * 2);
         c.fill();
       }
+      // Years of the booth's air on everything pinned: yellowed, and darker toward the frame.
+      c.save();
+      c.globalCompositeOperation = 'multiply';
+      c.fillStyle = '#d9c9a4';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = edges(c, W, H, 'rgb(40 26 14 / 0.6)');
+      c.fillRect(0, 0, W, H);
+      c.restore();
       tex.needsUpdate = true;
     },
   };
+}
+
+// A gradient clear in the middle and `dark` at the corners.
+function edges(c: CanvasRenderingContext2D, W: number, H: number, dark: string): CanvasGradient {
+  const g = c.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, Math.hypot(W, H) / 2);
+  g.addColorStop(0, 'rgb(0 0 0 / 0)');
+  g.addColorStop(1, dark);
+  return g;
+}
+
+// The cork itself, years past new: dark and dried out, water-stained, pocked with the holes of pins long gone, with
+// scraps of old notices still under their tape and the frame scuffed to the bare wood.
+function grimyCork(c: CanvasRenderingContext2D, W: number, H: number, r: () => number): void {
+  c.fillStyle = '#5e3e24';
+  c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) {
+    c.fillStyle = ['#432a16', '#7a5434', '#352111'][Math.floor(r() * 3)] ?? '#432a16';
+    c.fillRect(r() * W, r() * H, 1 + r() * 3, 1 + r() * 3);
+  }
+  // Damp: dark blooms, each with a ragged tide mark where the water dried.
+  const blot = (x: number, y: number, rad: number, colour: string): void => {
+    const g = c.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, colour);
+    g.addColorStop(1, 'rgb(28 16 8 / 0)');
+    c.fillStyle = g;
+    c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  };
+  for (let i = 0; i < 6; i++) {
+    const x = r() * W,
+      y = r() * H,
+      rad = 50 + r() * 110,
+      squash = 0.6 + r() * 0.35,
+      turn = r() * Math.PI;
+    blot(x, y, rad, 'rgb(28 16 8 / 0.4)');
+    blot(x + (r() - 0.5) * rad * 0.6, y + (r() - 0.5) * rad * 0.6, rad * 0.6, 'rgb(28 16 8 / 0.3)');
+    for (let k = 0; k < 90; k++) {
+      const a = (k / 90) * Math.PI * 2,
+        wob = rad * (0.82 + Math.sin(a * 3 + turn) * 0.06 + r() * 0.08),
+        px = Math.cos(a) * wob,
+        py = Math.sin(a) * wob * squash;
+      blot(x + px * Math.cos(turn) - py * Math.sin(turn), y + px * Math.sin(turn) + py * Math.cos(turn), 5 + r() * 5, 'rgb(26 14 6 / 0.22)');
+    }
+  }
+  // Holes from old pins, and the odd rusted staple.
+  for (let i = 0; i < 260; i++) {
+    c.fillStyle = 'rgb(18 10 4 / 0.85)';
+    c.beginPath();
+    c.arc(r() * W, r() * H, 1.2 + r() * 1.6, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.strokeStyle = 'rgb(110 70 40 / 0.9)';
+  c.lineWidth = 2;
+  for (let i = 0; i < 14; i++) {
+    const x = 40 + r() * (W - 80),
+      y = 40 + r() * (H - 80),
+      a = r() * Math.PI;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12);
+    c.stroke();
+  }
+  // Corners of old notices left round their pins when the rest was torn away: two straight edges, two torn.
+  for (let i = 0; i < 6; i++) {
+    const w = 30 + r() * 40,
+      h = 22 + r() * 30;
+    c.save();
+    c.translate(40 + r() * (W - 80), 40 + r() * (H - 80));
+    c.rotate((r() - 0.5) * 0.8);
+    c.fillStyle = ['#9d9073', '#8f8a78', '#a89a6c'][i % 3] ?? '#9d9073';
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(w, 0);
+    for (let k = 1; k <= 5; k++) c.lineTo(w * (1 - k * 0.12) + (r() - 0.5) * 6, (h * k) / 5);
+    for (let k = 1; k <= 5; k++) c.lineTo(w * 0.4 * (1 - k / 5) + (r() - 0.5) * 6, h + (r() - 0.5) * 6 - (k * h) / 12);
+    c.closePath();
+    c.fill();
+    c.fillStyle = 'rgb(18 10 4 / 0.9)';
+    c.beginPath();
+    c.arc(w * 0.3, h * 0.3, 2, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+  c.fillStyle = 'rgb(200 170 100 / 0.35)';
+  for (let i = 0; i < 4; i++) {
+    c.save();
+    c.translate(40 + r() * (W - 80), 40 + r() * (H - 80));
+    c.rotate((r() - 0.5) * 1.4);
+    c.fillRect(-22, -7, 44, 14);
+    c.restore();
+  }
+  // The frame: dark, scuffed through to paler wood, chipped at the corners.
+  c.strokeStyle = '#2b1c11';
+  c.lineWidth = 28;
+  c.strokeRect(14, 14, W - 28, H - 28);
+  c.strokeStyle = 'rgb(120 88 58 / 0.5)';
+  c.lineWidth = 1.5;
+  for (let i = 0; i < 90; i++) {
+    const side = Math.floor(r() * 4),
+      along = r(),
+      across = 2 + r() * 24,
+      len = 6 + r() * 30,
+      x = side < 2 ? along * W : side === 2 ? across : W - across,
+      y = side < 2 ? (side === 0 ? across : H - across) : along * H,
+      flat = side < 2;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + (flat ? len : (r() - 0.5) * 4), y + (flat ? (r() - 0.5) * 4 : len));
+    c.stroke();
+  }
+  c.fillStyle = edges(c, W, H, 'rgb(10 6 2 / 0.55)');
+  c.fillRect(0, 0, W, H);
 }
 
 // The floor plan on the booth wall: a dot for every guard, a red lamp for
