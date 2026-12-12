@@ -12,6 +12,7 @@
     "./types": "./src/types.ts",
     "./styles.css": "./src/styles.css",
     "./worker": "./worker/room.ts",
+    "./ticket": "./worker/ticket.ts",
     "./vite": "./vite.ts"
   },
   "dependencies": {

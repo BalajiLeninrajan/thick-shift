@@ -8,12 +8,31 @@
 // into(). Nothing here runs until the audio context is running, and events
 // that happen before then are dropped, not queued.
 
-import { COMING, lightsF } from '@thick-shift/sim';
+import { boilAt, COMING, congaAt, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, GREG, perMascot } from '@thick-shift/sim/config';
-import { angDiff, BOXES, CHARGER, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
+import { angDiff, BOXES, CHARGER, DESK, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
 import type { DoorKey, Doors, EventData, EventType, Mascot, MascotState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
-import { bang, boom, type Engine, into, live, muffle, noise, oneOf, pick, roomFor, sample, shriek, song, tone, voices, whiteFor } from '../audio';
+import {
+  bang,
+  bell,
+  boom,
+  congaFor,
+  type Engine,
+  into,
+  live,
+  muffle,
+  noise,
+  oneOf,
+  pick,
+  roomFor,
+  sample,
+  shriek,
+  song,
+  tone,
+  voices,
+  whiteFor,
+} from '../audio';
 import { game, myPlayer } from '../state';
 import type { EventOf, Me } from '../types';
 import { CUES } from './actors/scare';
@@ -184,6 +203,7 @@ interface MascotVoice {
   far: number; // metres from this guard the last frame, to tell it closing in from going past
   passed: boolean; // Greg's charge has gone past this guard
   grunt: number; // seconds to Greg's next grunt in a charge
+  held: number; // seconds its breath stays held, after a torch died on it (lastlight)
 }
 // Another guard's emitter and footstep count.
 interface GuardVoice {
@@ -214,7 +234,9 @@ export function createSound() {
     gasp = false,
     crank = 0,
     holdTick = 0,
-    dim = false;
+    dim = false,
+    paOn = false,
+    tune: AudioBufferSourceNode | null = null;
 
   /* ---------- the graph ---------- */
 
@@ -353,6 +375,7 @@ export function createSound() {
         far: FAR,
         passed: false,
         grunt: 0,
+        held: 0,
       };
     });
     // Greg's bellow, from the wind-up to the end of a charge. Two saws 3.5 Hz apart beat against each other through
@@ -368,6 +391,17 @@ export function createSound() {
     sub.connect(throat);
     const gen = emitter(0.25),
       charger = emitter(0.15);
+    // The generator's whistle as it overheats, and the steam off it (OVERHEAT).
+    const whistle = osc('sine', 1500),
+      steam = filter('highpass', 2600);
+    // The building's PA (conga in the sim's encounters.ts). There is one, and no speaker in any room to place it at, so
+    // it is everywhere at once at the same level: through a band like a ceiling speaker's, clipped a little, and
+    // into the reverb. Play into pa.
+    const pa = gain(1),
+      clip = ac.createWaveShaper();
+    clip.curve = Float32Array.from({ length: 256 }, (_, k) => Math.tanh(2.5 * (k / 127.5 - 1)));
+    chain(pa, filter('highpass', 420, 0.7), filter('lowpass', 3000, 0.9), clip, gain(0.5), out);
+    chain(clip, gain(0.15), room);
     const whine = osc('sawtooth', 45),
       buzz = osc('triangle', 100),
       mains = osc('sine', 100),
@@ -396,8 +430,13 @@ export function createSound() {
       next: 0,
       guards: new Map<string, GuardVoice>(),
       whineG: loop(gen.in, whine, filter('lowpass', 420)),
+      whistle,
+      whistleG: loop(gen.in, whistle),
+      steamG: loop(gen.in, hiss, steam),
       buzzG: loop(charger.in, buzz),
       roomTone: loop(out, hiss, air),
+      pa,
+      paHum: loop(pa, osc('sawtooth', 50)),
       // Mains hum from the lights: two notes a hair apart, so it beats slowly.
       hum: loop(out, mains),
       humHigh: loop(out, tube),
@@ -661,6 +700,75 @@ export function createSound() {
       if (mine(x.by)) squeak(1);
       else at(r, S, x, () => squeak(1));
     },
+    // The encounters (the sim's encounters.ts).
+    // The generator overheating: a bang through the casing and a burst of steam.
+    overheat(_x: EventData['overheat'], S: State, r: Rig): void {
+      at(r, S, GENERATOR, () => {
+        boom({ from: 80, to: 30, level: 0.9 });
+        sample('slam2', { rate: 0.6, gain: 0.9 }) || noise(0.3, 0.6, { band: 900 });
+        noise(1.6, 0.5, { band: 4200, q: 0.7, attack: 0.02 });
+      });
+    },
+    // Greg shorting a box: the crash already sounded, so this is the box going, loud.
+    short(x: EventData['short'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        noise(0.12, 0.7, { band: 3000, q: 0.8 });
+        noise(0.5, 0.35, { band: 6000, q: 1.5, at: 0.05 });
+        tone(50, 0.7, 'sawtooth', 0.12, { to: 30 });
+        fizz();
+      });
+    },
+    // The booth phone's bell. The first ring is a short one.
+    phone(x: EventData['phone'], S: State, r: Rig): void {
+      at(r, S, DESK, () => bell(1180, x.n === 1 ? 0.3 : 1.2, 0.09));
+    },
+    // Someone picking up: the handset off its cradle.
+    answer(_x: EventData['answer'], S: State, r: Rig): void {
+      at(r, S, DESK, () => {
+        sample('knock1', { rate: 1.6, gain: 0.5 }) || tone(300, 0.04, 'square', 0.1);
+        tone(900, 0.03, 'square', 0.05, { at: 0.08 });
+      });
+    },
+    // A mascot stepping on a Mini Biggs: a squashed squeak and a line of the song cut off.
+    squeak(x: EventData['squeak'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        squeeze(3);
+        for (let k = 0; k < 4; k++) tone([523, 523, 587, 523][k] ?? 523, 0.14, 'square', 0.03, { at: 0.35 + k * 0.16 });
+      });
+    },
+    // Greg's charge into the vending machine: the crash already sounded, so this is what it shook loose. A thunk inside,
+    // the can clunking into the metal tray, and a short roll as it comes out over the flap and across the floor, its
+    // seam ticking slower as it stops (actors/can.ts keeps time).
+    snack(x: EventData['snack'], S: State, r: Rig): void {
+      at(r, S, { x: x.x0, z: x.z0 }, () => {
+        sample('knock1', { rate: 0.7, gain: 0.6, at: 0.05 }) || tone(90, 0.1, 'square', 0.2, { to: 50, at: 0.05 });
+        sample('sheet3', { rate: 0.8, gain: 0.55, at: 0.25 }) || noise(0.15, 0.4, { band: 1400, q: 3, at: 0.25 });
+        tone(140, 0.12, 'square', 0.12, { to: 70, at: 0.25 });
+        tone(1900, 0.2, 'triangle', 0.04, { at: 0.26 });
+        clank(0.8, 0.78);
+        noise(0.4, 0.06, { band: 1600, band2: 700, q: 3, at: 0.8 });
+        for (let k = 1; k <= 5; k++) tone(rnd(2200, 2800), 0.03, 'triangle', 0.015, { at: 0.8 + 0.4 * (1 - Math.sqrt(1 - k / 6)) });
+      });
+    },
+    // Greg wedged in a doorway: the frame groaning, then his hooves scrabbling at the floor while he is stuck (STUCK.time).
+    stuck(x: EventData['stuck'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        sample(pick('creak1', 'creak2'), { rate: 0.6, gain: 1 }) || tone(70, 0.6, 'sawtooth', 0.1, { to: 50 });
+        for (let k = 0; k < 14; k++) sample('knock2', { rate: rnd(0.5, 0.7), gain: 0.35, at: 0.3 + k * 0.26 + rnd(0, 0.08) });
+      });
+    },
+    // And popping back out of it: a thud and the frame letting go.
+    free(x: EventData['free'], S: State, r: Rig): void {
+      at(r, S, x, () => {
+        boom({ from: 70, to: 30, level: 0.7 });
+        sample('slam2', { rate: 0.6, gain: 0.6 }) || noise(0.3, 0.5, { band: 800 });
+      });
+    },
+    // A torch dying on a mascot. Its breath stops dead, and the guard whose torch it was gets a hit.
+    lastlight(x: EventData['lastlight'], _S: State, r: Rig): void {
+      r.mascots[x.i].held = 1.2;
+      if (mine(x.id)) sample('hit_long', { gain: 0.4, rate: 0.8 });
+    },
     peel(x: EventData['peel'], S: State, r: Rig): void {
       const rip = () => {
         noise(0.5, 0.6, { band: 600, band2: 3600, q: 2.5, attack: 0.3 });
@@ -702,7 +810,8 @@ export function createSound() {
     const shut = m.st === 'lurk',
       keen = COMING.includes(m.st) ? 1.7 : m.lit ? 1.4 : shut ? 0.6 : 1;
     v.phase += dt * b.rate * keen * Math.PI * 2;
-    aim(v.breath.gain, awake ? b.level * (shut ? 0.5 : 1) * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
+    v.held = Math.max(0, v.held - dt);
+    aim(v.breath.gain, awake && !v.held ? b.level * (shut ? 0.5 : 1) * (1 + m.rot * 0.35) * Math.max(0, Math.sin(v.phase)) ** b.sharp : 0, 0.05);
     aim(v.band.frequency, b.hz * (1 - m.rot * 0.15));
     // Held in a beam it strains against it: its own growl in short overlapping
     // pulls, louder and lower the less the light can hold it.
@@ -887,6 +996,38 @@ export function createSound() {
     if (thrown.size > 32) thrown = new Set(list.map(t => t.id));
   }
 
+  // A guard treading on a can Greg knocked out of the vending machine (snack): a tinny clank, once each time a foot
+  // comes onto it. Yours is at your ears. underfoot: `${guard id} ${can}` for each guard on one.
+  const STEP_ON = 0.25; // metres from a guard's middle to a can's that counts as on it
+  let underfoot = new Set<string>();
+  // An empty-sounding can knocked against the floor. at: seconds from now.
+  const clank = (level: number, at = 0): void => {
+    tone(rnd(1700, 2100), 0.12, 'triangle', 0.04 * level, { at });
+    tone(rnd(3300, 3900), 0.07, 'sine', 0.025 * level, { at: at + 0.005 });
+    noise(0.05, 0.1 * level, { band: rnd(3000, 4500), q: 2, at });
+  };
+  function cans(S: State, me: Me, r: Rig): void {
+    const list = S.cans;
+    if (!list?.length) {
+      underfoot.clear();
+      return;
+    }
+    const now = new Set<string>();
+    for (const p of S.players) {
+      if (!isPlaced(p) || p.flat || (p.hid ?? -1) >= 0) continue;
+      const foot = mine(p.id) ? me : p;
+      for (const [i, c] of list.entries()) {
+        if (S.t < c.at + 1 || dist(foot, c) > STEP_ON) continue; // still on its way out of the machine
+        const key = `${p.id} ${i}`;
+        now.add(key);
+        if (underfoot.has(key)) continue;
+        if (mine(p.id)) clank(1);
+        else if (voices() < BUSY) at(r, S, c, () => clank(2));
+      }
+    }
+    underfoot = now;
+  }
+
   // An open fault spits and crackles, now and then, from its box.
   // wait: seconds to its box's next crackle.
   const crackles = BOXES.map(box => ({ box, wait: 0 }));
@@ -925,6 +1066,14 @@ export function createSound() {
     place(r.charger, S, CHARGER.x, CHARGER.z);
     aim(r.whineG.gain, S.crank ? 0.14 : 0, 0.3);
     aim(r.whine.frequency, S.crank ? 95 : 45, 0.8);
+    // Cranking: a whistle from the first second, rising as the handle nears locking (boilAt), and steam for the last
+    // OVERHEAT.steam seconds. A locked handle goes on hissing.
+    const boil = S.boil ?? 0,
+      lockAt = boilAt(S),
+      locked = !crankFree(S);
+    aim(r.whistleG.gain, boil > 0 ? 0.012 + 0.035 * Math.min(1, boil / lockAt) : 0, 0.15);
+    aim(r.whistle.frequency, 1400 + 1400 * Math.min(1, boil / lockAt), 0.3);
+    aim(r.steamG.gain, boil > 0 && lockAt - boil <= OVERHEAT.steam ? 0.1 : locked ? 0.05 : 0, 0.3);
     if (S.crank) {
       crank -= dt;
       if (crank <= 0) {
@@ -950,11 +1099,42 @@ export function createSound() {
     doors = { ...S.doors };
   }
 
+  // The PA: it clunks on when three mascots fall into single file and hums, plays the conga from the start of the
+  // tune (congaAt), and clunks off when the room says it is over. A guard who comes in part way hears it from there.
+  function pa(S: State, r: Rig, ac: AudioContext): void {
+    const at = congaAt(S),
+      on = at !== null;
+    if (on !== paOn) {
+      paOn = on;
+      into(r.pa, () => {
+        noise(0.05, 0.5, { band: 1600, q: 0.8 });
+        tone(on ? 140 : 110, 0.08, 'square', 0.2, { to: 60 });
+      });
+    }
+    aim(r.paHum.gain, on ? 0.03 : 0, 0.05);
+    if (at !== null && at >= 0 && !tune) {
+      tune = ac.createBufferSource();
+      tune.buffer = congaFor(ac);
+      tune.loop = true;
+      const src = tune;
+      src.onended = () => src.disconnect();
+      src.connect(r.pa);
+      tune.start(now, at % tune.buffer.duration);
+    } else if ((at === null || at < 0) && tune) stopTune();
+  }
+  function stopTune(): void {
+    if (!tune) return;
+    tune.stop(now + 0.02);
+    tune = null;
+  }
+
   // The loops fall silent. A stinger plays on (cut() stops that).
   function hush(): void {
     const e = live();
     if (!e || !rig) return;
     now = e.ac.currentTime;
+    stopTune();
+    paOn = false;
     for (const g of rig.loops) aim(g.gain, 0, 0.1);
     doors = null;
     if (under) {
@@ -1013,8 +1193,10 @@ export function createSound() {
         l.setOrientation(head.fx, 0, head.fz, 0, 1, 0);
       }
       building(S, dt, r);
+      pa(S, r, ac);
       faults(S, dt, r);
       throws(S, r);
+      cans(S, me, r);
       for (const m of S.m) mascot(S, m, r.mascots[m.i], dt);
       rush(S, r, dt);
       otherGuards(S, r);

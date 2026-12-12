@@ -3,18 +3,37 @@
 // Each starts as a plain stand-in and is swapped for its model from the prop
 // kit when that arrives; if it never does, the stand-ins are the game.
 
-import { lightsF } from '@thick-shift/sim';
-import { isNight, isPlaced } from '@thick-shift/sim/check';
-import { DOORS } from '@thick-shift/sim/config';
+import { boilAt, crankFree, lightsF, OVERHEAT, shortAhead } from '@thick-shift/sim';
+import { defined, isNight, isPlaced } from '@thick-shift/sim/check';
+import { DOORS, GREG } from '@thick-shift/sim/config';
 import { GEN_BACK } from '@thick-shift/sim/dressing';
-import { BATTERY_SPOTS, BOOTH, BOXES, CHARGER, DOOR_H, DOORWAYS, DUCTS, doorwayOf, GENERATOR, PANELS, ROOMS3, roomAt, WALL_MAP } from '@thick-shift/sim/map';
-import type { DoorKey, NightState, Point, State } from '@thick-shift/sim/types';
+import { NOTICE, PHOTOS } from '@thick-shift/sim/log';
+import {
+  BATTERY_SPOTS,
+  BOARD,
+  BOOTH,
+  BOXES,
+  CHARGER,
+  DOOR_H,
+  DOORWAYS,
+  DUCTS,
+  doorwayOf,
+  GENERATOR,
+  PANELS,
+  ROOMS3,
+  roomAt,
+  WALL_MAP,
+} from '@thick-shift/sim/map';
+import type { DoorKey, Mascot, MascotIndex, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
+import { lookOf, THREADS } from '../../lore';
 import type { WorldParts } from '../../types';
+import { buildDesk, SIZE, sheet } from './desk';
+import { createPages, photoImage, photosIn } from './pages';
 import { prop } from './props';
 import { floorY } from './shell';
 import { roomData } from './sight';
-import { canvas } from './tex';
+import { canvas, rand } from './tex';
 
 const AMBER = 0xffb040,
   SPARK = 0xff7a20,
@@ -76,6 +95,87 @@ async function upgrade(group: THREE.Object3D, name: string, lamp?: THREE.Materia
       }
     });
   return model;
+}
+
+// The corkboard on the booth's back wall, where the crew puts the log back together: a pin for every page out in the
+// building or in someone's hands, a page on each one that has been pinned, in shift order along the top row and then
+// the bottom, and red string between pinned pages on one thread. Nothing on it says what any of it means.
+function corkboard(scene: THREE.Scene): { face: THREE.Mesh; update(S: NightState): void } {
+  const W = 1024,
+    H = 768,
+    c = canvas(W, H),
+    cork = canvas(W, H),
+    r = rand(41),
+    tex = new THREE.CanvasTexture(c.canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cork.fillStyle = '#9c6b3f';
+  cork.fillRect(0, 0, W, H);
+  for (let i = 0; i < 6000; i++) {
+    cork.fillStyle = r() < 0.5 ? '#7d5230' : '#b58556';
+    cork.fillRect(r() * W, r() * H, 1 + r() * 3, 1 + r() * 3);
+  }
+  cork.strokeStyle = '#4a3220';
+  cork.lineWidth = 28;
+  cork.strokeRect(14, 14, W - 28, H - 28);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.05), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+  face.position.z = 0.02;
+  mount(scene, 'board', BOARD, 1.45).add(face);
+  // Where a pin goes in: the i-th page out along the top four and then the bottom four, and the keepsakes in their own
+  // places across the middle, the death notice in the centre.
+  const pin = (id: number, i: number): Point =>
+    id < NOTICE ? { x: 150 + (i % 4) * 241, z: i < 4 ? 70 : 540 } : { x: id === NOTICE ? 512 : ([110, 300, 724, 914][id - PHOTOS] ?? 512), z: 300 };
+  // What hangs from each pin, and how big: each paper as its own kind at its size on the floor, scaled to a page's 128
+  // by 160, or a polaroid once its picture has loaded.
+  const look = (id: number): [CanvasImageSource | undefined, number, number] => {
+    const k = lookOf(id);
+    if (k === 'polaroid') return [photoImage((id - PHOTOS) as MascotIndex), 150, 134];
+    return [sheet(k).image as CanvasImageSource, 128 * SIZE[k].x, 160 * SIZE[k].y];
+  };
+  let drawn = '';
+  return {
+    face,
+    update(S) {
+      // The pages out change only when a night starts, and the pinned ones only grow, so these say when to redraw, with
+      // how many pictures have loaded.
+      const key = `${S.night}|${S.pinned.length}|${photosIn}`;
+      if (key === drawn) return;
+      drawn = key;
+      const out = [...S.pinned, ...S.papers.map(q => q.id), ...S.players.flatMap(p => (p.paper === undefined ? [] : [p.paper]))].sort((a, b) => a - b);
+      c.drawImage(cork.canvas, 0, 0);
+      const pages = out.filter(id => id < NOTICE),
+        at = new Map(out.map(id => [id, pin(id, pages.indexOf(id))])),
+        up = new Map([...at].filter(([id]) => S.pinned.includes(id)));
+      for (const [id, { x, z }] of up) {
+        const [img, w, h] = look(id);
+        if (!img) continue;
+        c.save();
+        c.translate(x, z + h / 2);
+        c.rotate((((id * 37) % 11) - 5) * 0.012);
+        c.drawImage(img, -w / 2, -h / 2, w, h);
+        c.restore();
+      }
+      c.strokeStyle = '#d02a1c';
+      c.lineWidth = 4;
+      for (const thread of THREADS) {
+        const on = thread.flatMap(id => up.get(id) ?? []);
+        for (let k = 1; k < on.length; k++) {
+          const a = defined(on[k - 1], 'a pinned page'),
+            b = defined(on[k], 'a pinned page');
+          c.beginPath();
+          c.moveTo(a.x, a.z);
+          c.quadraticCurveTo((a.x + b.x) / 2, Math.max(a.z, b.z) + 70, b.x, b.z);
+          c.stroke();
+        }
+      }
+      c.fillStyle = '#b3261e';
+      for (const { x, z } of at.values()) {
+        c.beginPath();
+        c.arc(x, z, 9, 0, Math.PI * 2);
+        c.fill();
+      }
+      tex.needsUpdate = true;
+    },
+  };
 }
 
 // The floor plan on the booth wall: a dot for every guard, a red lamp for
@@ -222,6 +322,18 @@ export function createUsables(scene: THREE.Scene): {
   genBody.position.set(0, 0.5, -GEN_BACK);
   crank.position.set(0, 0.7, 0.45 - GEN_BACK);
   gen.add(genBody, crank);
+  // Greg as the last state had him, and the box his charge is heading for (shortAhead).
+  let gregWas: Mascot | undefined,
+    struck = -1;
+  // Steam off the generator in the last OVERHEAT.steam seconds before its handle locks (boilAt in the sim's
+  // encounters.ts), and while it is locked after: puffs rising from the top and fading as they go.
+  const steamMat = new THREE.SpriteMaterial({ color: 0xdfe6ee, depthWrite: false, opacity: 0, map: dot }),
+    steam = Array.from({ length: 6 }, (_, k) => {
+      const s = new THREE.Sprite(steamMat.clone());
+      s.position.set(((k % 3) - 1) * 0.3, 1.1, -GEN_BACK);
+      gen.add(s);
+      return s;
+    });
   upgrade(gen, 'generator', null, true).then(model => {
     if (model) {
       model.position.z = -GEN_BACK;
@@ -289,6 +401,8 @@ export function createUsables(scene: THREE.Scene): {
 
   // the boxes, nearest the camera first as of the last frame
   const updateMap = wallMap(scene),
+    board = corkboard(scene),
+    loose = createPages(scene),
     order = boxes.slice();
   return {
     // The groups that can be outlined (outline.ts), by what a guard would use them for.
@@ -298,21 +412,33 @@ export function createUsables(scene: THREE.Scene): {
       gen,
       dock,
       panels: { L: panels.L.g, V: panels.V.g, R: panels.R.g },
+      papers: { ...buildDesk(scene), board: board.face },
+      pages: loose.meshes,
     },
     // inView: the rooms that might be seen from the camera (sight.ts).
     update(S: State, t: number, dt: number, camera: THREE.Camera, inView: Set<number>): void {
       if (!isNight(S)) return; // the lobby has no faults or batteries to show
       updateMap(S, t);
+      loose.update(S);
+      board.update(S);
       for (const { g, room } of placed) g.visible = inView.has(room);
       const pulse = 0.6 + 0.4 * Math.sin(t * 6);
       // A short: bursts of light at random, never steady.
       const crackle = (i: number): number => (Math.sin(t * 37 + i * 9.1) * Math.sin(t * 23.7 + i * 3.3) > 0.2 ? 1 : 0.15) * (0.7 + 0.3 * Math.sin(t * 90 + i));
+      // The box Greg's charge is heading for buzzes: its lamp stutters white and it spits sparks (shortAhead). Each
+      // state brings a new Greg, so the walk along his line is done once a state, not once a frame.
+      const greg = S.m[GREG];
+      if (greg !== gregWas) {
+        gregWas = greg;
+        struck = greg ? shortAhead(S, greg) : -1;
+      }
       boxes.forEach((c, i) => {
         const f = S.faults[i];
-        c.lamp.color.setHex(f ? (pulse > 0.6 ? 0xff2020 : AMBER) : S.power > 0 ? DONE : OFF);
+        if (i === struck) c.lamp.color.setHex(crackle(i + 7) > 0.5 ? 0xffffff : AMBER);
+        else c.lamp.color.setHex(f ? (pulse > 0.6 ? 0xff2020 : AMBER) : S.power > 0 ? DONE : OFF);
         c.door.rotation.y += ((f ? -1.6 : 0) - c.door.rotation.y) * Math.min(1, dt * 8);
         c.sparks.forEach((s, k) => {
-          s.visible = !!f && crackle(i * 3 + k) > 0.5;
+          s.visible = (!!f || i === struck) && crackle(i * 3 + k) > 0.5;
           if (s.visible) s.position.set(Math.sin(t * 17 + k * 2) * 0.18, Math.cos(t * 13 + k * 5) * 0.25, 0.2 + k * 0.03);
         });
       });
@@ -341,6 +467,16 @@ export function createUsables(scene: THREE.Scene): {
         b.g.position.y = b.base + Math.sin(t * 2 + i) * 0.04;
       });
       if (S.crank) crank.rotation.z = t * 7;
+      const left = boilAt(S) - (S.boil ?? 0),
+        locked = !crankFree(S),
+        puff = locked ? 0.55 : left <= OVERHEAT.steam ? 0.35 + 0.3 * Math.min(1, 1 - left / OVERHEAT.steam) : 0;
+      steam.forEach((s, k) => {
+        const age = (t * 0.6 + k / steam.length) % 1; // each puff rises for a second and a half, and the next takes its place
+        s.position.y = 1.1 + age * 1.2;
+        s.scale.setScalar(0.3 + age * 0.9);
+        s.material.opacity = puff * (1 - age) * 0.6;
+        s.visible = puff > 0;
+      });
     },
   };
 }

@@ -3,6 +3,8 @@
 // socket
 // (packages/game/src/net.ts and packages/game/worker/room.ts). Types only: nothing here exists at runtime.
 
+import type { NightCounts, NightResult } from './stats.ts';
+
 /* ---------- small things ---------- */
 
 // A random number in [0, 1), as Math.random gives. The caller supplies it (see Sim in sim.ts).
@@ -21,12 +23,14 @@ export type NonEmpty<T> = readonly [T, ...T[]];
 
 // The booth's three ways in: left door, vent, right door.
 export type DoorKey = 'L' | 'V' | 'R';
-// Which booth doors are shut.
-export type Doors = Record<DoorKey, boolean>;
+// Which booth doors are shut, and jam: the doorway (DOORWAYS index) Greg is wedged in, which nothing can pass while
+// he is (stuck in encounters.ts). Absent when he is not.
+export type Doors = Record<DoorKey, boolean> & { jam?: number };
 
 /* ---------- the state S ---------- */
 
-// 'lobby' until every guard is ready for night 1, then 'play'. A night ends in 'win', 'dead' or, after the last one, 'won'.
+// 'lobby' until every guard is ready for night 1, then 'play'. A night ends in 'win' or 'dead', and the last one in 'won'
+// with S.ending saying how (ending.ts).
 export type Phase = 'lobby' | 'play' | 'win' | 'dead' | 'won';
 
 // What a guard's hands are on: the generator's crank or the charging dock while they hold the use key, a breaker box,
@@ -37,8 +41,9 @@ export type GuardAct = '' | 'crank' | 'charge' | 'fix' | 'cams';
 export interface Joined {
   id: string; // made up by the guard's own page (newId in packages/game/src/net.ts)
   name: string;
-  // Between nights: pressed for the next one. The night starts once everyone in the room has (readyFloor in session.ts).
-  ready?: boolean;
+  // Between nights: pressed for the next one (true), or to abandon the run ('abandon'). Either happens once everyone in
+  // the room has pressed the same (readyFloor in session.ts).
+  ready?: boolean | 'abandon';
 }
 // A guard on the floor. The same object sits in S.players and in Sim.players, so a change to one is a change to the
 // other.
@@ -65,6 +70,7 @@ export interface Guard extends Joined {
   inAt: number; // S.t they got into the locker they are in
   fixAt: number; // S.t they last put their hands in a breaker box or sat down at the camera desk
   toy: boolean; // holding their Mini Biggs
+  paper?: number; // the page of Wes's log they are carrying back to the board (log.ts); none in empty hands
 }
 // A guard in S.players at any time: a guard who joined after the night began has only their id and name until the
 // next step places them (stepFloor).
@@ -119,20 +125,13 @@ export interface Toy {
   heard: boolean;
 }
 
-// What the end screens count. flats: [guard's name, mascot index]. peels: the peeler's name.
-export interface Tally {
-  fixed: number;
-  burnt: number;
-  flats: [name: string, by: MascotIndex][];
-  peels: string[];
-}
-
 // The dev menu's cheats (packages/game/src/dev.ts). Any guard in the room sets them with a dev command (devFloor in
 // session.ts), and the sim reads them.
 // rot and dread: -1 leaves them to the night. The dev menu sets all of them; the balance harness sets only some
 // (`{ freeze: true }`), so S.dev is a Partial<Dev>, and a missing field reads as off everywhere the sim looks at it.
 export interface Dev {
   god: boolean;
+  off: Encounter[]; // the encounters switched off (ENCOUNTERS in encounters.ts); empty for all of them on
   power: boolean;
   freeze: boolean;
   wake: boolean;
@@ -140,6 +139,10 @@ export interface Dev {
   rot: number;
   dread: number;
 }
+
+// The rare things players set off by doing two things at once (encounters.ts). Each id is also the type of the event
+// that marks it, and the lore memos name them, so they stay as they are.
+export type Encounter = 'overheat' | 'short' | 'phone' | 'squeak' | 'lastlight' | 'party' | 'chair' | 'flanturn' | 'conga' | 'budget' | 'snack' | 'stuck';
 
 // What each event carries in its x, by type. undefined: nothing.
 export interface EventData {
@@ -172,6 +175,25 @@ export interface EventData {
   locker: { i: number; id: string; in: boolean; loud: boolean; x: number; z: number }; // loud: banged shut by shaking hands
   lurk: { i: MascotIndex; h: number; in: boolean; x: number; z: number }; // Biggs into locker h, or out of it
   peel: { id: string; by: string; x: number; z: number };
+  page: { id: number; by: string }; // a page of the log picked up
+  pin: { id: number; by: string }; // and pinned to the board
+  // The encounters (encounters.ts).
+  overheat: undefined; // the generator overheated, and its handle is locked until S.locked
+  short: { i: number; x: number; z: number }; // Greg's charge ended at box i, and shorted it
+  phone: { n: number }; // the booth phone's nth ring since it started: 1 is the short first one
+  answer: { by: string }; // a guard sat at the desk and so picked up the booth phone
+  squeak: { i: MascotIndex; x: number; z: number }; // mascot i stepped on the Mini Biggs lying at x, z
+  lastlight: { id: string; i: MascotIndex; x: number; z: number }; // guard id's torch died on mascot i, which is at x, z
+  party: undefined; // the Stage feed shows the party, for whoever is watching it
+  snack: Can; // Greg's charge ended in the Snack Bar's vending machine, and this can dropped out of it
+  stuck: { d: number; x: number; z: number }; // Greg is wedged in doorway d (a DOORWAYS index), at x, z
+  free: { x: number; z: number }; // and has popped out of it backwards, to x, z
+  conga: { id: string }; // the PA started the conga, for three mascots in single file after guard id
+  budget: { night: number }; // head office cut night `night`'s lights to save costs, after an S the night before
+  chair: { id: string }; // guard id's phone map shows someone in the camera desk's chair
+  flanturn: { a: string; b: string; x: number; z: number }; // Madame Flan, at x, z, froze between guard a's torch and b's ('' for nobody)
+  fire: undefined; // 6 AM on the last night, and the breaker boxes start going (ending.ts)
+  end: { how: Ending }; // the run is over
 }
 export type EventType = keyof EventData;
 // One entry in S.evs. id counts up through the night (S.evId), so a client reacts to each once.
@@ -206,13 +228,50 @@ export interface NightState extends LobbyState {
   round: number; // the last hour the night has counted, or -1
   waveAt: number; // S.t when the mascots next stir or settle
   faults: (Fault | null)[]; // one per breaker box (BOXES)
-  tally: Tally; // this night's
-  total: Tally; // the whole run's
+  tally: NightCounts; // this night's counts for the pay stub (count.ts)
+  run: NightResult[]; // every night of the run so far, failed ones too, a result each as it ended (pay.ts)
   batN: number; // the night's batteries, lying about or due back
   bats: number[]; // the BATTERY_SPOTS that have one lying there
   toys: Toy[];
   toyId: number;
   toyBox: number; // Mini Biggses left in the booth's carton (TOY_BOX)
+  papers: Paper[]; // pages of the log lying loose, kept from night to night
+  pinned: number[]; // the pages on the board, for the whole run
+  thick?: Record<string, number>; // how many steps thicker each guard is, by id, for the whole run (thick.ts)
+  month?: Month; // the guard best on the last few nights in a row, for the whole run (month.ts)
+  // The encounters (encounters.ts).
+  boil: number; // seconds the generator has been cranked without letting go, toward boilAt in encounters.ts
+  locked: number; // S.t until which its handle will not turn, after it overheated
+  ring: number; // S.t of the booth phone's next ring while it rings, or -1
+  cans?: Can[]; // cans Greg knocked out of the vending machine tonight (snack), none until the first
+  conga: number; // S.t three mascots fell into single file and the PA came on (congaAt in encounters.ts), or -1
+  budget: boolean; // head office has cut this night's lights to save costs (BUDGET in encounters.ts)
+  burn: number; // S.t the fire started at 6 AM on the last night (ending.ts), or -1
+  ending?: Ending; // how the run ended, once S.phase is 'won'
+}
+export type Ending = 'fire' | 'flowers';
+// A can of soda knocked out of the Snack Bar's vending machine (snack in encounters.ts). It drops into the tray
+// at x0, z0 at S.t `at`, then rolls out onto the floor at x, z, turned to yaw, and lies there for the rest of the night.
+// Nothing can pick it up or use it.
+export interface Can extends Point {
+  x0: number;
+  z0: number;
+  yaw: number;
+  at: number;
+}
+// Employee of the month (month.ts): the guard best on the last `nights` nights in a row, by id and name, and whether
+// their picture hangs crooked this night.
+export interface Month {
+  id: string;
+  name: string;
+  nights: number;
+  crooked?: boolean;
+}
+// A page of Wes's log lying where it turned up or was dropped, or a keepsake (log.ts). id: its shift. on: the mascot
+// it is taped to, which it goes round with; then x and z are only where it started.
+export interface Paper extends Point {
+  id: number;
+  on?: MascotIndex;
 }
 // S as it is sent and received: a lobby state, or a night's.
 export type State = LobbyState & Partial<Omit<NightState, keyof LobbyState>>;
@@ -277,7 +336,7 @@ export interface Brain {
 // A guard's action, sent by their own browser (packages/game/src/three/player.ts) to the room, or in a night played
 // solo handed straight to commandFloor. It comes off the wire as JSON from someone else's browser, so actFloor checks
 // every field.
-export type UseWhat = 'fix' | 'door' | 'bat' | 'toy' | 'carton' | 'hide' | 'peel';
+export type UseWhat = 'fix' | 'door' | 'bat' | 'toy' | 'carton' | 'hide' | 'peel' | 'page' | 'pin';
 export type Action =
   | { t: 'name'; n: string }
   // Where the guard's own browser has moved them, and what they are doing.
@@ -293,11 +352,16 @@ export type Action =
 
 // The dev menu's cheats (packages/game/src/dev.ts), which devFloor runs: switch cheats on or off (set), a one-off
 // change to the night (do), or one for a mascot (i, its MASC index). Like an action, it comes off the wire.
-export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'final' | 'low' | 'out' | 'bat' | 'peel';
-export type DevCommand = { t: 'dev'; set: Partial<Dev> } | { t: 'dev'; do: DevDo } | { t: 'dev'; do: 'near' | 'home'; i: number };
+export type DevDo = 'hour' | 'late' | 'win' | 'next' | 'low' | 'out' | 'bat' | 'peel' | 'page' | 'board' | 'fire' | 'flowers';
+export type DevCommand =
+  | { t: 'dev'; set: Partial<Dev> }
+  | { t: 'dev'; do: DevDo }
+  | { t: 'dev'; do: 'near' | 'home' | 'night'; i: number }
+  | { t: 'dev'; fire: Encounter };
 // Anything a guard's browser sends whoever runs the night (commandFloor): an action, 'go' from the card between
-// nights to say they are ready for the next one, 'wait' to take that back, or a dev cheat.
-export type Command = Action | { t: 'go' } | { t: 'wait' } | DevCommand;
+// nights to say they are ready for the next one, 'abandon' from the 6 AM or flattened card to give up the run, 'wait' to
+// take either back, or a dev cheat.
+export type Command = Action | { t: 'go' } | { t: 'abandon' } | { t: 'wait' } | DevCommand;
 
 // Why a room turned a socket away (worker/room.ts): an id or mode it will not use (1008, policy violation), nobody playing
 // under the code someone tried to join, a code taken when someone tried to start a room, a page from an older build,

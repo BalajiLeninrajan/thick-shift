@@ -1,0 +1,5 @@
+[
+  { "key": "nights_survived", "name": "Nights survived", "description": "Nights survived to 6 AM, at least", "type": 2 },
+  { "key": "runs_finished", "name": "Runs finished", "description": "Runs of all five nights from night 1, at least", "type": 2 },
+  { "key": "hours_on_shift", "name": "Hours on shift", "description": "Whole hours spent on shift, at least", "type": 2 }
+]

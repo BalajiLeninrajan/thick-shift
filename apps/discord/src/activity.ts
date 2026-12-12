@@ -6,11 +6,11 @@
 // SDK their own chunk, so elsewhere the SDK is never fetched.
 import { DiscordSDK } from '@discord/embedded-app-sdk';
 import { unlockAudio } from '@thick-shift/game/audio';
-import { byId, errorText } from '@thick-shift/game/dom';
+import { byId, errorText, esc } from '@thick-shift/game/dom';
 import { host } from '@thick-shift/game/net';
 import { game, platform } from '@thick-shift/game/state';
 import type { Invite, OverlayScreen } from '@thick-shift/game/types';
-import { card, esc, guardName, INTRO, messageScreen } from '@thick-shift/game/ui';
+import { card, guardName, INTRO, messageScreen } from '@thick-shift/game/ui';
 
 // All '' until Discord answers. guard: this player's guard id in the room, or '' if they did not sign in.
 const discord = { room: '', name: '', guard: '' };
@@ -24,7 +24,42 @@ async function connect(): Promise<void> {
   const user = await signIn(ds, clientId);
   discord.name = user?.name ?? '';
   discord.guard = user ? await guardId(ds.instanceId, user.id) : '';
+  platform.ticket = user?.ticket ?? '';
+  platform.guild = ds.guildId ?? '';
+  platform.channel = ds.channelId ?? '';
   discord.room = room;
+  if (user) presence(ds);
+}
+
+// Rich Presence: what the player is doing, on their Discord profile while the Activity is open. Discord limits how
+// often it can change (about five times in 20 seconds), so it is checked every 2 seconds and set only when it changes.
+// It needs the rpc.activities.write permission from the sign-in; without it Discord refuses, and nothing else changes.
+type Phase = NonNullable<typeof game.S>['phase'];
+const DOING: Record<Phase, (night: number) => string> = {
+  lobby: () => 'In the lobby',
+  play: n => `Night ${n}`,
+  win: n => `Survived night ${n}`,
+  dead: n => `Flattened on night ${n}`,
+  won: () => 'Finished the run',
+};
+function presence(ds: DiscordSDK): void {
+  let details = '',
+    state = '',
+    since = 0;
+  setInterval(() => {
+    const S = game.S;
+    if (!S) return;
+    const now = DOING[S.phase](S.night),
+      crew = S.players.length > 1 ? `Crew of ${S.players.length}` : 'Alone';
+    if (now === details && crew === state) return;
+    // The clock counts from when this page saw the night start, which is close enough.
+    if (now !== details) since = Date.now();
+    details = now;
+    state = crew;
+    ds.commands
+      .setActivity({ activity: { type: 0, details, state, ...(S.phase === 'play' && { timestamps: { start: since } }) } })
+      .catch((e: unknown) => console.warn('Discord Rich Presence failed:', e));
+  }, 2000);
 }
 
 // The same Discord account gets the same guard id every time it opens this Activity in this channel, so closing it
@@ -36,17 +71,23 @@ async function guardId(instanceId: string, userId: string): Promise<string> {
   return `g${[...new Uint8Array(hash, 0, 16)].map(b => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Who is playing: their Discord display name and user id. If they turn down the sign-in, or it fails, null, and
-// they play as Guard.
-async function signIn(ds: DiscordSDK, clientId: string): Promise<{ name: string; id: string } | null> {
+// Who is playing: their Discord display name and user id, and the room's ticket for them ('' if the Worker gave
+// none). If they turn down the sign-in, or it fails, null, and they play as Guard.
+async function signIn(ds: DiscordSDK, clientId: string): Promise<{ name: string; id: string; ticket: string } | null> {
   try {
-    const { code } = await ds.commands.authorize({ client_id: clientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify'] });
+    const { code } = await ds.commands.authorize({
+      client_id: clientId,
+      response_type: 'code',
+      state: '',
+      prompt: 'none',
+      scope: ['identify', 'rpc.activities.write'],
+    });
     const r = await fetch('/api/discord/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
-    // The Worker answers { access_token } or, with an error status, { error }.
-    const d = (await r.json()) as { access_token?: unknown; error?: unknown };
+    // The Worker answers { access_token, ticket } or, with an error status, { error }.
+    const d = (await r.json()) as { access_token?: unknown; ticket?: unknown; error?: unknown };
     if (!r.ok || typeof d.access_token !== 'string') throw new Error(`token exchange: ${String(d.error ?? r.status)}`);
     const { user } = await ds.commands.authenticate({ access_token: d.access_token });
-    return { name: user.global_name || user.username || '', id: user.id };
+    return { name: user.global_name || user.username || '', id: user.id, ticket: typeof d.ticket === 'string' ? d.ticket : '' };
   } catch (e) {
     console.warn('Discord sign-in failed, playing as Guard:', e);
     return null;

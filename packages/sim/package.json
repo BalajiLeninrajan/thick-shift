@@ -7,9 +7,11 @@
     "./check": "./src/check.ts",
     "./config": "./src/config.ts",
     "./map": "./src/map.ts",
+    "./log": "./src/log.ts",
     "./dressing": "./src/dressing.ts",
     "./data": "./src/data.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./stats": "./src/stats.ts"
   },
   "scripts": {
     "test": "vitest run"

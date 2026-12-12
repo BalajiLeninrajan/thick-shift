@@ -88,6 +88,9 @@ the test snapshots with it:
 - The night's battery spots are shuffled Fisher-Yates:
   `for (let i = spots.length - 1; i > 0; i--) { const j = (sim.rng() * (i + 1)) | 0; swap(i, j); }`
 - Fault kinds are `(sim.rng() * F.FIX.length) | 0`.
+- At the start of a night, before the guards are placed and the batteries shuffled, `spreadPages()` (`log.ts`) draws
+  for each new page of the log: which shift, from those left that the night allows, then which free `PAGE_SPOTS`
+  entry, skipped for a page with a place of its own. Night 1, and a night played again, draw nothing.
 - Some draws sit behind a short-circuit: `noise()` draws only after the state, home, charmed and distance
   tests pass (`charmed()`: taken up with a Mini Biggs, power on), and a guard shutting a locker on themselves
   passes the state test for a hunting mascot as well as a roaming or searching one; `thinkLurk()` draws once,

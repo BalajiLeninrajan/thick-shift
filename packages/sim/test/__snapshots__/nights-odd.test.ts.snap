@@ -11,7 +11,7 @@ exports[`odd nights > empty building x2 n1, seed 1 1`] = `
   "outcome": "win",
   "peels": 0,
   "power": "63.214",
-  "stateDigest": "10aedac971fac655",
+  "stateDigest": "bd8bdfb550bc3aee",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -28,7 +28,7 @@ exports[`odd nights > x1 sit in a locker all night n1, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "3bc22e4e84cc764d",
+  "stateDigest": "9344c82a9f65df1e",
   "t": "239.700",
   "ticks": 2397,
 }
@@ -38,14 +38,14 @@ exports[`odd nights > x4 camp the charger n3, seed 1 1`] = `
 {
   "burnt": 0,
   "events": "call 4, fault 2, flat 4, roar 1, scare 1, spot 5, stir 1",
-  "eventsDigest": "8c351e2549a26a4c",
+  "eventsDigest": "48444afcc19a0fec",
   "failures": [],
   "fixed": 0,
   "flats": 4,
   "outcome": "dead",
   "peels": 0,
-  "power": "51.679",
-  "stateDigest": "9d8d3fb9874b4a5e",
+  "power": "51.722",
+  "stateDigest": "5a6d0fbe7f0f6ae7",
   "t": "53.700",
   "ticks": 537,
 }
@@ -62,7 +62,7 @@ exports[`odd nights > x4 sit in the ducts n1, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "94.684",
-  "stateDigest": "14bd1ecd4789c3b7",
+  "stateDigest": "b6b2b4523efdddcb",
   "t": "84.900",
   "ticks": 849,
 }
@@ -70,34 +70,34 @@ exports[`odd nights > x4 sit in the ducts n1, seed 3 1`] = `
 
 exports[`odd nights > x4 turtle, toys at the doors n1, seed 2 1`] = `
 {
-  "burnt": 12,
-  "events": "arrive 4, bang 12, burn 12, call 3, calm 2, door 3, fault 12, flat 4, hour 3, out 1, roar 1, scare 1, spot 6, stir 3",
-  "eventsDigest": "38534fd0d51ef526",
+  "burnt": 11,
+  "events": "arrive 5, bang 15, burn 11, call 5, calm 2, door 3, fault 12, flat 4, hour 2, out 1, phone 21, scare 1, spot 6, stir 3",
+  "eventsDigest": "af15023d6a4275b9",
   "failures": [],
   "fixed": 0,
   "flats": 4,
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "9399d2184da656e3",
-  "t": "216.700",
-  "ticks": 2167,
+  "stateDigest": "54dc7d98c7f006f9",
+  "t": "190.800",
+  "ticks": 1908,
 }
 `;
 
 exports[`odd nights > x4 turtle: doors shut, nobody moves n3, seed 1 1`] = `
 {
-  "burnt": 9,
-  "events": "arrive 4, bang 16, burn 9, call 3, calm 2, door 3, fault 12, flat 4, hour 2, out 1, scare 1, spot 7, stir 3",
-  "eventsDigest": "fc332c8e97d834a2",
+  "burnt": 11,
+  "events": "arrive 5, bang 20, burn 11, call 3, calm 2, door 3, fault 12, flat 4, hour 2, lurk 2, out 1, phone 15, scare 1, spot 6, stir 3",
+  "eventsDigest": "7f3c3192e48707d9",
   "failures": [],
   "fixed": 0,
   "flats": 4,
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "5d36f4e3ebde6557",
-  "t": "192.900",
-  "ticks": 1929,
+  "stateDigest": "c9d082ac2630198e",
+  "t": "166.200",
+  "ticks": 1662,
 }
 `;

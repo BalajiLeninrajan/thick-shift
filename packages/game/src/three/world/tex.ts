@@ -24,6 +24,7 @@ export interface Painter {
   blob(x: number, y: number, rad: number, col: string | null, alpha: number, hv: number | null, rv: number | null): void;
   wash(field: Float32Array, lo: number, hi: number, col: string | null, alpha: number, hv: number | null, rv: number | null): void;
   speck(n: number, cols: string[], size: number, alpha: number): void;
+  text(str: string, x: number, y: number, font: string, col: string | null, hv: number | null, rv: number | null): void;
 }
 // paint's result: the maps as MeshStandardMaterial parameters.
 export interface Maps {
@@ -243,7 +244,22 @@ export function paint(look: Look, draw: (p: Painter) => void): Maps {
       }
       c.globalAlpha = 1;
     },
+    // Centred on x. A height below .5 cuts it in, as letters on a stone.
+    text(str, x, y, font, col, hv, rv) {
+      on(col, hv, rv, ctx => {
+        ctx.font = font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(str, x, y);
+      });
+    },
   };
   draw(p);
   return { map: texOf(c, true, wrapT), normalMap: normalFrom(h, look.bump, wrapT), roughnessMap: texOf(r, false, wrapT) };
+}
+
+// A painted surface as a material, repeated rx by ry times across its UVs.
+export function surface(m: Maps, rx: number, ry = rx): THREE.MeshStandardMaterial {
+  for (const t of [m.map, m.normalMap, m.roughnessMap]) t.repeat.set(rx, ry);
+  return new THREE.MeshStandardMaterial(m);
 }

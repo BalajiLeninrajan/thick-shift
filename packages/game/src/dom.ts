@@ -42,3 +42,6 @@ export const typing = (e: Event): boolean => e.target instanceof Element && !!e.
 
 // What to show for something thrown or rejected, which need not be an Error.
 export const errorText = (err: unknown): string => (err instanceof Error && err.message ? err.message : String(err));
+
+// Text made safe to put in HTML, between tags or in a quoted attribute.
+export const esc = (s: unknown): string => String(s).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);

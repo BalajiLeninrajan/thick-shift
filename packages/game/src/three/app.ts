@@ -1,19 +1,21 @@
 // The renderer and the frame. main.ts imports this file while the lobby is up,
 // or the first time a night is drawn, so the title screen never waits on three.js.
 
-import { dreadF } from '@thick-shift/sim';
+import { burnF, dreadF, SQUEAK } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
-import { MASC } from '@thick-shift/sim/config';
+import { GREG, MASC } from '@thick-shift/sim/config';
 import { angDiff, BOXES, dist, EYE, ROOMS3, reaches, roomAt } from '@thick-shift/sim/map';
 import type { EventType, Player, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { query } from '../dom';
+import { firstLine, paperName } from '../lore';
 import { client, currentState, game, LINGER_S, myPlayer } from '../state';
 import type { EventOf } from '../types';
 import { createActors } from './actors';
 import { createPhone } from './actors/phone';
 import { loadActor, loadJSON } from './assets';
 import { createCams } from './cams';
+import { createFilm } from './film';
 import { createHud, where } from './hud';
 import { createLurk } from './lurk';
 import { createOutlines } from './outline';
@@ -26,7 +28,10 @@ import { buildWorld } from './world';
 
 let app: ReturnType<typeof create> | null = null;
 const FOG = 0.037,
-  FOG_DREAD = 0.03; // fog density on a quiet night, and what a bad one adds
+  FOG_DREAD = 0.03, // fog density on a quiet night, and what a bad one adds
+  FOG_FIRE = 0.09; // and what the run's fire adds by its end, as the fog goes from the dark to the smoke's colour
+const DARK = new THREE.Color(0x030305),
+  SMOKE = new THREE.Color(0x4a1a06);
 const HUNTING: ReadonlySet<string> = new Set(['hunt', 'windup', 'charge', 'search']);
 
 function create() {
@@ -41,8 +46,8 @@ function create() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x030305);
-  const fog = new THREE.FogExp2(0x030305, FOG);
+  const fog = new THREE.FogExp2(DARK.getHex(), FOG);
+  scene.background = fog.color;
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.06, 90);
   scene.add(camera);
@@ -60,6 +65,7 @@ function create() {
   const cams = createCams(scene, root, player); // the booth's cameras, and the frame while a guard watches them
   const slats = createSlats(scene); // the locker doors, drawn behind the hands
   const lurk = createLurk(scene); // the tell on the locker Biggs is in
+  const film = createFilm(post, root); // the run's ending, which takes over the picture
   let last = performance.now(),
     lastT = 1e9,
     lastNight = 0,
@@ -119,12 +125,18 @@ function create() {
   // from a night, which has S.faults, and its i is a BOXES index.
   const guard = (id: string): Player | undefined => currentState().players.find(p => p.id === id),
     isMe = (id: string): boolean => id === game.myId,
+    // Who did something, as a toast names them.
+    who = (id: string): string => (isMe(id) ? 'You' : guard(id)?.name || 'Someone'),
     roomOfBox = (i: number): string | undefined => ROOMS3[defined(BOXES[i], `box ${i}`).room]?.name;
   type Sayings = { [K in EventType]?: (e: EventOf<K>) => void };
   const SAY = {
     // A fault broke out, and where.
     fault(e: EventOf<'fault'>): void {
-      if (!currentState().faults?.[e.x.i]) return;
+      const S = currentState();
+      // The run's fire breaks them all, and says so once with 'fire'.
+      if (!S.faults?.[e.x.i] || (S.burn ?? -1) >= 0) return;
+      // Greg shorted it: the short says so.
+      if (S.evs.some(o => o.type === 'short' && o.id > e.id && o.x.i === e.x.i)) return;
       hud.say(`Fault in the ${roomOfBox(e.x.i)}.`, 'fault', 4);
     },
     fix(e: EventOf<'fix'>): void {
@@ -143,12 +155,20 @@ function create() {
     },
     peel(e: EventOf<'peel'>): void {
       if (isMe(e.x.id)) hud.say("Back up. They won't notice you for a few seconds.", 'up', 4);
-      else hud.say(`${isMe(e.x.by) ? 'You' : guard(e.x.by)?.name || 'Someone'} peeled ${guard(e.x.id)?.name || 'someone'} up.`, 'up', 3);
+      else hud.say(`${who(e.x.by)} peeled ${guard(e.x.id)?.name || 'someone'} up.`, 'up', 3);
     },
     // A flat guard calling out. sound.ts plays its two notes from where the guard lies.
     call(e: EventOf<'call'>): void {
       hud.ping(e.x.id);
       if (!isMe(e.x.id)) hud.say(`${guard(e.x.id)?.name || 'Someone'} is calling from the floor ${where(e.x)}.`, 'call', 4);
+    },
+    // A page of the log or a keepsake: everyone hears who has it and how it starts, and who put one up.
+    page(e: EventOf<'page'>): void {
+      const line = firstLine(e.x.id);
+      hud.say(`${who(e.x.by)} found ${paperName(e.x.id)}${line && `: "${line}"`}`, 'info', line ? 6 : 3);
+    },
+    pin(e: EventOf<'pin'>): void {
+      hud.say(`${who(e.x.by)} pinned ${paperName(e.x.id)} to the board.`, 'info', 3);
     },
     bat(e: EventOf<'bat'>): void {
       if (isMe(e.x.by)) hud.say('Fresh battery.', 'torch', 2.5);
@@ -178,6 +198,21 @@ function create() {
     grab(e: EventOf<'grab'>): void {
       if (isMe(e.x.by)) hud.say('Mini Biggs in hand.', 'toy', 2.5);
     },
+    // The encounters (the sim's encounters.ts). Last light, the party, the chair and Flan's turn have no toast: the picture says it.
+    overheat: (): void => hud.say('The generator overheated.', 'power', 4),
+    short(e: EventOf<'short'>): void {
+      hud.say(`${MASC[GREG].name} hit the box in the ${roomOfBox(e.x.i)}.`, 'fault', 5);
+    },
+    phone(e: EventOf<'phone'>): void {
+      if (e.x.n === 1) hud.say('The phone on the desk is ringing.', 'info', 4);
+    },
+    answer(e: EventOf<'answer'>): void {
+      if (!isMe(e.x.by)) hud.say(`${guard(e.x.by)?.name || 'Someone'} answered the phone.`, 'info', 3);
+    },
+    // Only for whoever is near enough to hear it.
+    squeak(e: EventOf<'squeak'>): void {
+      if (dist(e.x, player.me) < SQUEAK.heard) hud.say(`Something stepped on a Mini Biggs ${where(e.x)}.`, 'toy', 4);
+    },
   } satisfies Sayings;
   // say is generic in the event type so that TS can match SAY's handler for that type to the event; indexing SAY
   // with a plain EventType could not.
@@ -204,6 +239,10 @@ function create() {
       last = now;
       show(true);
       post.fit(canvas, camera);
+      if (film.active) {
+        film.tick(now);
+        return;
+      }
       const mine = myPlayer(S);
       // A night began: another night, or this one from the start. A room brought back from storage can rewind the
       // clock by the two seconds since its last save, which is not a new night.
@@ -223,6 +262,13 @@ function create() {
           lastEv = e.id;
           say(e.type, e);
           actors.event(e, S, player.me);
+          if (e.type === 'party') cams.party();
+          if (e.type === 'chair' && isMe(e.x.id)) phone.chair(now);
+          if (e.type === 'end') {
+            sound.quiet();
+            film.play(e.x.how, { scene, camera, world, actors, player, S });
+            return;
+          }
         }
       player.update(S, dt, now);
       spectate(S, dt);
@@ -232,7 +278,9 @@ function create() {
       cams.update(S, player.me, watching, now, camera.position, dt);
       const dread = dreadF(S);
       fear = threat();
-      fog.density = FOG + FOG_DREAD * dread;
+      const smoke = burnF(S);
+      fog.density = FOG + FOG_DREAD * dread + FOG_FIRE * smoke;
+      fog.color.lerpColors(DARK, SMOKE, smoke);
       world.update(S, t, dt, eye, watching ? 0 : player.torch.intensity / TORCH_FULL, dread, fear);
       actors.sync(S, dt, player.me, player.torch, eye); // also runs the catch, which takes the camera
       // The end card (ui.ts) waits until LINGER_S after the catch is over, however long a slow machine takes over it.

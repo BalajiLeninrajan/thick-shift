@@ -4,6 +4,7 @@ import { dreadF } from '@thick-shift/sim';
 import type { State } from '@thick-shift/sim/types';
 import { ambience, win } from './audio';
 import { errorText } from './dom';
+import { keepLocalCard } from './localcard';
 import { CATCH_S, client, game, LINGER_S } from './state';
 import type { FloorModule } from './types';
 import { syncOverlay } from './ui';
@@ -22,6 +23,9 @@ function reactToEvents(S: State): void {
     if (e.id <= lastEv) continue;
     lastEv = e.id;
     if (e.type === 'win') win();
+    // The run's film (three/film.ts) plays once three/app.ts sees this and holds the end card itself. The floor keeps
+    // being drawn for long enough that it does, and so a page whose 3D never loaded still gets its card.
+    if (e.type === 'end') client.holdUntil = performance.now() + 2000;
     if (e.type === 'scare') client.holdUntil = performance.now() + (CATCH_S + LINGER_S) * 1000;
   }
 }
@@ -64,10 +68,13 @@ function preloadFloor(): void {
 function frame(): void {
   requestAnimationFrame(frame);
   const S = game.S;
-  if (S) reactToEvents(S);
+  if (S) {
+    reactToEvents(S);
+    keepLocalCard(S);
+  }
   syncOverlay();
   if (S?.phase === 'lobby') preloadFloor();
-  if (S && S.phase !== 'lobby' && S.phase !== 'won') drawFloor();
+  if (S && S.phase !== 'lobby' && (S.phase !== 'won' || performance.now() < client.holdUntil)) drawFloor();
   else floor?.hide();
   if (S && S.phase === 'play') ambience(floorThreat, dreadF(S));
   else ambience(-1);

@@ -14,10 +14,10 @@ import { FINAL_NIGHT, MASC } from '@thick-shift/sim/config';
 import { angDiff, BOXES, CAMS, CHARGER, dist, GENERATOR, ROOMS3, roomAt, route } from '@thick-shift/sim/map';
 import type { Guard, NightState, NonEmpty, PerMascot, Point, State } from '@thick-shift/sim/types';
 import { getVolume, setVolume } from '../audio';
-import { query } from '../dom';
+import { esc, query } from '../dom';
+import { readHtml } from '../paper';
 import { game, myPlayer } from '../state';
 import type { Me, PlayerHandle } from '../types';
-import { esc } from '../ui';
 import { type IconName, icon } from './icons';
 import { prefs, savePrefs } from './player';
 import { faultName } from './task';
@@ -281,6 +281,7 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
     </div>
     <div class="ts-f-crew"></div>
     <div class="ts-f-dot"></div>
+    <div class="ts-f-paper" hidden></div>
     <div class="ts-f-prompt">
       <div class="ts-f-prompt-row"><kbd class="ts-key"></kbd><span></span></div>
       <div class="ts-f-hold"><i></i></div>
@@ -352,6 +353,11 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
     toasts = $('.ts-f-toasts');
   const crew = $('.ts-f-crew'),
     dot = $('.ts-f-dot');
+  const paper: Cached = $('.ts-f-paper');
+  // The wheel scrolls a paper held up to read, the board most of all, since the pointer is locked to the view.
+  addEventListener('wheel', e => {
+    if (!paper.hidden) paper.scrollTop += e.deltaY;
+  });
   const prompt = $('.ts-f-prompt'),
     promptKey = $('.ts-f-prompt-row > kbd'),
     promptText = $('.ts-f-prompt-row > span'),
@@ -749,6 +755,8 @@ export function createHud(root: HTMLElement, player: PlayerHandle) {
 
       const t = me.target;
       dot.hidden = me.flat || me.paused;
+      paper.hidden = !me.read;
+      if (me.read && isNight(S)) html(paper, readHtml(me.read, S));
       prompt.hidden = !t || !!me.task;
       if (t) {
         set(promptKey, me.touch ? 'Use' : me.pad ? 'A' : 'E');

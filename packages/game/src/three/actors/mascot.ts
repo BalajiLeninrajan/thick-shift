@@ -4,21 +4,28 @@
 // feet stay where they land), the pose of its state (styles.ts), its head and
 // eyes, the things particular to it, whatever hangs off it, then feet planted.
 
-import { lightsF } from '@thick-shift/sim';
-import { isPlaced } from '@thick-shift/sim/check';
+import { congaAt, FLAN_TURN, flanTorn, lightsF } from '@thick-shift/sim';
+import { isNight, isPlaced } from '@thick-shift/sim/check';
 import type { MascotKind } from '@thick-shift/sim/config';
-import { BIGGS, MASC } from '@thick-shift/sim/config';
+import { BIGGS, FLAN, GREG, MASC } from '@thick-shift/sim/config';
+import { KEEPSAKES } from '@thick-shift/sim/log';
 import { angDiff, dist, EYE, glimpses, MASCOT_R, walkable } from '@thick-shift/sim/map';
 import type { MascotIndex, MascotState, Mascot as SimMascot, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
+import { CONGA_BEAT } from '../../audio';
 import type { View } from '../actors';
 import type { ModelStage } from '../assets';
 import { EYE_PALE, instance, loadActor, loadJSON } from '../assets';
+import { photo } from '../world/pages';
 import type { Part, Rig } from './rig';
 import { bounds, buildRig, eachMesh, glowTexture, lag } from './rig';
 import type { Gait, PerStage, Stage, Style } from './styles';
 import { BOUNCE, CH, hash, isLitState, isStage, RATE, standIn, styleOf, ZERO } from './styles';
 import { nightClock, TAU, Track } from './track';
+
+// Madame Flan between two torches (flanturn in the sim's encounters.ts): how many times a second her head snaps from
+// one guard to the other, and how far it may turn while it does, past where her head turns at other times.
+const TORN = { snaps: 4, yaw: 1.25 };
 
 const { clamp } = THREE.MathUtils,
   smooth = (u: number): number => THREE.MathUtils.smoothstep(u, 0, 1);
@@ -101,6 +108,28 @@ function scuttle(a: Mascot, rig: Rig, g: Gait, wk: number, dt: number): void {
   lag(rig.head, (hash(n + 10) - 0.5) * fling + Math.sin(a.t * 1.3) * 0.08, (hash(n + 11) - 0.5) * fling, dt, 90, 3.5, 0.6);
 }
 
+// Greg wedged in a doorway frame: every limb kicks and scrabbles at the floor, out of step and fast, and the body
+// heaves against the jambs. RATE: kicks a second.
+const KICK = { rate: 6, leg: 0.7, arm: 0.45, heave: 0.08 };
+function kick(rig: Rig, t: number): void {
+  const k = t * KICK.rate * TAU;
+  for (const [j, [limb, low, amp]] of (
+    [
+      [rig.leg_L, rig.shin_L, KICK.leg],
+      [rig.leg_R, rig.shin_R, KICK.leg],
+      [rig.arm_L, rig.forearm_L, KICK.arm],
+      [rig.arm_R, rig.forearm_R, KICK.arm],
+    ] as const
+  ).entries()) {
+    const s = Math.sin(k * (1 + j * 0.13) + j * 1.9);
+    limb.rx += amp * s;
+    limb.rz += amp * 0.3 * Math.cos(k * 0.7 + j);
+    low.rx += amp * 0.8 * Math.max(0, -s);
+  }
+  rig.body.rz += KICK.heave * Math.sin(k * 0.5);
+  rig.body.py += KICK.heave * 0.4 * Math.abs(Math.sin(k * 0.5));
+}
+
 const SEEN_RANGE = 46; // metres: past this the fog has it anyway
 const LOOK_EVERY = 0.2; // seconds between checks of whether the camera can see it
 const STEP_HZ = 14; // shudders and spasms change this often and hold in between, like stop motion
@@ -120,6 +149,43 @@ const MAX_HALOS = 12,
 const v = new THREE.Vector3(),
   box = new THREE.Box3();
 
+// A mascot with its own polaroid taped on it (packages/sim/src/log.ts) has one on each of its real models, stuck where a line from
+// behind first meets it and finds it facing back (FLAT), not a tatter or the side of a thin body. The lines are tried
+// in turn: across (metres off the spine, clear of a zip first) and up (shares of its height).
+const TAPE_X = [0.14, 0.08, 0],
+  TAPE_Y = [0.6, 0.5, 0.7, 0.4],
+  FLAT = 0.7,
+  TAPED = new Set(KEEPSAKES.flatMap(k => k.on ?? []));
+function tapeOn(model: THREE.Object3D, i: MascotIndex, height: number): THREE.Mesh | null {
+  const meshes: THREE.Mesh[] = [];
+  eachMesh(model, o => {
+    if (!o.userData.glow) meshes.push(o);
+  });
+  model.updateWorldMatrix(true, true);
+  const ray = new THREE.Raycaster();
+  for (const x of TAPE_X)
+    for (const share of TAPE_Y) {
+      ray.set(new THREE.Vector3(x, height * share, -10), new THREE.Vector3(0, 0, 1));
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit?.face) continue;
+      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      if (n.z > -FLAT) continue;
+      const snap = photo(i);
+      snap.position.copy(hit.point).addScaledVector(n, 0.012);
+      // Facing out of it, but kept upright: tape goes on straight, whatever the curve under it.
+      const side = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+      snap.quaternion
+        .setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, n.clone().cross(side), n))
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.12));
+      // Into the space of the part it is stuck to, so it moves with that part.
+      snap.updateMatrix();
+      snap.applyMatrix4(hit.object.matrixWorld.clone().invert());
+      hit.object.add(snap);
+      return snap;
+    }
+  return null;
+}
+
 // One model, made ready to animate (Mascot.fit): its rig and style, the halo sprites over its eye_glows and their
 // material, the part that carries the face and where the face is in that part's space, its rot stage, whether it is
 // a real model (not the stand-in), and how tall it is.
@@ -134,6 +200,7 @@ interface Fitted {
   stage: Stage;
   real: boolean;
   height: number;
+  snap: THREE.Mesh | null;
 }
 
 export class Mascot {
@@ -182,8 +249,15 @@ export class Mascot {
   kLunge = 0;
   kSlam = 0;
   kFlare = 0;
+  // Seconds left of standing stock still with its eyes lit up, after a torch died on it (lastlight in the sim's
+  // encounters.ts). The room has it moving all the while, so when this runs out it catches up all at once.
+  stare = 0;
   kRecoil = 0;
   kSpot = 0;
+  jammed = false; // Greg wedged in a doorway (stuck in the sim's encounters.ts): his legs kick until he pops out
+  // Madame Flan torn between two torches (flanturn in the sim's encounters.ts): seconds left of it, the guards she is
+  // torn between, and this.t when it last began, so the tell keeps still while the room will not let it happen again.
+  torn = { left: 0, a: '', b: '', at: -1e9 };
   // The catch: where it stood and which way it turned to the guard, and how far it is held to each (0 to 1).
   hold = { x: 0, z: 0, yaw: 0, w: 0, v: 0, turn: 0 };
   // Waving at a security camera (CAM_WAVE): seconds left of it, its weight easing in and out, whether this spell on
@@ -254,7 +328,9 @@ export class Mascot {
     model.updateWorldMatrix(true, true);
     carrier.o.worldToLocal(model.localToWorld(facePoint));
     box.setFromObject(model);
-    return { model, rig, style, halos, haloMat, carrier, facePoint, stage, real, height: info?.height || box.max.y };
+    const height = info?.height || box.max.y,
+      snap = real && TAPED.has(this.i) ? tapeOn(model, this.i, height) : null;
+    return { model, rig, style, halos, haloMat, carrier, facePoint, stage, real, height, snap };
   }
 
   show(fit: Fitted): void {
@@ -278,11 +354,11 @@ export class Mascot {
   // The guard it caught is at (x, z), and is the one watching: for the catch (scareOn) it turns to them and is
   // drawn where it stands now. The room already has it walking off.
   catchAt(x: number, z: number): void {
-    const h = this.hold,
-      tr = this.track;
-    h.x = tr.x;
-    h.z = tr.z;
-    h.yaw = Math.atan2(x - tr.x, z - tr.z);
+    this.pin(Math.atan2(x - this.track.x, z - this.track.z));
+  }
+  // Drawn where the room has it now, facing yaw, until the hold lets go.
+  private pin(yaw: number): void {
+    Object.assign(this.hold, { x: this.track.x, z: this.track.z, yaw });
   }
   bang(): void {
     this.kSlam = 1;
@@ -293,12 +369,44 @@ export class Mascot {
   spotted(): void {
     this.kSpot = 1;
   }
+  lastLight(): void {
+    this.pin(this.track.yaw);
+    this.hold.w = 1; // at once: the catch eases in, a stare does not
+    this.hold.v = 0;
+    this.stare = 1;
+  }
+  flanTurn(a: string, b: string): void {
+    Object.assign(this.torn, { left: FLAN_TURN.hold, a, b, at: this.t });
+  }
+  // Where Flan's head goes while two torches hold her: snapping from one guard to the other while she is frozen, and
+  // turning to the one behind her before that (the tell). Null at any other time. x, z: where she is drawn.
+  private tornLook(m: SimMascot, S: State, view: View, x: number, z: number): { x: number; y: number; z: number } | null {
+    // A guard to look at, by id. The one watching is where the eye is, unless the eye is a security camera. One that
+    // is not there (the dev menu's, alone) is the other one's mirror, through her.
+    const at = (id: string) => {
+      if (id === view.id && !view.cam) return { x: view.x, y: view.y, z: view.z };
+      const q = S.players.find(o => o.id === id);
+      return q && isPlaced(q) ? { x: q.x, y: EYE, z: q.z } : null;
+    };
+    const either = (id: string, other: string) => {
+      const o = at(other);
+      return at(id) ?? (o && { x: 2 * x - o.x, y: o.y, z: 2 * z - o.z });
+    };
+    const t = this.torn;
+    if (t.left > 0) return Math.floor((FLAN_TURN.hold - t.left) * TORN.snaps) % 2 ? either(t.b, t.a) : either(t.a, t.b);
+    if (this.t - t.at < FLAN_TURN.gap || !isNight(S)) return null;
+    const pair = flanTorn(S, m);
+    return pair ? either(pair[1].id, pair[0].id) : null;
+  }
   // lookT = 0: it may have jumped home, so ask again next frame whether it can be seen.
   reset(): void {
     this.track.n = 0;
     this.lookT = 0;
     this.hold.w = this.hold.v = this.hold.turn = 0;
     this.scareOn = false;
+    this.stare = 0;
+    this.torn.left = 0;
+    this.torn.at = -1e9;
     this.scareW = 0;
     this.scareBite = 0;
     this.slump = 0;
@@ -330,6 +438,7 @@ export class Mascot {
   sync(m: SimMascot, S: State, dt: number, view: View): void {
     const tr = this.track,
       st = m.st;
+    if (this.cur.snap) this.cur.snap.visible = !!S.papers?.some(q => q.on === this.i);
     if (nightClock.fresh) tr.push(S.t, m.x, m.z, m.yaw);
     tr.sample(nightClock.now, dt);
     this.load(m.rot);
@@ -360,13 +469,13 @@ export class Mascot {
       cv = this.cv;
 
     // What changed since the last frame.
-    if (this.lit && !lit && st === 'hunt') {
+    if (this.lit && !lit && st === 'hunt' && this.stare <= 0) {
       this.kLunge = 1;
       this.kFlare = 1;
     } // the light went off it
     if (st !== this.st) {
       if (st === 'charge') this.kLunge = 1;
-      if (st === 'stun' && this.st === 'charge' && this.cur.style.ahead) {
+      if (st === 'stun' && this.st === 'charge' && this.cur.style.ahead && S.doors.jam === undefined) {
         const k = this.knock,
           behind = clearAhead(tr.x, tr.z, tr.yaw + Math.PI, BOUNCE.back + MASCOT_R, S.doors);
         k.x = -Math.sin(tr.yaw);
@@ -381,6 +490,16 @@ export class Mascot {
     this.kLunge *= Math.exp(-dt * 3);
     this.kSlam *= decay;
     this.kFlare *= Math.exp(-dt * 2);
+    if (this.stare > 0) {
+      this.stare -= dt;
+      if (this.stare > 0) this.kFlare = Math.max(this.kFlare, 1.5);
+      else this.kLunge = 1;
+    }
+    // Wedged in a doorway he does not bounce off it. Popping out of it is a recoil.
+    const jammed = this.i === GREG && st === 'stun' && S.doors.jam !== undefined;
+    if (this.jammed && !jammed) this.kRecoil = 1;
+    this.jammed = jammed;
+    this.torn.left -= dt;
     this.kRecoil *= Math.exp(-dt * 2.5);
     this.kSpot *= decay;
 
@@ -397,7 +516,7 @@ export class Mascot {
     // It turns to the guard it caught at once and stays put for the catch. When the catch lets go it is eased back to
     // where the room has it.
     const hold = this.hold,
-      sw = this.scareOn ? 1 : 0;
+      sw = this.scareOn || this.stare > 0 ? 1 : 0;
     hold.turn += (sw - hold.turn) * Math.min(1, dt * 10);
     {
       const w = 9,
@@ -530,6 +649,17 @@ export class Mascot {
       body.rx += 0.01 * swy * Math.sin(this.gt * 0.31 + 1);
     }
 
+    /* the conga: while the PA plays it, the hunters keep time, a hip each way a beat and a lift on the kick */
+    const tune = congaAt(S);
+    if (tune !== null && tune >= 0 && st === 'hunt') {
+      const beat = tune / CONGA_BEAT,
+        q = beat % 4,
+        kick = q >= 3 ? Math.sin(Math.PI * (q - 3)) : 0;
+      body.rz += 0.14 * Math.sin(Math.PI * beat);
+      root.py += 0.06 * kick;
+      rig.leg_R.rx -= 0.5 * kick;
+    }
+
     /* the pose */
     const slam = this.kSlam,
       recoil = this.kRecoil,
@@ -570,6 +700,8 @@ export class Mascot {
         lag(rig.arm_R, tr.vf * 0.12 + Math.sin(this.t * 1.1 + 2) * 0.04, -tr.spin * 0.08, dt, 16, 2.5, 0.7);
       }
     }
+
+    if (this.jammed) kick(rig, this.t);
 
     /* gestures: the small things it does between everything else */
     const up = st === 'roam' || st === 'search' || st === 'hunt';
@@ -626,6 +758,13 @@ export class Mascot {
         tz = q.z;
       }
     }
+    const torn = this.i === FLAN ? this.tornLook(m, S, view, x, z) : null,
+      snapping = !!torn && this.torn.left > 0;
+    if (torn) {
+      tx = torn.x;
+      ty = torn.y;
+      tz = torn.z;
+    }
     const hs = style.head,
       dx = tx - x,
       dz = tz - z,
@@ -648,17 +787,23 @@ export class Mascot {
       this.offP = away ? (hash(lb + 7) * 2 - 1) * 0.3 : 0;
       if (style.stage === 1 && hash(lb * 1.3) > 0.8) this.side = -this.side; // the angle it holds its head at flips
     }
-    const tk = Math.max(ch.track, cw),
-      free = (1 - tk) * alive;
+    // Between two torches, her head is on one of them and nowhere else.
+    const tk = torn ? 1 : Math.max(ch.track, cw),
+      free = (1 - tk) * alive,
+      offY = torn ? 0 : this.offY,
+      offP = torn ? 0 : this.offP,
+      yawMax = snapping ? TORN.yaw : hs.yaw;
     const wantY = clamp(
-      (this.aimY + this.offY) * tk + ch.sweep * Math.sin(this.gt * 1.15) * 0.85 + free * Math.sin(this.gt * 0.31 + this.i) * 0.3 + ch.headY * this.side,
-      -hs.yaw,
-      hs.yaw
+      (this.aimY + offY) * tk + ch.sweep * Math.sin(this.gt * 1.15) * 0.85 + free * Math.sin(this.gt * 0.31 + this.i) * 0.3 + ch.headY * this.side,
+      -yawMax,
+      yawMax
     );
-    const wantP = clamp((this.aimP + this.offP) * tk + free * Math.sin(this.gt * 0.23 + this.i * 2) * 0.06, -hs.pitch, hs.pitch);
-    // At stage 1 the head moves in steps, held between, like bad stop motion.
-    const follow =
-      hs.step && Math.floor(this.gt * hs.step) === Math.floor((this.gt - dt) * hs.step)
+    const wantP = clamp((this.aimP + offP) * tk + free * Math.sin(this.gt * 0.23 + this.i * 2) * 0.06, -hs.pitch, hs.pitch);
+    // At stage 1 the head moves in steps, held between, like bad stop motion. Snapping between two torches, it gets
+    // there at once.
+    const follow = snapping
+      ? Math.min(1, dt * 30)
+      : hs.step && Math.floor(this.gt * hs.step) === Math.floor((this.gt - dt) * hs.step)
         ? 0
         : Math.min(1, hs.step ? 1 : dt * hs.rate * (1 + this.kSpot * 4 + this.kFlare * 4));
     const before = this.lookY;
@@ -743,7 +888,7 @@ export class Mascot {
     const size = Math.max(HALO_SIZE[style.stage], this.dist * HALO_FLOOR) * (1 + this.kFlare * 0.8);
     // Under a torch or the room lights the model's own eyes are enough; the points are for the dark.
     // And for a distance: close up, a soft point hanging in front of an eyeball looks like what it is.
-    const far = clamp((this.dist - HALO_NEAR) / HALO_NEAR, 0, 1);
+    const far = this.stare > 0 ? 1 : clamp((this.dist - HALO_NEAR) / HALO_NEAR, 0, 1);
     fit.haloMat.opacity += (((lit ? 0.2 : lightsF(S) ? 0.5 : 1) + this.kFlare) * far - fit.haloMat.opacity) * Math.min(1, dt * 8);
     for (const s of fit.halos) s.scale.set(size, size, 1);
     fit.carrier.o.localToWorld(this.face.copy(fit.facePoint));

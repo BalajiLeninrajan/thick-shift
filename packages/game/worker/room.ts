@@ -3,10 +3,40 @@
 // whole state to everyone in the room. No browser runs a room's night, so one slow tab or connection holds up only
 // its own guard. An app's Worker hands requests to toRoom() and exports Room as its Durable Object.
 import { DurableObject } from 'cloudflare:workers';
-import { adoptFloor, commandFloor, joinFloor, leaveFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
+import {
+  adoptFloor,
+  commandFloor,
+  DEFAULT_NAME,
+  FINAL_NIGHT,
+  joinFloor,
+  leaveFloor,
+  newSim,
+  newState,
+  pickupFloor,
+  runSave,
+  type Sim,
+  stepFloor,
+} from '@thick-shift/sim';
 import type { CloseCode, Phase, Player, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, type Mode, PROTOCOL, parse, TICK_MS } from '../src/protocol';
+import {
+  CLOSE,
+  isBest,
+  isForget,
+  isPick,
+  isTicket,
+  isWhere,
+  type Mode,
+  nightCredit,
+  PROTOCOL,
+  parse,
+  type SavedMessage,
+  TICK_MS,
+  type UnlockedMessage,
+} from '../src/protocol';
 import { capture, captureException, type PostHogEnv } from './posthog';
+import { addCredits, type Credit, forget, readCard } from './records';
+import { dropSave, readSave, type Saved, writeSave } from './saves';
+import { readTicket } from './ticket';
 
 const SAVE_TICKS = 20; // how often a night in play is saved, in ticks: every 2 s
 const FORGET_MS = 5 * 60_000; // how long a room with nobody in it keeps its night, for guards who lost their connection
@@ -19,9 +49,13 @@ const MAX_MESSAGE = 2000; // characters. A guard's commands are tiny.
 // platform, such as d- and a Discord Activity's instance id (apps/discord).
 const ROOM = /^\/room\/([A-Z]{4}|[a-z]-[\w-]{1,80})$/;
 
-// The bindings toRoom() needs from an app's Worker (its wrangler.jsonc). The PostHog ones are optional.
+// The bindings toRoom() needs from an app's Worker (its wrangler.jsonc). The PostHog ones are optional, and so are
+// the two only an app that signs players in has: PLAYER_SECRET, a secret (worker/ticket.ts), and DB, the database
+// their records go in (worker/records.ts).
 export interface RoomEnv extends PostHogEnv {
   ROOMS: DurableObjectNamespace;
+  PLAYER_SECRET?: string;
+  DB?: D1Database;
 }
 
 export function toRoom(req: Request, env: RoomEnv): Promise<Response> | Response {
@@ -33,10 +67,15 @@ export function toRoom(req: Request, env: RoomEnv): Promise<Response> | Response
 const isMode = (m: string | null): m is Mode => m === 'make' || m === 'join' || m === 'either';
 
 // Each socket's guard, kept on the socket so it outlasts the object sleeping between nights (hibernation). gone: its
-// leaving has been handled, or the same guard came back on a new socket before the room saw this one close.
+// leaving has been handled, or the same guard came back on a new socket before the room saw this one close. pid: the
+// player id from the page's ticket, once the room has checked it. at: when the room last credited their time (record).
+// best: the furthest night they have survived, from their record or, with no ticket, their page (unlocks).
 interface Attachment {
   id: string;
   gone?: boolean;
+  pid?: string;
+  at?: number;
+  best?: number;
 }
 function att(ws: WebSocket): Attachment {
   const a: Attachment | null = ws.deserializeAttachment(); // typed any
@@ -61,17 +100,33 @@ export class Room extends DurableObject<RoomEnv> {
   away = new Map<string, Player>();
   loop: ReturnType<typeof setInterval> | null = null;
   ticks = 0;
-  // The phase PostHog last heard about, so a night's start and end each go out once (notice).
+  // The phase the room last acted on, so a night's start and end each go to PostHog and the records once (notice).
   phase: Phase | null = null;
   // The host the room's guards came in on, which tells this site's events apart from the others' in PostHog. Kept in
   // storage, since a room woken from sleep runs its night before any guard's request has come in.
   host = '';
+  // The Discord server and channel the room is in, as its pages say (WhereMessage): the server's board and the
+  // channel's save. Kept in storage like host. '' for none.
+  guild = '';
+  channel = '';
+  // The channel's save as D1 has it: undefined until read, null for none.
+  saved: Saved | null | undefined;
   // Errors PostHog has already heard about from this instance. One in tick would otherwise go out ten times a second.
   reported = new Set<string>();
+  // The player ids of this night's signed-in guards, by guard id, so one who left before it ended still gets it on
+  // their record. Cleared with the night. Stale entries do no harm, since a night's guards are looked up in its counts.
+  pids = new Map<string, string>();
 
   constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env);
     this.host = ctx.storage.kv.get<string>('host') ?? '';
+    this.guild = ctx.storage.kv.get<string>('guild') ?? '';
+    this.channel = ctx.storage.kv.get<string>('channel') ?? '';
+    // After sleep: everyone still connected was admitted before it.
+    for (const ws of ctx.getWebSockets()) {
+      const { id, pid } = att(ws);
+      if (pid) this.pids.set(id, pid);
+    }
     const S = ctx.storage.kv.get<State>('S');
     if (S) this.restore(S, ctx.storage.kv.get<Player[]>('away') ?? []);
   }
@@ -147,6 +202,7 @@ export class Room extends DurableObject<RoomEnv> {
       this.phase = this.night.S.phase;
       this.away.clear();
       this.lost.clear();
+      this.pids.clear();
     }
     // The same guard on an older socket the room has not seen close: the new one takes over, and they stay in the night.
     // Usually the old one is a dead connection the page is replacing. If it is another page still open, such as a
@@ -179,6 +235,26 @@ export class Room extends DurableObject<RoomEnv> {
     if (typeof msg !== 'string' || msg.length > MAX_MESSAGE || !this.night) return;
     const { sim, S } = this.night,
       c = parse(msg);
+    if (isWhere(c)) {
+      void this.where(ws, c.g, c.c);
+      return;
+    }
+    if (isTicket(c)) {
+      void this.admit(ws, c.k);
+      return;
+    }
+    if (isPick(c)) {
+      void this.pick(c.saved, c.night);
+      return;
+    }
+    if (isBest(c)) {
+      if (!att(ws).pid) this.best(ws, c.n);
+      return;
+    }
+    if (isForget(c)) {
+      void this.clear(ws);
+      return;
+    }
     if (this.caught('message', () => commandFloor(sim, S, att(ws).id, c))) {
       this.away.clear();
       this.notice();
@@ -187,6 +263,120 @@ export class Room extends DurableObject<RoomEnv> {
     // A night in play goes out on the next tick. Between nights, anything but a position goes out now.
     if (S.phase === 'play') this.run();
     else if (!isPosition(c)) this.changed();
+  }
+
+  async admit(ws: WebSocket, ticket: string): Promise<void> {
+    const pid = this.env.PLAYER_SECRET && (await readTicket(this.env.PLAYER_SECRET, ticket));
+    if (!pid || ws.readyState !== WebSocket.READY_STATE_OPEN) return;
+    const a = att(ws);
+    ws.serializeAttachment({ ...a, pid, at: Date.now() } satisfies Attachment);
+    this.pids.set(a.id, pid);
+    await this.card(ws, pid);
+  }
+
+  // Where the room is (WhereMessage), and so the channel's save, which the page hears about to offer it in the lobby.
+  async where(ws: WebSocket, guild: string, channel: string): Promise<void> {
+    if (guild !== this.guild || channel !== this.channel) {
+      this.guild = guild;
+      this.channel = channel;
+      this.ctx.storage.kv.put('guild', guild);
+      this.ctx.storage.kv.put('channel', channel);
+      this.saved = undefined;
+    }
+    await this.reply(ws, 'where', async () => {
+      const s = await this.channelSave();
+      return { t: 'saved', night: s?.night ?? 0, at: s?.at ?? 0 } satisfies SavedMessage;
+    });
+  }
+
+  // The channel's save, read once and then kept up to date (keep).
+  async channelSave(): Promise<Saved | null> {
+    if (!this.env.DB || !this.channel) return null;
+    this.saved ??= await readSave(this.env.DB, this.guild, this.channel);
+    return this.saved;
+  }
+
+  // From the lobby, whoever is there: carry on the channel's saved run, or start a new one.
+  async pick(saved: boolean, night: number): Promise<void> {
+    const s = saved ? await this.channelSave().catch((e: unknown) => void this.report('pick', e)) : null;
+    if ((saved && !s) || (!saved && night > this.unlocked())) return;
+    if (this.night && pickupFloor(this.night.sim, this.night.S, s?.night ?? night, s?.save)) this.changed();
+  }
+
+  /* ---------- unlocks ---------- */
+
+  // A new run can start at any night up to the one after the furthest any guard in the room has survived, so a friend
+  // who joins late can drop into night 4 with a crew that has got there.
+  unlocked(): number {
+    return Math.min(FINAL_NIGHT, 1 + Math.max(0, ...this.open().map(ws => att(ws).best ?? 0)));
+  }
+  // A guard's furthest night survived, from their record, their page or a night just won. They hear what the room has
+  // unlocked, and so does everyone else if that moved.
+  best(ws: WebSocket, n: number): void {
+    if (!Number.isInteger(n) || n < 0 || n > FINAL_NIGHT) return;
+    const was = this.unlocked(),
+      a = att(ws);
+    if (n > (a.best ?? 0)) ws.serializeAttachment({ ...a, best: n } satisfies Attachment);
+    const now = this.unlocked();
+    this.broadcast(JSON.stringify({ t: 'unlocked', night: now } satisfies UnlockedMessage), now === was ? [ws] : this.open());
+  }
+  // A night just ended: whoever survived it has got at least that far, signed in or not.
+  survived(): void {
+    const S = this.night?.S,
+      run = S?.run ?? [],
+      r = run.at(-1);
+    if (!r) return;
+    for (const ws of this.open()) {
+      const g = r.counts.guards[att(ws).id];
+      if (g) this.best(ws, nightCredit(r, g, run).bestNight);
+    }
+  }
+
+  // A night just ended, or the crew abandoned the run. At 6 AM the channel's save moves on to the next night; once the
+  // run is over or abandoned it goes, and the pages hear there is none to offer.
+  keep(): void {
+    const db = this.env.DB,
+      S = this.night?.S;
+    if (!db || !this.channel || !S) return;
+    let done: Promise<unknown>;
+    if (S.phase === 'win') {
+      this.saved = { night: S.night + 1, at: Date.now(), save: runSave(S) };
+      done = writeSave(db, this.guild, this.channel, this.saved);
+    } else if (S.phase === 'won' || S.phase === 'lobby') {
+      this.saved = null;
+      done = dropSave(db, this.guild, this.channel);
+      this.broadcast(JSON.stringify({ t: 'saved', night: 0, at: 0 } satisfies SavedMessage));
+    } else return;
+    this.ctx.waitUntil(done.catch(e => this.report('save', e)));
+  }
+
+  // Sends a guard their timecard and their server's board, if they are signed in.
+  card(ws: WebSocket, pid: string | undefined): Promise<void> {
+    const db = this.env.DB;
+    return db && pid
+      ? this.reply(ws, 'card', async () => {
+          const c = await readCard(db, pid, this.guild);
+          this.best(ws, c.me?.bestNight ?? 0);
+          return c;
+        })
+      : Promise.resolve();
+  }
+
+  // Clear my record. Time from now on starts a new one.
+  clear(ws: WebSocket): Promise<void> {
+    const db = this.env.DB,
+      { pid } = att(ws);
+    return db && pid ? this.reply(ws, 'forget', () => forget(db, pid, this.guild)) : Promise.resolve();
+  }
+
+  // Sends one page what make comes back with, or tells PostHog what went wrong.
+  async reply(ws: WebSocket, where: string, make: () => Promise<object>): Promise<void> {
+    try {
+      const msg = JSON.stringify(await make());
+      if (ws.readyState === WebSocket.READY_STATE_OPEN) ws.send(msg);
+    } catch (e) {
+      this.report(where, e);
+    }
   }
 
   webSocketClose(ws: WebSocket): void {
@@ -199,7 +389,9 @@ export class Room extends DurableObject<RoomEnv> {
   left(ws: WebSocket): void {
     const a = att(ws);
     if (a.gone) return; // an error and a close can both arrive for one socket, and a replaced one was handled
-    ws.serializeAttachment({ ...a, gone: true });
+    this.record(this.phase, [ws]);
+    ws.serializeAttachment({ ...att(ws), gone: true });
+    if (a.best) this.broadcast(JSON.stringify({ t: 'unlocked', night: this.unlocked() } satisfies UnlockedMessage));
     try {
       ws.close();
     } catch {
@@ -237,7 +429,10 @@ export class Room extends DurableObject<RoomEnv> {
     this.night = null;
     this.away.clear();
     this.lost.clear();
-    this.host = ''; // deleteAll takes the stored one with it
+    this.pids.clear();
+    this.host = ''; // deleteAll takes the stored ones with it
+    this.guild = '';
+    this.channel = '';
     await this.ctx.storage.deleteAll();
   }
 
@@ -278,8 +473,17 @@ export class Room extends DurableObject<RoomEnv> {
 
   send(): void {
     if (!this.night) return;
-    const msg = JSON.stringify({ t: 's', s: this.night.S } satisfies StateMessage);
-    for (const ws of this.open())
+    // During a night the pages have no use for the run's pay stubs (S.run), which only the cards between nights
+    // show, so they stay out of the ten sends a second.
+    let s: State = this.night.S;
+    if (s.phase === 'play') {
+      const { run: _run, ...rest } = s;
+      s = rest;
+    }
+    this.broadcast(JSON.stringify({ t: 's', s } satisfies StateMessage));
+  }
+  broadcast(msg: string, socks = this.open()): void {
+    for (const ws of socks)
       try {
         ws.send(msg);
       } catch {
@@ -295,8 +499,13 @@ export class Room extends DurableObject<RoomEnv> {
     if (!S || S.phase === this.phase) return;
     const was = this.phase;
     this.phase = S.phase;
+    this.record(was);
+    if (was === 'play') {
+      this.keep();
+      this.survived();
+    } else if (S.phase === 'lobby') this.keep(); // the crew abandoned the run
     if (S.phase === 'play') this.track('night_started', {});
-    else if (was === 'play') this.track('night_ended', { outcome: S.phase, killer: S.killer });
+    else if (was === 'play') this.track('night_ended', { outcome: S.phase, killer: S.killer, ...payOf(S) });
   }
 
   track(event: string, properties: Record<string, unknown>): void {
@@ -305,19 +514,56 @@ export class Room extends DurableObject<RoomEnv> {
     this.ctx.waitUntil(capture(this.env, this.ctx.id.toString(), event, { $host: this.host, ...night, ...properties }));
   }
 
+  /* ---------- records ---------- */
+
+  // Credits the signed-in guards' time since the room last did to where they spent it: on shift if the night was in
+  // play (was), in the lobby if not. A night that just ended also goes to the record of everyone who played it, and
+  // records.ts decides what of it counts. socks: whose time, by default everyone's, as on a night's start or end.
+  record(was: Phase | null, socks = this.open()): void {
+    const db = this.env.DB,
+      night = this.night;
+    if (!db || !night) return;
+    const { sim, S } = night,
+      now = Date.now(),
+      credits = new Map<string, Credit>();
+    for (const ws of socks) {
+      const a = att(ws);
+      if (!a.pid || a.at === undefined) continue;
+      ws.serializeAttachment({ ...a, at: now } satisfies Attachment);
+      const s = Math.round((now - a.at) / 1000);
+      if (s) credits.set(a.pid, { pid: a.pid, name: sim.players[a.id]?.name ?? DEFAULT_NAME, shift: was === 'play' ? s : 0, lobby: was === 'play' ? 0 : s });
+    }
+    const run = S.run ?? [],
+      r = was === 'play' && S.phase !== 'play' ? run.at(-1) : undefined;
+    if (r)
+      for (const [id, g] of Object.entries(r.counts.guards)) {
+        const pid = this.pids.get(id);
+        if (pid) credits.set(pid, { ...(credits.get(pid) ?? { pid, shift: 0, lobby: 0 }), name: g.name, night: nightCredit(r, g, run) });
+      }
+    if (!credits.size) return;
+    // Once a night's credits are in, its guards' timecards are out of date: send them again.
+    const write = addCredits(db, this.guild, [...credits.values()]),
+      done = r ? write.then(() => Promise.all(this.open().map(ws => this.card(ws, att(ws).pid)))) : write;
+    this.ctx.waitUntil(done.catch(e => this.report('records', e)));
+  }
+
   // Runs f, and tells PostHog if it throws before letting the error go on as before.
   caught<T>(where: string, f: () => T): T {
     try {
       return f();
     } catch (e) {
-      const S = this.night?.S,
-        seen = `${where} ${e instanceof Error ? e.message : String(e)}`;
-      if (!this.reported.has(seen)) {
-        this.reported.add(seen);
-        this.ctx.waitUntil(captureException(this.env, this.ctx.id.toString(), e, { $host: this.host, where, phase: S?.phase, night: S?.night }));
-      }
+      this.report(where, e);
       throw e;
     }
+  }
+
+  // Tells PostHog about an error, once per instance.
+  report(where: string, e: unknown): void {
+    const S = this.night?.S,
+      seen = `${where} ${e instanceof Error ? e.message : String(e)}`;
+    if (this.reported.has(seen)) return;
+    this.reported.add(seen);
+    this.ctx.waitUntil(captureException(this.env, this.ctx.id.toString(), e, { $host: this.host, where, phase: S?.phase, night: S?.night }));
   }
 
   // allowUnconfirmed: the state goes out without waiting for the write. Losing the last save to a crash costs two
@@ -326,4 +572,11 @@ export class Room extends DurableObject<RoomEnv> {
     if (!this.night) return Promise.resolve();
     return this.ctx.storage.put({ S: this.night.S, away: [...this.away.values()] }, { allowUnconfirmed: true });
   }
+}
+
+// The night's pay stub for PostHog, to check par against real crews: net pay and par in cents, and the grade.
+// Nothing for a night a dev cheat was used in.
+function payOf(S: State): Record<string, unknown> {
+  const r = S.run?.at(-1);
+  return r && !r.dev ? { net: r.net, par: r.par, grade: r.grade } : {};
 }

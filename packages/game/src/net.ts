@@ -5,8 +5,23 @@
 // first to arrive starts it.
 
 import { adoptFloor, commandFloor, joinFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
-import type { Command, State, StateMessage } from '@thick-shift/sim/types';
-import { CLOSE, type Mode, PROTOCOL, parse, TICK_MS } from './protocol';
+import type { Command, State } from '@thick-shift/sim/types';
+import { forgetLocalCard, localBest } from './localcard';
+import {
+  type BestMessage,
+  CLOSE,
+  isCard,
+  isSaved,
+  isState,
+  isUnlocked,
+  type Mode,
+  type PickMessage,
+  PROTOCOL,
+  parse,
+  TICK_MS,
+  type TicketMessage,
+  type WhereMessage,
+} from './protocol';
 import { game, myPlayer, platform } from './state';
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // waits between tries to get back into a room we lost, 15 s in all
@@ -21,7 +36,6 @@ let solo: { sim: Sim; S: State } | null = null;
 const roomUrl = (code: string, query: string): string => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/room/${code}?${query}`;
 const newCode = (): string => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[(Math.random() * 24) | 0]).join('');
 const newId = (): string => `g${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
-const isState = (m: unknown): m is StateMessage => typeof m === 'object' && m !== null && 't' in m && m.t === 's' && 's' in m;
 
 // Start a room, from the title screen, or open the app's fixed one. Without a room to reach, play solo.
 export function host(code = newCode()): void {
@@ -48,11 +62,18 @@ function open(code: string, mode: Mode, back = false): void {
     retries = 0;
     heard = performance.now();
     game.netNote = '';
+    if (platform.channel) sock.send(JSON.stringify({ t: 'where', g: platform.guild, c: platform.channel } satisfies WhereMessage));
+    // A signed-in guard's best night is on their record; anyone else's is on their page.
+    if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket } satisfies TicketMessage));
+    else sock.send(JSON.stringify({ t: 'best', n: localBest() } satisfies BestMessage));
     send({ t: 'name', n: game.myName });
   };
-  // The room sends JSON text, and only states.
+  // The room sends JSON text: states, and a signed-in player's timecard.
   sock.onmessage = (e: MessageEvent<string>) => {
     const m = parse(e.data);
+    if (isCard(m)) game.card = m;
+    if (isSaved(m)) game.saved = m.night ? m : null;
+    if (isUnlocked(m)) game.unlocked = m.night;
     if (!isState(m)) return;
     heard = performance.now();
     game.S = m.s;
@@ -121,6 +142,17 @@ function playSolo(code: string, note: string): void {
   game.netNote = note;
   solo = { sim, S };
   setInterval(() => stepFloor(sim, S, performance.now()), TICK_MS);
+}
+
+// From the lobby: carry on the channel's saved run, or start a new one at night.
+export function pickRun(saved: boolean, night = 1): void {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'pick', saved, night } satisfies PickMessage));
+}
+
+// Clear my record (the timecard): the room's, for a signed-in player, or this browser's.
+export function forgetMe(): void {
+  if (!platform.ticket) forgetLocalCard();
+  else if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'forget' }));
 }
 
 // What this guard does, to whoever runs the night: the room, or this page.

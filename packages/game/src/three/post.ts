@@ -136,6 +136,7 @@ type ScreenMaterial = THREE.ShaderMaterial & {
 };
 
 // torch: the local guard's SpotLight, whose shadow map follows the quality.
+export type Post = ReturnType<typeof createPost>;
 export function createPost(renderer: THREE.WebGLRenderer, torch: THREE.SpotLight) {
   const asked = new URLSearchParams(location.search).get('q');
   let name: QualityName = isQuality(asked) ? asked : 'high',
@@ -248,6 +249,10 @@ export function createPost(renderer: THREE.WebGLRenderer, torch: THREE.SpotLight
   return {
     get quality(): string {
       return name;
+    },
+    // Compiles every shader the scene will need now, so none waits for the frame it first shows in.
+    compile(scene: THREE.Scene, camera: THREE.Camera): void {
+      renderer.compile(scene, camera);
     },
     // Match the drawing buffer to the canvas, within what the quality allows.
     fit(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamera): void {

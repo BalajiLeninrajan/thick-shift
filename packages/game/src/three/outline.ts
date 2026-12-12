@@ -8,14 +8,14 @@
 // higher it is, and the widest, at 1, is kept for what the use key would act on):
 //   open faults          gold, pulsing, red in their last seconds; in any room that can be seen
 //   what you are aiming at  brighter and thicker, whatever it is
-//   batteries, the crank, the charger, door buttons, a Mini Biggs on the floor (with empty hands)  a faint gold, within NEAR metres
+//   batteries, the crank, the charger, door buttons, a Mini Biggs or a page on the floor (with empty hands)  a faint gold, within NEAR metres
 //   flat teammates       red, wherever they can be seen
 // The switch is in the pause panel (prefs.outline in player.ts), on by default.
 
 import { faultLeft } from '@thick-shift/sim';
 import { defined, isNight } from '@thick-shift/sim/check';
 import { DOORS } from '@thick-shift/sim/config';
-import { BATTERY_SPOTS, CHARGER, dist, GENERATOR, PANELS, TOY_BOX } from '@thick-shift/sim/map';
+import { BATTERY_SPOTS, BOARD, CHARGER, dist, GENERATOR, PANELS, TOY_BOX } from '@thick-shift/sim/map';
 import type { Point, State } from '@thick-shift/sim/types';
 import type { Object3D } from 'three';
 import { game, myPlayer } from '../state';
@@ -52,6 +52,12 @@ export function createOutlines(parts: WorldParts, actors: Actors) {
         return actors.plush.group(aim.id);
       case 'carton':
         return actors.plush.carton;
+      case 'read':
+        return parts.papers[aim.id];
+      case 'page':
+        return parts.pages.get(aim.id);
+      case 'pin':
+        return parts.papers.board;
       case 'hide':
         return null;
     }
@@ -85,6 +91,8 @@ export function createOutlines(parts: WorldParts, actors: Actors) {
         for (const toy of S.toys || []) if (S.t >= toy.land) faint(actors.plush.group(toy.id), toy);
         if ((S.toyBox ?? 0) > 0) faint(actors.plush.carton, TOY_BOX);
       }
+      if (myPlayer(S)?.paper === undefined) for (const q of S.papers || []) faint(parts.pages.get(q.id), q);
+      else faint(parts.papers.board, BOARD);
       if (S.power > 0) {
         faint(parts.dock, CHARGER);
         for (const k of DOORS) faint(parts.panels[k], PANELS[k]);
