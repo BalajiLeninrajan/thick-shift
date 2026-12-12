@@ -5,9 +5,9 @@
 // change the night and some only change the picture, but the room decides all of them here, so every screen agrees
 // and the harness can count them.
 //
-//   overheat   Cranking with all three booth doors shut. The whistle starts at once and the steam at OVERHEAT.steam;
-//              at OVERHEAT.boil seconds the handle locks for OVERHEAT.lock with a bang that wanderers come to look at.
-//              Opening a door or letting go resets it.
+//   overheat   Cranking for OVERHEAT.shut seconds with a booth door shut, or OVERHEAT.open with none. The whistle
+//              starts at once and the steam OVERHEAT.steam seconds before the handle locks for OVERHEAT.lock, with a
+//              bang that wanderers come to look at. Letting go resets it; a door opening or shutting does not.
 //   short      Greg's charge ending in a wall within SHORT metres of a breaker box: a fault breaks out there with its
 //              room already dark, or one already there starts burning.
 //   phone      Every standing guard in the booth for PHONE.wait while a fault burns. The desk phone rings, once short
@@ -61,17 +61,22 @@ export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
 
 /* ---------- overheat ---------- */
 
-export const OVERHEAT = { boil: 20, steam: 15, lock: 15, heard: 24 };
+export const OVERHEAT = { shut: 10, open: 30, steam: 5, lock: 15, heard: 24 };
+// Seconds of cranking that lock the handle, as the booth doors stand now. The clients ask too, for the steam and sound.
+export const boilAt = (S: State): number => (DOORS.some(k => S.doors[k]) ? OVERHEAT.shut : OVERHEAT.open);
 
+// S.boil counts every second of cranking, whatever the doors, and the doors only set where it locks. Opening the last
+// shut door holds the lock off until OVERHEAT.open, and shutting one after OVERHEAT.shut locks it at once, so no
+// flipping of doors gets more than OVERHEAT.open out of one go. Only letting go starts it again.
 // S.crank is the last step's, which is near enough for a timer of seconds. While the handle is locked S.crank is
 // false (drainPower), so the timer stays at 0 until the lock is over.
 function overheat(sim: Sim, S: NightState, dt: number) {
-  if (!live(S, 'overheat') || !S.crank || !DOORS.every(k => S.doors[k])) {
+  if (!live(S, 'overheat') || !S.crank) {
     S.boil = 0;
     return;
   }
   S.boil += dt;
-  if (S.boil >= OVERHEAT.boil) boilOver(sim, S);
+  if (S.boil >= boilAt(S)) boilOver(sim, S);
 }
 function boilOver(sim: Sim, S: NightState) {
   S.boil = 0;

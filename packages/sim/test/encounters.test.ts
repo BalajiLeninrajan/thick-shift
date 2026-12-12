@@ -3,12 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
-import { OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
+import { boilAt, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
 import { BOXES, DESK, GENERATOR, REST, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
 import { actFloor, beamOn, brainOf, darkRoom, F, newSim, newState, type Sim, startFloorNight, stepFloor } from '../src/sim.ts';
-import type { Encounter, EventType, GuardAct, NightState, SimEvent } from '../src/types.ts';
+import type { DoorKey, Encounter, EventType, GuardAct, NightState, SimEvent } from '../src/types.ts';
 import { eventsSince } from './nights.ts';
 
 // A night for n guards with no wave coming, so nothing walks in unless a test puts it there.
@@ -41,19 +41,20 @@ const put = (sim: Sim, S: NightState, at: { x: number; z: number }, act: GuardAc
 
 describe('generator overheat', () => {
   const crank = { x: GENERATOR.x, z: GENERATOR.z - 0.9 };
-  function cranking(shut = true) {
+  function cranking(shut: DoorKey[] = ['L', 'V', 'R']) {
     const night = start();
     const { sim, S } = night;
     put(sim, S, crank, 'crank');
-    S.doors = { L: shut, V: shut, R: shut };
+    S.doors = { L: shut.includes('L'), V: shut.includes('V'), R: shut.includes('R') };
     S.dev = { ...DEV_OFF, power: true }; // the power stays up, so the crank has something to do
     return night;
   }
 
-  it('locks the handle after cranking with every door shut, and the timer starts again after', () => {
-    const { sim, S, now } = cranking();
-    expect(step(sim, S, now, OVERHEAT.boil * 10 - 5, 'overheat')).toBe(0);
-    expect(S.boil).toBeGreaterThan(OVERHEAT.steam);
+  it('locks the handle after OVERHEAT.shut seconds with one door shut, and the timer starts again after', () => {
+    const { sim, S, now } = cranking(['V']);
+    expect(boilAt(S)).toBe(OVERHEAT.shut);
+    expect(step(sim, S, now, OVERHEAT.shut * 10 - 5, 'overheat')).toBe(0);
+    expect(S.boil).toBeGreaterThan(OVERHEAT.shut - OVERHEAT.steam);
     expect(step(sim, S, now, 10, 'overheat')).toBe(1);
     expect(S.locked).toBeCloseTo(S.t + OVERHEAT.lock - 0.5, 0);
     // Locked: the handle does not turn, so nothing boils.
@@ -65,33 +66,53 @@ describe('generator overheat', () => {
     expect(S.boil).toBeGreaterThan(0);
   });
 
+  it('locks the handle after OVERHEAT.open seconds with every door open', () => {
+    const { sim, S, now } = cranking([]);
+    expect(boilAt(S)).toBe(OVERHEAT.open);
+    expect(step(sim, S, now, OVERHEAT.open * 10 - 5, 'overheat')).toBe(0);
+    expect(S.boil).toBeGreaterThan(OVERHEAT.open - OVERHEAT.steam);
+    expect(step(sim, S, now, 10, 'overheat')).toBe(1);
+  });
+
   it('sends what is wandering within earshot to the generator', () => {
     const { sim, S, now } = cranking();
     const m = defined(S.m[BIGGS], 'Big Biggs');
     Object.assign(m, { x: 21, z: 30, st: 'roam' });
     brainOf(sim, BIGGS).woke = true;
     S.dev = { ...S.dev, freeze: true };
-    step(sim, S, now, OVERHEAT.boil * 10 + 5, 'overheat');
+    step(sim, S, now, OVERHEAT.shut * 10 + 5, 'overheat');
     expect(m.st).toBe('search');
     expect(brainOf(sim, BIGGS).last).toEqual({ x: GENERATOR.x, z: GENERATOR.z });
   });
 
-  it('starts over when a door opens', () => {
+  it('starts over when the guard lets go', () => {
     const { sim, S, now } = cranking();
-    step(sim, S, now, 150, 'overheat');
-    S.doors.V = false;
+    step(sim, S, now, OVERHEAT.shut * 10 - 20, 'overheat');
+    put(sim, S, crank, '');
     step(sim, S, now, 2, 'overheat');
     expect(S.boil).toBe(0);
-    S.doors.V = true;
-    expect(step(sim, S, now, 150, 'overheat')).toBe(0);
+    put(sim, S, crank, 'crank');
+    expect(step(sim, S, now, OVERHEAT.shut * 10 - 20, 'overheat')).toBe(0);
   });
 
-  it('does not boil with a door open, or with it switched off', () => {
-    const a = cranking(false);
-    expect(step(a.sim, a.S, a.now, 300, 'overheat')).toBe(0);
-    const b = cranking();
-    off(b.S, 'overheat');
-    expect(step(b.sim, b.S, b.now, 300, 'overheat')).toBe(0);
+  it('goes on counting when the doors change, and locks where they now stand', () => {
+    // The last shut door opening puts the lock off to OVERHEAT.open, counted from the first turn.
+    const a = cranking(['L']);
+    step(a.sim, a.S, a.now, OVERHEAT.shut * 10 - 20, 'overheat');
+    a.S.doors.L = false;
+    expect(step(a.sim, a.S, a.now, (OVERHEAT.open - OVERHEAT.shut) * 10 + 15, 'overheat')).toBe(0);
+    expect(step(a.sim, a.S, a.now, 10, 'overheat')).toBe(1);
+    // A door shutting after OVERHEAT.shut seconds of cranking locks it straight away.
+    const b = cranking([]);
+    step(b.sim, b.S, b.now, OVERHEAT.shut * 10 + 50, 'overheat');
+    b.S.doors.R = true;
+    expect(step(b.sim, b.S, b.now, 2, 'overheat')).toBe(1);
+  });
+
+  it('does not boil switched off', () => {
+    const { sim, S, now } = cranking();
+    off(S, 'overheat');
+    expect(step(sim, S, now, OVERHEAT.open * 10 + 50, 'overheat')).toBe(0);
   });
 });
 

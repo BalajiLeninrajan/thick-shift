@@ -8,7 +8,7 @@
 // into(). Nothing here runs until the audio context is running, and events
 // that happen before then are dropped, not queued.
 
-import { COMING, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
+import { boilAt, COMING, crankFree, lightsF, OVERHEAT } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, GREG, perMascot } from '@thick-shift/sim/config';
 import { angDiff, BOXES, CHARGER, DESK, DOORWAYS, DUCTS, dist, doorwayOf, EYE, GENERATOR, PANELS, ROOMS3, rectMid, roomAt, sees } from '@thick-shift/sim/map';
@@ -975,13 +975,14 @@ export function createSound() {
     place(r.charger, S, CHARGER.x, CHARGER.z);
     aim(r.whineG.gain, S.crank ? 0.14 : 0, 0.3);
     aim(r.whine.frequency, S.crank ? 95 : 45, 0.8);
-    // Cranked with every door shut: a whistle from the first second, rising, and steam from OVERHEAT.steam. A locked
-    // handle goes on hissing.
+    // Cranking: a whistle from the first second, rising as the handle nears locking (boilAt), and steam for the last
+    // OVERHEAT.steam seconds. A locked handle goes on hissing.
     const boil = S.boil ?? 0,
+      lockAt = boilAt(S),
       locked = !crankFree(S);
-    aim(r.whistleG.gain, boil > 0 ? 0.012 + (0.035 * boil) / OVERHEAT.boil : 0, 0.15);
-    aim(r.whistle.frequency, 1400 + 70 * boil, 0.3);
-    aim(r.steamG.gain, boil >= OVERHEAT.steam ? 0.1 : locked ? 0.05 : 0, 0.3);
+    aim(r.whistleG.gain, boil > 0 ? 0.012 + 0.035 * Math.min(1, boil / lockAt) : 0, 0.15);
+    aim(r.whistle.frequency, 1400 + 1400 * Math.min(1, boil / lockAt), 0.3);
+    aim(r.steamG.gain, boil > 0 && lockAt - boil <= OVERHEAT.steam ? 0.1 : locked ? 0.05 : 0, 0.3);
     if (S.crank) {
       crank -= dt;
       if (crank <= 0) {

@@ -3,7 +3,7 @@
 // Each starts as a plain stand-in and is swapped for its model from the prop
 // kit when that arrives; if it never does, the stand-ins are the game.
 
-import { crankFree, lightsF, OVERHEAT, shortAhead } from '@thick-shift/sim';
+import { boilAt, crankFree, lightsF, OVERHEAT, shortAhead } from '@thick-shift/sim';
 import { defined, isNight, isPlaced } from '@thick-shift/sim/check';
 import { DOORS, GREG } from '@thick-shift/sim/config';
 import { GEN_BACK } from '@thick-shift/sim/dressing';
@@ -325,8 +325,8 @@ export function createUsables(scene: THREE.Scene): {
   // Greg as the last state had him, and the box his charge is heading for (shortAhead).
   let gregWas: Mascot | undefined,
     struck = -1;
-  // Steam off the generator once it has been cranked a while with every booth door shut (OVERHEAT in the sim's
-  // encounters.ts), and while its handle is locked after: puffs rising from the top and fading as they go.
+  // Steam off the generator in the last OVERHEAT.steam seconds before its handle locks (boilAt in the sim's
+  // encounters.ts), and while it is locked after: puffs rising from the top and fading as they go.
   const steamMat = new THREE.SpriteMaterial({ color: 0xdfe6ee, depthWrite: false, opacity: 0, map: dot }),
     steam = Array.from({ length: 6 }, (_, k) => {
       const s = new THREE.Sprite(steamMat.clone());
@@ -467,9 +467,9 @@ export function createUsables(scene: THREE.Scene): {
         b.g.position.y = b.base + Math.sin(t * 2 + i) * 0.04;
       });
       if (S.crank) crank.rotation.z = t * 7;
-      const boil = S.boil ?? 0,
+      const left = boilAt(S) - (S.boil ?? 0),
         locked = !crankFree(S),
-        puff = locked ? 0.55 : boil >= OVERHEAT.steam ? 0.35 + (0.3 * (boil - OVERHEAT.steam)) / (OVERHEAT.boil - OVERHEAT.steam) : 0;
+        puff = locked ? 0.55 : left <= OVERHEAT.steam ? 0.35 + 0.3 * Math.min(1, 1 - left / OVERHEAT.steam) : 0;
       steam.forEach((s, k) => {
         const age = (t * 0.6 + k / steam.length) % 1; // each puff rises for a second and a half, and the next takes its place
         s.position.y = 1.1 + age * 1.2;
