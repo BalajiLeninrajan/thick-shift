@@ -70,34 +70,34 @@ exports[`solo nights > solo competent n5, seed 3 1`] = `
 
 exports[`solo nights > solo competent, hides n3, seed 5 1`] = `
 {
-  "burnt": 1,
-  "events": "arrive 1, bang 4, burn 1, calm 4, door 7, fault 7, fix 5, flat 1, hour 3, locker 2, lurk 2, scare 1, spot 3, stir 4, toy 1",
-  "eventsDigest": "f1b58abc598fe882",
+  "burnt": 0,
+  "events": "arrive 1, bang 4, bat 5, bonk 4, budget 1, calm 6, door 12, fault 10, fix 8, grab 4, hour 6, locker 2, lurk 2, spot 9, stir 7, toy 5, win 1",
+  "eventsDigest": "e8e8f69b8f6f0a41",
   "failures": [],
-  "fixed": 5,
-  "flats": 1,
-  "outcome": "dead",
+  "fixed": 8,
+  "flats": 0,
+  "outcome": "win",
   "peels": 0,
-  "power": "51.219",
-  "stateDigest": "307e109d6a071acd",
-  "t": "271.100",
-  "ticks": 2711,
+  "power": "48.736",
+  "stateDigest": "98e46ff762ddae36",
+  "t": "420.000",
+  "ticks": 4200,
 }
 `;
 
 exports[`solo nights > solo expert n5, seed 2 1`] = `
 {
-  "burnt": 1,
-  "events": "arrive 1, bang 4, burn 1, calm 1, door 10, fault 4, fix 2, flat 1, hour 1, scare 1, spot 2, stir 2, toy 1",
-  "eventsDigest": "88b8b33b8080e06e",
+  "burnt": 0,
+  "events": "calm 1, door 4, fault 2, flat 1, scare 1, spot 1, stir 1, toy 1",
+  "eventsDigest": "d2698bba853e5329",
   "failures": [],
-  "fixed": 2,
+  "fixed": 0,
   "flats": 1,
   "outcome": "dead",
   "peels": 0,
-  "power": "59.416",
-  "stateDigest": "0960f5cb147a7d5e",
-  "t": "113.900",
-  "ticks": 1139,
+  "power": "90.051",
+  "stateDigest": "98824154ca949427",
+  "t": "65.700",
+  "ticks": 657,
 }
 `;

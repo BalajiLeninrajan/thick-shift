@@ -16,7 +16,7 @@ const FROM = (shift: number): number => (shift <= 10 ? 2 : shift <= 22 ? 3 : 4);
 // trunk, the hospital band under the camera desk, the coat on the Backstage costume rack.
 const PLACED: Record<number, Point> = { 13: { x: 22.4, z: 9.75 }, 21: { x: 20, z: 37.35 }, 28: { x: 36.75, z: 6.4 } };
 // How likely each number of new pages is on a night from night 2, in percent: index 1 is one page, up to four. Mostly two.
-export const PAGES_A_NIGHT = [0, 15, 45, 28, 12];
+export const PAGES_A_NIGHT = [0, 10, 55, 30, 5];
 const pagesTonight = (rng: Rng): number => {
   let u = rng() * 100;
   for (let c = 1; c < PAGES_A_NIGHT.length; c++) {

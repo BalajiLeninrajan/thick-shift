@@ -53,18 +53,18 @@ exports[`crew nights > crew of 4 careless n1, seed 1 1`] = `
 
 exports[`crew nights > crew of 4 competent n5, seed 2 1`] = `
 {
-  "burnt": 0,
-  "events": "arrive 2, bang 7, bonk 1, call 9, calm 1, door 9, fault 6, flat 4, fumble 1, grab 1, hour 1, scare 1, spot 7, stir 1, toy 5",
-  "eventsDigest": "609ca57daaae7d6f",
+  "burnt": 1,
+  "events": "arrive 2, bang 4, bat 1, burn 1, call 3, calm 1, door 14, fault 5, fix 1, flat 4, fumble 1, grab 1, hour 1, scare 1, spot 8, stir 2, toy 5",
+  "eventsDigest": "49f176fb822738d3",
   "failures": [],
-  "fixed": 0,
+  "fixed": 1,
   "flats": 4,
   "outcome": "dead",
   "peels": 0,
-  "power": "77.281",
-  "stateDigest": "44bb8855c0ce7f74",
-  "t": "80.000",
-  "ticks": 800,
+  "power": "80.578",
+  "stateDigest": "c4fe382e20955ce3",
+  "t": "90.000",
+  "ticks": 900,
 }
 `;
 

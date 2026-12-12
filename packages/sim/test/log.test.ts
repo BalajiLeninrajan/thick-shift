@@ -73,8 +73,8 @@ describe('the log', () => {
     }
     expect(seen[0]).toBe(0);
     expect(Math.max(...seen)).toBe(seen[2]);
-    for (const c of [1, 4]) expect(seen[c]).toBeGreaterThan(400 * 0.06);
-    for (const c of [1, 4]) expect(seen[c]).toBeLessThan(400 * 0.22);
+    for (const c of [1, 4]) expect(seen[c]).toBeGreaterThan(400 * 0.02);
+    for (const c of [1, 4]) expect(seen[c]).toBeLessThan(400 * 0.16);
   });
 
   it('counts a run saved before it kept S.paged from what is out, and a fresh run from nothing', () => {
