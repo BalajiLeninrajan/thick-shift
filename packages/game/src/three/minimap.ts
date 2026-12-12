@@ -6,7 +6,11 @@
 // the generator and the charger, and spare batteries. A mascot shows only
 // within PHONE_NEAR of the guard, inside a faint ring; further off, the
 // booth's cameras (cams.ts) are the way to find one.
+//
+// Once in a while, between 3 and 4 AM in the booth, it shows a guard in the camera desk's chair who is not there
+// (chair in the sim's encounters.ts).
 
+import { CHAIR_AT } from '@thick-shift/sim';
 import { defined, isPlaced } from '@thick-shift/sim/check';
 import { PHONE_NEAR } from '@thick-shift/sim/config';
 import { BATTERY_SPOTS, BOXES, CHARGER, DOORWAYS, dist, GENERATOR, ROOMS3, roomAt, SIZE_X, SIZE_Z } from '@thick-shift/sim/map';
@@ -22,6 +26,9 @@ const TOP = 26; // the status line's height in pixels
 // guard in the middle. About 46 metres across.
 const NEAR = (MAP_H - TOP - 8) / (2 * PHONE_NEAR);
 const EVERY = 125; // milliseconds between redraws
+// The desk chair taken: the screen breaks up for a moment (the tell), then a guard sits there for a second.
+// Milliseconds from the event.
+const CHAIR = { from: 300, to: 1300 };
 const INK = {
   bg: '#071108',
   room: '#123018',
@@ -43,7 +50,8 @@ export function createMinimap() {
   const c = canvas(MAP_W, MAP_H),
     texture = new THREE.CanvasTexture(c.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  let next = 0;
+  let next = 0,
+    chairAt = -1e9;
 
   const dot = (x: number, z: number, r: number, col: string): void => {
     c.fillStyle = col;
@@ -57,7 +65,7 @@ export function createMinimap() {
   };
 
   // The building and what is in it, in metres, under whatever transform is set. k: pixels per metre, for sizes.
-  // me: where the guard is, for the mascots near enough to show.
+  // me: where the guard is, for the mascots near enough to show. t: milliseconds.
   function plan(S: State, me: Me, myId: string, k: number, t: number): void {
     const px = 1 / k; // one pixel, in metres
     c.fillStyle = INK.room;
@@ -122,6 +130,20 @@ export function createMinimap() {
       c.lineTo(p.x - 5 * px, p.z + 5 * px);
       c.stroke();
     }
+    // Nobody, at the camera desk, drawn as a guard standing there would be.
+    const since = t - chairAt;
+    if (since >= CHAIR.from && since < CHAIR.to) box(CHAIR_AT.x, CHAIR_AT.z, 4 * px, INK.mate);
+  }
+
+  // Lines of the picture torn sideways and lit, as the screen breaks up before the chair.
+  function tear(top: number): void {
+    for (let i = 0; i < 6; i++) {
+      const y = top + Math.random() * (MAP_H - top),
+        h = 2 + Math.random() * 10;
+      c.drawImage(c.canvas, 0, y, MAP_W, h, (Math.random() - 0.5) * 40, y, MAP_W, h);
+      c.fillStyle = INK.near;
+      c.fillRect(0, y, MAP_W, 1 + Math.random() * 2);
+    }
   }
 
   // This guard: an arrow at (x, y) in pixels, pointing at angle a (radians, 0 is up the screen).
@@ -145,6 +167,11 @@ export function createMinimap() {
 
   return {
     texture,
+    // Someone in the desk chair, starting now (milliseconds, as draw's now).
+    chair(now: number): void {
+      chairAt = now;
+      next = 0;
+    },
     // me: player.ts's guard (x, z, yaw). myId: theirs, to leave out of the other guards. zoom: the whole building. now: milliseconds.
     draw(S: State, me: Me, myId: string, zoom: boolean, now: number): void {
       if (now < next) return;
@@ -187,6 +214,7 @@ export function createMinimap() {
         c.textBaseline = 'middle';
         c.fillText('N', cx + Math.sin(n) * r, cy - Math.cos(n) * r);
       }
+      if (now - chairAt < CHAIR.from) tear(top);
       // The status line: where you are, and the zoom.
       c.fillStyle = INK.bg;
       c.fillRect(0, 0, MAP_W, top);

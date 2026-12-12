@@ -19,6 +19,8 @@
 //              change: the clients draw its eyes flaring and it standing still a second before it catches up.
 //   party      3 AM striking with a guard at the camera desk and Biggs and Flan both off their marks on the stage.
 //              The Stage feed shows a birthday party for a second, to whoever is watching it.
+//   chair      Between 3 and 4 AM, a guard in the booth with the phone's map up for CHAIR.look seconds while nobody
+//              sits at the camera desk. Their map shows someone in the desk's chair for a second; nobody else's does.
 //
 // S.dev.off switches any of them off, for the harness to compare with and without (`--off` in tools/balance/floor.ts).
 // Their numbers are tuned against the harness.
@@ -26,10 +28,10 @@
 // sim.ts imports this file and this file imports sim.ts, so nothing here reads sim.ts's values while the modules load.
 import { BIGGS, DOORS, FLAN, GREG } from './config.ts';
 import { BOOTH, BOXES, DESK, dist, GENERATOR, MASCOT_R, REST, roomAt, walkable } from './map.ts';
-import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, noise, type Sim, standing } from './sim.ts';
+import { atDesk, beamOn, brainOf, breakOut, CHARGE_RUN, emit, FAULT, hourF, noise, type Sim, standing } from './sim.ts';
 import type { Encounter, Guard, Mascot, NightState, Point, State } from './types.ts';
 
-export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party'];
+export const ENCOUNTERS: readonly Encounter[] = ['overheat', 'short', 'phone', 'squeak', 'lastlight', 'party', 'chair'];
 export const isEncounter = (v: unknown): v is Encounter => ENCOUNTERS.includes(v as Encounter);
 const live = (S: NightState, e: Encounter) => !S.dev?.off?.includes(e);
 
@@ -43,12 +45,14 @@ export function adoptEncounters(S: NightState): void {
 // wanted, so a night picked up from S alone (adoptFloor) starts it afresh.
 export interface EncounterMemory {
   answered: boolean; // someone picked up the phone, and it stays quiet until the crew stops hiding
+  called: boolean; // the desk chair has shown on someone's map tonight
+  maps: Map<string, number>; // S.t each guard in the booth put their phone's map up, while it stays up there
   rings: number; // how many times it has rung since it started
   since: number; // S.t when the crew last went into the booth, or -1 while it is not all there
   stepped: Set<string>; // `${toy id} ${mascot index}` for each mascot standing on a toy
 }
 const memory = (sim: Sim): EncounterMemory => {
-  sim.encounters ??= { answered: false, rings: 0, since: -1, stepped: new Set() };
+  sim.encounters ??= { answered: false, called: false, maps: new Map(), rings: 0, since: -1, stepped: new Set() };
   return sim.encounters;
 };
 
@@ -57,6 +61,7 @@ export function stepEncounters(sim: Sim, S: NightState, dt: number): void {
   overheat(sim, S, dt);
   phone(sim, S);
   squeak(sim, S);
+  chair(sim, S);
 }
 
 /* ---------- overheat ---------- */
@@ -213,6 +218,35 @@ export function onHour(S: NightState, hour: number): void {
   if (standing(S).some(atDesk) && offStage(BIGGS) && offStage(FLAN)) emit(S, 'party');
 }
 
+/* ---------- chair ---------- */
+
+// hour: the one hour it can happen. look: seconds a guard's map has to have been up, so the phone is in front of them
+// and they are reading it when it shows.
+export const CHAIR = { hour: 3, look: 1 };
+// Where the clients draw whoever is in the desk's chair: a little way out from its front edge.
+export const CHAIR_AT: Point = { x: DESK.x + Math.sin(DESK.face) * 0.6, z: DESK.z + Math.cos(DESK.face) * 0.6 };
+
+// A guard in the booth between 3 and 4 AM reads the phone's map for CHAIR.look seconds with nobody at the camera desk.
+// Their map shows a guard in the desk's chair for a second, and nobody else's does (minimap.ts). Once a night.
+function chair(sim: Sim, S: NightState) {
+  const mem = memory(sim),
+    up = standing(S);
+  if (mem.called || !live(S, 'chair') || hourF(S) !== CHAIR.hour || up.some(atDesk)) {
+    mem.maps.clear();
+    return;
+  }
+  for (const p of up) {
+    const since = mem.maps.get(p.id);
+    if (!p.ph || roomAt(p.x, p.z) !== BOOTH) mem.maps.delete(p.id);
+    else if (since === undefined) mem.maps.set(p.id, S.t);
+    else if (S.t - since >= CHAIR.look) {
+      mem.called = true;
+      emit(S, 'chair', { id: p.id });
+      return;
+    }
+  }
+}
+
 /* ---------- the dev menu ---------- */
 
 // Encounter e now, whatever its trigger and even switched off, at the breaker box or mascot nearest guard p.
@@ -225,5 +259,6 @@ export function fireEncounter(sim: Sim, S: NightState, e: Encounter, p: Guard): 
     emit(S, 'phone', { n: 2 });
     noise(sim, S, DESK.x, DESK.z, PHONE.heard, 1);
   } else if (e === 'party') emit(S, 'party');
+  else if (e === 'chair') emit(S, 'chair', { id: p.id });
   else if (m) emit(S, e, e === 'squeak' ? { i: m.i, x: m.x, z: m.z } : { id: p.id, i: m.i, x: m.x, z: m.z });
 }

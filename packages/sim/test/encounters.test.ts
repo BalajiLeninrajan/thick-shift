@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
 import { BIGGS, FLAN, GREG, SQUISH } from '../src/config.ts';
-import { boilAt, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
+import { boilAt, CHAIR, OVERHEAT, PHONE, SQUEAK } from '../src/encounters.ts';
 import { BOXES, DESK, GENERATOR, REST, spawnPoint } from '../src/map.ts';
 import { seeded } from '../src/random.ts';
 import { DEV_OFF } from '../src/session.ts';
@@ -337,5 +337,52 @@ describe('party on the Stage feed', () => {
     expect(step(b.sim, b.S, b.now, 10, 'party')).toBe(0);
     const c = desk(true, '');
     expect(step(c.sim, c.S, c.now, 10, 'party')).toBe(0);
+  });
+});
+
+describe('someone in the desk chair', () => {
+  // Guard g0 in the booth, `at`, with the phone's map up or not, just before `hour` is out by a few seconds.
+  const BOOTH_FLOOR = { x: DESK.x, z: DESK.z + 3 };
+  function reading(ph = true, hour = 3, at = BOOTH_FLOOR, n = 1) {
+    const night = start(n);
+    const { sim, S } = night;
+    actFloor(sim, S, 'g0', { t: 'p', x: at.x, z: at.z, yaw: 0, pitch: 0, on: false, ph, sp: false, act: '' });
+    S.dev = { ...DEV_OFF, freeze: true };
+    S.t = hour * F.HOUR + 1;
+    return night;
+  }
+
+  it('shows on the map of a guard reading it in the booth between 3 and 4 AM, once they have had it up a moment', () => {
+    const { sim, S, now } = reading();
+    expect(step(sim, S, now, CHAIR.look * 10 - 2, 'chair')).toBe(0);
+    expect(step(sim, S, now, 4, 'chair')).toBe(1);
+    expect(S.evs.find(e => e.type === 'chair')?.x).toEqual({ id: 'g0' });
+  });
+
+  it('shows once a night', () => {
+    const { sim, S, now } = reading();
+    expect(step(sim, S, now, 20, 'chair')).toBe(1);
+    const down = { t: 'p', x: BOOTH_FLOOR.x, z: BOOTH_FLOOR.z, yaw: 0, pitch: 0, on: false, sp: false, act: '' } as const;
+    actFloor(sim, S, 'g0', { ...down, ph: false });
+    step(sim, S, now, 5, 'chair');
+    actFloor(sim, S, 'g0', { ...down, ph: true });
+    expect(step(sim, S, now, 50, 'chair')).toBe(0);
+  });
+
+  it('does not show at another hour, with the phone down, outside the booth, with someone at the desk, or switched off', () => {
+    for (const hour of [2, 4]) {
+      const h = reading(true, hour);
+      expect(step(h.sim, h.S, h.now, 20, 'chair')).toBe(0);
+    }
+    const d = reading(false);
+    expect(step(d.sim, d.S, d.now, 20, 'chair')).toBe(0);
+    const o = reading(true, 3, { x: 3, z: 30 }); // the West Hall
+    expect(step(o.sim, o.S, o.now, 20, 'chair')).toBe(0);
+    const a = reading(true, 3, BOOTH_FLOOR, 2);
+    actFloor(a.sim, a.S, 'g1', { t: 'p', x: DESK.x, z: DESK.z + 0.9, yaw: Math.PI, pitch: 0, on: false, sp: false, act: 'cams' });
+    expect(step(a.sim, a.S, a.now, 20, 'chair')).toBe(0);
+    const c = reading();
+    off(c.S, 'chair');
+    expect(step(c.sim, c.S, c.now, 20, 'chair')).toBe(0);
   });
 });
