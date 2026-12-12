@@ -198,7 +198,7 @@ function create() {
     grab(e: EventOf<'grab'>): void {
       if (isMe(e.x.by)) hud.say('Mini Biggs in hand.', 'toy', 2.5);
     },
-    // The encounters (the sim's encounters.ts). Last light and the party have no toast: the picture says it.
+    // The encounters (the sim's encounters.ts). Last light, the party and the chair have no toast: the picture says it.
     overheat: (): void => hud.say('The generator overheated.', 'power', 4),
     short(e: EventOf<'short'>): void {
       hud.say(`${MASC[GREG].name} hit the box in the ${roomOfBox(e.x.i)}.`, 'fault', 5);
@@ -263,6 +263,7 @@ function create() {
           say(e.type, e);
           actors.event(e, S, player.me);
           if (e.type === 'party') cams.party();
+          if (e.type === 'chair' && isMe(e.x.id)) phone.chair(now);
           if (e.type === 'end') {
             sound.quiet();
             film.play(e.x.how, { scene, camera, world, actors, player, S });
