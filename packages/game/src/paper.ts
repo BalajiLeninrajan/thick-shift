@@ -6,7 +6,7 @@ import { MASC } from '@thick-shift/sim/config';
 import { PHOTOS } from '@thick-shift/sim/log';
 import type { MascotIndex, NightState } from '@thick-shift/sim/types';
 import { esc } from './dom';
-import { type Doc, docOf, LOG_PAGE, memoFor } from './lore';
+import { BUDGET_MEMO, type Doc, docOf, LOG_PAGE, memoFor } from './lore';
 import type { Readable } from './types';
 
 // A text's sentences, each with its full stop.
@@ -88,7 +88,7 @@ function fax(S: NightState): string {
     <div class="ts-p-faxline"><span>FROM: HEAD OFFICE</span><span>NIGHT ${S.night}</span><span>P.1/1</span></div>
     <h3>Memo</h3>
     <dl><dt>To</dt><dd>Night team</dd><dt>From</dt><dd>Head office</dd></dl>
-    ${para(memoFor(S.night))}
+    ${para(memoFor(S.night))}${S.budget ? para(BUDGET_MEMO) : ''}
   </article>`;
 }
 
