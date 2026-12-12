@@ -622,11 +622,12 @@ export function adoptFloor(sim: Sim, state: State, now: number): void {
 // Back to night 1 with the run's counts and stubs cleared.
 // What a run carries from night to night, as a new run starts it. A channel's save keeps the same (packages/game/worker).
 // A run with no S.thick has every guard at normal (thick.ts), and one with no S.month no employee of the month (month.ts).
-export type RunSave = Pick<NightState, 'run' | 'deaths' | 'papers' | 'pinned' | 'thick' | 'month'>;
+export type RunSave = Pick<NightState, 'run' | 'deaths' | 'papers' | 'pinned' | 'paged' | 'thick' | 'month'>;
 export const newRun = (): RunSave => ({ run: [], deaths: 0, papers: [], pinned: [] });
 export function restartFloor(sim: Sim, S: State): void {
   delete S.thick;
   delete S.month;
+  delete S.paged;
   Object.assign(S, newRun());
   startFloorNight(sim, S, 1);
 }

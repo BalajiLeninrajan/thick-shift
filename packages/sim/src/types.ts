@@ -237,6 +237,7 @@ export interface NightState extends LobbyState {
   toyBox: number; // Mini Biggses left in the booth's carton (TOY_BOX)
   papers: Paper[]; // pages of the log lying loose, kept from night to night
   pinned: number[]; // the pages on the board, for the whole run
+  paged?: number; // the last night of the run whose new pages have turned up (spreadPages in log.ts)
   thick?: Record<string, number>; // how many steps thicker each guard is, by id, for the whole run (thick.ts)
   month?: Month; // the guard best on the last few nights in a row, for the whole run (month.ts)
   // The encounters (encounters.ts).
