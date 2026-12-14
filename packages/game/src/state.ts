@@ -1,6 +1,6 @@
 // The mutable objects every module shares.
 import type { Player, State } from '@thick-shift/sim/types';
-import type { CardMessage, SavedMessage } from './protocol';
+import type { CardMessage } from './protocol';
 import type { GameError, Invite, OverlayScreen } from './types';
 
 export interface Game {
@@ -12,8 +12,6 @@ export interface Game {
   joining: boolean;
   error: GameError | null;
   card: CardMessage | null;
-  saved: SavedMessage | null;
-  unlocked: number;
 }
 
 // game: the session. S is the state the room runs and sends (net.ts), or that this page runs itself in a night
@@ -27,8 +25,6 @@ export const game: Game = {
   joining: false,
   error: null, // { title, detail } when the session cannot continue
   card: null, // a signed-in player's timecard and their server's board, as the room last sent them
-  saved: null, // the channel's saved run, as the room said when the page came in, or null for none
-  unlocked: 1, // the latest night a new run can start at, as the room last said
 };
 
 // game.S, for code that runs only once a room exists: the floor's frame and the guard's own controls. Code that
@@ -44,13 +40,15 @@ export interface Client {
   holdUntil: number;
   timecard: 'you' | 'server' | null;
   clearing: boolean;
+  restarting: boolean;
 }
 
 // client: what this browser is looking at. Never sent over the network.
 export const client: Client = {
   holdUntil: 0, // performance.now() before which the end card waits, for the catch and a look at what sat on you
-  timecard: null, // the lobby's timecard is open, on this tab
+  timecard: null, // the title screen's timecard is open, on this tab
   clearing: false, // the timecard is asking whether to clear the record
+  restarting: false, // the lobby is asking whether to start over from night 1
 };
 
 // A catch, in seconds: how long it plays, and how long the caught guard then lies looking up at what sat on them

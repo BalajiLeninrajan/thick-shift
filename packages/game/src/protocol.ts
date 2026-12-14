@@ -5,7 +5,7 @@ import type { CloseCode, PerMascot, StateMessage } from '@thick-shift/sim/types'
 
 export const TICK_MS = 100; // a night's step, in a room or solo
 // A page from a build that speaks another protocol is told to reload.
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 // Why a room turns a socket away.
 export const CLOSE = { BAD: 1008, NO_ROOM: 4404, CODE_TAKEN: 4409, ELSEWHERE: 4410, OUTDATED: 4426 } satisfies Record<string, CloseCode>;
 
@@ -33,33 +33,13 @@ export const isTicket = (m: unknown): m is TicketMessage => isT(m, 'ticket') && 
 const SNOWFLAKE = /^\d{1,24}$/;
 export const isWhere = (m: unknown): m is WhereMessage =>
   isT(m, 'where') && 'g' in m && typeof m.g === 'string' && (m.g === '' || SNOWFLAKE.test(m.g)) && 'c' in m && typeof m.c === 'string' && SNOWFLAKE.test(m.c);
-// From the lobby: carry on the channel's saved run (saved), or start a new one at night (up to the room's unlocked).
+// From the lobby: carry on the channel's saved run (saved), or start a new one at night 1. Pages send only the new
+// one (Start from night 1). The room carries the save on by itself (settle in worker/room.ts).
 export interface PickMessage {
   t: 'pick';
   saved: boolean;
-  night: number;
 }
-export const isPick = (m: unknown): m is PickMessage =>
-  isT(m, 'pick') && 'saved' in m && typeof m.saved === 'boolean' && 'night' in m && typeof m.night === 'number';
-// A page with no record in the room (no ticket) says the furthest night its own timecard has survived, for unlocks.
-export interface BestMessage {
-  t: 'best';
-  n: number;
-}
-export const isBest = (m: unknown): m is BestMessage => isT(m, 'best') && 'n' in m && typeof m.n === 'number';
-// The room's word on the latest night a new run can start at: the one after the furthest any guard there has survived.
-export interface UnlockedMessage {
-  t: 'unlocked';
-  night: number;
-}
-export const isUnlocked = (m: unknown): m is UnlockedMessage => isT(m, 'unlocked');
-// The room's answer to where: the night the channel's saved run is at, and when it was saved (ms), or night 0 for none.
-export interface SavedMessage {
-  t: 'saved';
-  night: number;
-  at: number;
-}
-export const isSaved = (m: unknown): m is SavedMessage => isT(m, 'saved');
+export const isPick = (m: unknown): m is PickMessage => isT(m, 'pick') && 'saved' in m && typeof m.saved === 'boolean';
 // Clear my record, from the timecard: the room deletes the sender's record.
 export const isForget = (m: unknown): m is { t: 'forget' } => isT(m, 'forget');
 

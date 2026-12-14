@@ -6,14 +6,12 @@
 
 import { adoptFloor, commandFloor, joinFloor, newSim, newState, type Sim, stepFloor } from '@thick-shift/sim';
 import type { Command, State } from '@thick-shift/sim/types';
-import { forgetLocalCard, localBest } from './localcard';
+import { forgetLocalCard, localCard } from './localcard';
 import {
-  type BestMessage,
+  type CardMessage,
   CLOSE,
   isCard,
-  isSaved,
   isState,
-  isUnlocked,
   type Mode,
   type PickMessage,
   PROTOCOL,
@@ -63,17 +61,13 @@ function open(code: string, mode: Mode, back = false): void {
     heard = performance.now();
     game.netNote = '';
     if (platform.channel) sock.send(JSON.stringify({ t: 'where', g: platform.guild, c: platform.channel } satisfies WhereMessage));
-    // A signed-in guard's best night is on their record; anyone else's is on their page.
     if (platform.ticket) sock.send(JSON.stringify({ t: 'ticket', k: platform.ticket } satisfies TicketMessage));
-    else sock.send(JSON.stringify({ t: 'best', n: localBest() } satisfies BestMessage));
     send({ t: 'name', n: game.myName });
   };
   // The room sends JSON text: states, and a signed-in player's timecard.
   sock.onmessage = (e: MessageEvent<string>) => {
     const m = parse(e.data);
     if (isCard(m)) game.card = m;
-    if (isSaved(m)) game.saved = m.night ? m : null;
-    if (isUnlocked(m)) game.unlocked = m.night;
     if (!isState(m)) return;
     heard = performance.now();
     game.S = m.s;
@@ -144,15 +138,40 @@ function playSolo(code: string, note: string): void {
   setInterval(() => stepFloor(sim, S, performance.now()), TICK_MS);
 }
 
-// From the lobby: carry on the channel's saved run, or start a new one at night.
-export function pickRun(saved: boolean, night = 1): void {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'pick', saved, night } satisfies PickMessage));
+// From the lobby: start a new run at night 1, in place of the saved run the room is carrying on.
+export function startOver(): void {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'pick', saved: false } satisfies PickMessage));
 }
 
-// Clear my record (the timecard): the room's, for a signed-in player, or this browser's.
+// The timecard for the title screen, before there is a room to send it: from the Worker for a signed-in player
+// (toCard in worker/room.ts), or this browser's. forget clears it first. Null if the Worker would not say.
+async function fetchCard(forget = false): Promise<CardMessage | null> {
+  const r = await fetch('/api/card', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ k: platform.ticket, g: platform.guild, forget }),
+  });
+  const m: unknown = r.ok ? await r.json() : null;
+  return isCard(m) ? m : null;
+}
+export async function loadCard(): Promise<void> {
+  try {
+    game.card = platform.ticket ? await fetchCard() : localCard();
+  } catch (e) {
+    console.warn('Could not load the timecard:', e);
+  }
+}
+
+// Clear my record (the timecard): the room's or the Worker's, for a signed-in player, or this browser's.
 export function forgetMe(): void {
   if (!platform.ticket) forgetLocalCard();
   else if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'forget' }));
+  else
+    fetchCard(true)
+      .then(c => {
+        if (c) game.card = c;
+      })
+      .catch((e: unknown) => console.warn('Could not clear the timecard:', e));
 }
 
 // What this guard does, to whoever runs the night: the room, or this page.
