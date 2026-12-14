@@ -133,7 +133,8 @@ export class Room extends DurableObject<RoomEnv> {
 
   // The night as storage has it, with whoever is still connected (the object woke from sleep) or nobody yet (it was
   // restarted, and the guards come back as their pages reconnect). Mid-night, everyone the saved night had stays in it
-  // as lost until they are back or GRACE_MS runs out.
+  // as lost until they are back or GRACE_MS runs out. Between nights, a guard still connected never left, so they keep
+  // their place and their vote for the next night (joinFloor would clear it).
   restore(S: State, away: Player[]): void {
     const now = Date.now(),
       sim = newSim({ rng: Math.random, now });
@@ -143,11 +144,13 @@ export class Room extends DurableObject<RoomEnv> {
     this.lost.clear();
     // Pages have seen events numbered past the last save, so number the new ones after anything they can have seen.
     S.evId += 1000;
+    const here = new Set(this.open().map(ws => att(ws).id));
     for (const p of S.players)
       if (S.phase === 'play') {
         sim.players[p.id] = p;
         this.lost.set(p.id, now + GRACE_MS);
-      } else this.away.set(p.id, p);
+      } else if (here.has(p.id)) sim.players[p.id] = p;
+      else this.away.set(p.id, p);
     S.players = Object.values(sim.players);
     if (S.phase === 'play') adoptFloor(sim, S, now);
     for (const ws of this.open()) this.enter(att(ws).id);
