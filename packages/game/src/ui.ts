@@ -6,7 +6,7 @@ import { DEFAULT_NAME, MASC, NAME_MAX } from '@thick-shift/sim/config';
 import type { Player, State } from '@thick-shift/sim/types';
 import { unlockAudio } from './audio';
 import { byId, esc } from './dom';
-import { forgetMe, host, join, pickRun, send } from './net';
+import { forgetMe, host, join, loadCard, send, startOver } from './net';
 import type { BoardRow, CardMessage } from './protocol';
 import { client, game, myPlayer, platform } from './state';
 import { money, nightStub, runStub } from './stub';
@@ -57,6 +57,13 @@ export const INTRO = `
       <p class="lede cn-m-0">Midnight at the Mascot Depot</p>
       <p class="cn-meta cn-m-0">Keep the power on until 6 AM. The retired mascots are enormous, and at night they wander.</p>`;
 
+// The title screen's way to the timecard, here and in an app's own. The card is loaded fresh each time it opens.
+export const TIMECARD_BUTTON = '<button class="btn btn-secondary" id="tc">Timecard</button>';
+export function openTimecard(): void {
+  client.timecard = 'you';
+  void loadCard();
+}
+
 // Wires a button the screen may or may not have.
 function on(id: string, f: () => void): void {
   const el = document.getElementById(id);
@@ -80,7 +87,7 @@ function titleScreen(): OverlayScreen {
       `${INTRO}
       <div class="field"><label for="nm">Your name</label><input id="nm" maxlength="${NAME_MAX}" placeholder="${DEFAULT_NAME}" value="${esc(savedName)}"></div>
       <div class="field"><label for="rc">Room code</label><input id="rc" maxlength="4" placeholder="To join a friend" autocapitalize="characters" value="${esc((q.get('room') || '').slice(0, 4))}"></div>`,
-      '<button class="btn btn-primary" id="hb">Host a night</button><button class="btn btn-secondary" id="jb">Join room</button>'
+      `<button class="btn btn-primary" id="hb">Host a night</button><button class="btn btn-secondary" id="jb">Join room</button>${TIMECARD_BUTTON}`
     ),
     wire() {
       const begin = (then: () => void) => (): void => {
@@ -95,6 +102,7 @@ function titleScreen(): OverlayScreen {
       };
       byId('hb').onclick = begin(host);
       byId('jb').onclick = begin(() => join(byId('rc', HTMLInputElement).value));
+      byId('tc').onclick = openTimecard;
     },
   };
 }
@@ -112,13 +120,6 @@ export function messageScreen(key: string, title: string, detail: string, back: 
   };
 }
 
-// The whole loop, read in the lobby while the others join. The controls are on the click-to-play panel and the pause screen.
-const RULES = [
-  '<b>Fix faults.</b> Follow the yellow marks to the breaker box and press E.',
-  '<b>Keep the power up.</b> Crank the generator in the booth. At zero, every door opens.',
-  '<b>Torch the mascots.</b> The beam holds them back while the battery lasts.',
-  "<b>Don't get touched.</b> A friend can peel you up. Everyone flat ends the night.",
-];
 // The stub of the night that just ended, the last in S.run (packages/sim/src/pay.ts). The room leaves S.run out of
 // what it sends during a night, and sends all of S as the night ends.
 function lastStub(S: State): string {
@@ -132,7 +133,7 @@ function nightScreen(S: State): OverlayScreen {
   // The catch has the screen until client.holdUntil (see main.ts).
   const scaring = performance.now() < client.holdUntil;
   const ready = S.players.map(p => p.ready ?? '').join(',');
-  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length, !!game.card, game.saved?.night, game.unlocked].join('|');
+  const key = [S.phase, S.night, names.join(','), ready, game.netNote, scaring, S.run?.length, client.restarting].join('|');
   const wire = (): void => {
     on('go', () => {
       unlockAudio();
@@ -142,7 +143,6 @@ function nightScreen(S: State): OverlayScreen {
     on('abandon', () => send({ t: 'abandon' }));
   };
   if (S.phase === 'lobby') {
-    if (client.timecard && game.card) return timecardScreen(game.card, client.timecard);
     const link = `${location.origin}${location.pathname}?room=${S.code}`;
     // An app with its own way in (platform.invite) has no use for the code.
     const invite = platform.invite?.();
@@ -150,55 +150,36 @@ function nightScreen(S: State): OverlayScreen {
       ? invite.html
       : `<div class="stat is-lg"><span>Room code</span><strong>${esc(S.code)}</strong></div>
         <p class="cn-meta cn-m-0">Friends join at<br><span class="cn-code ts-selectable">${esc(link)}</span></p>`;
-    // The channel's saved run (game.saved), offered until someone takes it up. Once they have, the lobby carries it on
-    // (pickupFloor), and anyone can go back to a new run.
-    const saved = game.saved,
-      [save, saveButton] = S.run?.length
-        ? [`Carrying on this channel's saved run at night ${S.night}.`, '<button class="btn btn-secondary" id="fresh">New run instead</button>']
-        : saved
-          ? [
-              `This channel has a run saved at night ${saved.night}, from ${new Date(saved.at).toLocaleDateString()}.`,
-              `<button class="btn btn-secondary" id="resume">Continue at night ${saved.night}</button>`,
-            ]
-          : ['', ''];
-    // A new run can start at any night the room has unlocked (the one after the furthest anyone there has survived).
-    const nights = Array.from({ length: game.unlocked }, (_, i) => i + 1);
-    const picker =
-      !S.run?.length && game.unlocked > 1
-        ? `<div class="cn-stack cn-gap-8"><span class="cn-meta">Start the run at</span><div class="segmented" id="nights">${nights
-            .map(n => `<button data-v="${n}" aria-pressed="${n === S.night}"><b>Night ${n}</b></button>`)
-            .join('')}</div>${S.night > 1 ? '<span class="cn-meta">A run that skips night 1 gets no run grade.</span>' : ''}</div>`
-        : '';
-    const wireLobby = (): void => {
-      wire();
-      invite?.wire?.();
-      on('tc', () => (client.timecard = 'you'));
-      on('resume', () => pickRun(true));
-      on('fresh', () => pickRun(false));
-      const picks = document.getElementById('nights');
-      if (picks)
-        picks.onclick = e => {
-          const n = Number((e.target as Element).closest('button')?.dataset.v);
-          if (n) pickRun(false, n);
-        };
-    };
+    // The room carries the channel's saved run on by itself (settle in worker/room.ts), and with none the lobby is at
+    // night 1. Going back to night 1 from a save is a new run, so it asks first.
+    const later = S.night > 1 || !!S.run?.length,
+      asking = later && client.restarting;
+    const restart = !later
+      ? ''
+      : asking
+        ? '<button class="btn btn-ghost is-danger" id="fresh-yes">Start over from night 1</button><button class="btn btn-secondary" id="fresh-no">Cancel</button>'
+        : '<button class="btn btn-ghost" id="fresh">Start from night 1</button>';
     return {
       key,
-      wire: wireLobby,
+      wire() {
+        wire();
+        invite?.wire?.();
+        on('fresh', () => (client.restarting = true));
+        on('fresh-no', () => (client.restarting = false));
+        on('fresh-yes', () => {
+          client.restarting = false;
+          startOver();
+        });
+      },
       html: card(
         `
         ${where}
         <div class="cn-cluster">${S.players
           .map(p => (p.ready ? `<span class="chip cn-text-green">${CHECK}${esc(p.name)}, ready</span>` : `<span class="chip">${esc(p.name)}</span>`))
           .join('')}</div>
-        ${save && `<p class="cn-meta cn-m-0">${save}</p>`}
-        ${picker}
         ${waiting(S)}
-        <ul class="cn-meta cn-m-0 ts-rules">${RULES.map(r => `<li>${r}</li>`).join('')}</ul>
         ${netBanner()}`,
-        goButton(S, `Start night ${S.night}`, `Ready for night ${S.night}`) +
-          saveButton +
-          (game.card ? '<button class="btn btn-secondary" id="tc">Timecard</button>' : '')
+        (asking ? '' : goButton(S, `Start night ${S.night}`, `Ready for night ${S.night}`)) + restart
       ),
     };
   }
@@ -242,7 +223,8 @@ function nightScreen(S: State): OverlayScreen {
 }
 
 /* ---------- the timecard ---------- */
-// A signed-in player's record and their server's board, opened from the lobby (worker/records.ts keeps them).
+// A signed-in player's record and their server's board, opened from the title screen (worker/records.ts keeps them).
+// Anyone else's is this browser's (localcard.ts).
 
 const hours = (s: number): string => (s < 3600 ? `${Math.floor(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 const TABS = [
@@ -325,6 +307,7 @@ function timecardScreen(c: CardMessage, picked: 'you' | 'server'): OverlayScreen
 function currentScreen(): OverlayScreen {
   if (game.error) return messageScreen(`error:${game.error.title}`, game.error.title, game.error.detail, true);
   if (game.S) return nightScreen(game.S);
+  if (client.timecard && game.card) return timecardScreen(game.card, client.timecard);
   if (game.joining) return messageScreen('joining', platform.fixedRoom ? 'Joining the night…' : `Connecting to room ${game.code}…`, '', false);
   return platform.title ? platform.title() : titleScreen();
 }

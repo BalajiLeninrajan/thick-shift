@@ -3,7 +3,7 @@
 // /index.html reach it before the static files (run_worker_first in wrangler.jsonc), so it can rewrite those
 // links; every other static file is served before this code runs.
 import { playerId, signTicket } from '@thick-shift/game/ticket';
-import { type RoomEnv, toRoom } from '@thick-shift/game/worker';
+import { type RoomEnv, toCard, toRoom } from '@thick-shift/game/worker';
 import { finishLink, type RolesEnv, startLink, tradeCode } from './roles';
 
 export { Room } from '@thick-shift/game/worker';
@@ -19,6 +19,7 @@ export default {
     const path = new URL(req.url).pathname;
     if (path === '/api/discord/config') return Response.json({ clientId: env.DISCORD_CLIENT_ID || '' });
     if (path === '/api/discord/token' && req.method === 'POST') return discordToken(req, env);
+    if (path === '/api/card' && req.method === 'POST') return toCard(req, env);
     if (path === '/' || path === '/index.html') return discordPage(req, env);
     if (path.startsWith('/ext/')) return external(req, path.slice(5));
     if (env.LINKED_ROLES && path === '/linked-role') return startLink(req, env);

@@ -10,7 +10,7 @@ import { byId, errorText, esc } from '@thick-shift/game/dom';
 import { host } from '@thick-shift/game/net';
 import { game, platform } from '@thick-shift/game/state';
 import type { Invite, OverlayScreen } from '@thick-shift/game/types';
-import { card, guardName, INTRO, messageScreen } from '@thick-shift/game/ui';
+import { card, guardName, INTRO, messageScreen, openTimecard, TIMECARD_BUTTON } from '@thick-shift/game/ui';
 
 // All '' until Discord answers. guard: this player's guard id in the room, or '' if they did not sign in.
 const discord = { room: '', name: '', guard: '' };
@@ -103,7 +103,7 @@ function titleScreen(): OverlayScreen {
     html: card(
       `${INTRO}
       <p class="cn-meta cn-m-0">Everyone who opens Thick Shift in this channel works the same night.</p>`,
-      `<button class="btn btn-primary" id="hb">Clock in${name ? ` as ${esc(name)}` : ''}</button>`
+      `<button class="btn btn-primary" id="hb">Clock in${name ? ` as ${esc(name)}` : ''}</button>${TIMECARD_BUTTON}`
     ),
     wire() {
       byId('hb').onclick = () => {
@@ -112,14 +112,13 @@ function titleScreen(): OverlayScreen {
         game.myId ||= discord.guard;
         host(discord.room);
       };
+      byId('tc').onclick = openTimecard;
     },
   };
 }
 
-// Everyone in the channel is already in the room, so the lobby says so instead of showing a code.
-const invite = (): Invite => ({
-  html: '<p class="cn-meta cn-m-0">Everyone who opens Thick Shift in this channel joins this night.</p>',
-});
+// Everyone in the channel is already in the room, so the lobby shows no code.
+const invite = (): Invite => ({ html: '' });
 
 platform.fixedRoom = true;
 platform.title = titleScreen;
