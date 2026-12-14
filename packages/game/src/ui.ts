@@ -81,16 +81,22 @@ function titleScreen(): OverlayScreen {
   } catch {
     /* storage blocked */
   }
+  const code = (q.get('room') || '').slice(0, 4);
+  // One button: with a room code typed it joins that room, and without one it hosts a new night.
+  const go = (typed: string): string => (typed.trim() ? 'Join room' : 'Host a night');
   return {
     key: 'title',
     html: card(
       `${INTRO}
       <div class="field"><label for="nm">Your name</label><input id="nm" maxlength="${NAME_MAX}" placeholder="${DEFAULT_NAME}" value="${esc(savedName)}"></div>
-      <div class="field"><label for="rc">Room code</label><input id="rc" maxlength="4" placeholder="To join a friend" autocapitalize="characters" value="${esc((q.get('room') || '').slice(0, 4))}"></div>`,
-      `<button class="btn btn-primary" id="hb">Host a night</button><button class="btn btn-secondary" id="jb">Join room</button>${TIMECARD_BUTTON}`
+      <div class="field"><label for="rc">Room code</label><input id="rc" maxlength="4" placeholder="To join a friend" autocapitalize="characters" value="${esc(code)}"></div>`,
+      `<button class="btn btn-primary" id="hb">${go(code)}</button>${TIMECARD_BUTTON}`
     ),
     wire() {
-      const begin = (then: () => void) => (): void => {
+      const rc = byId('rc', HTMLInputElement),
+        hb = byId('hb');
+      rc.oninput = () => (hb.textContent = go(rc.value));
+      hb.onclick = () => {
         unlockAudio();
         game.myName = guardName(byId('nm', HTMLInputElement).value);
         try {
@@ -98,10 +104,9 @@ function titleScreen(): OverlayScreen {
         } catch {
           /* storage blocked */
         }
-        then();
+        if (rc.value.trim()) join(rc.value);
+        else host();
       };
-      byId('hb').onclick = begin(host);
-      byId('jb').onclick = begin(() => join(byId('rc', HTMLInputElement).value));
       byId('tc').onclick = openTimecard;
     },
   };
