@@ -1,9 +1,9 @@
 // Employee of the month (the sim's month.ts): a cheap black plastic frame on one nail on the booth's front wall, above
 // the monitors and to the right of the wall map, so a guard at the desk has it in front of them. Inside, a certificate
-// with a passport photo of a guard in uniform, drawn as wide as that guard now is (thick.ts), and their name on a
-// gold sticker. It is up only on the nights framed() says, and swings over to hang crooked once its guard is flattened.
+// with a passport photo of a guard in uniform and their name on a gold sticker. It is up only on the nights framed()
+// says, and swings over to hang crooked once its guard is flattened.
 
-import { BOOTH, framed, girth, type State } from '@thick-shift/sim';
+import { BOOTH, framed, type State } from '@thick-shift/sim';
 import * as THREE from 'three';
 import { canvas, rand } from './tex';
 
@@ -14,7 +14,7 @@ const NAIL = { x: 20.9, y: 2.15, z: 36.52 }; // on the booth's front wall, facin
 const CROOKED = 0.22; // radians it hangs over by once knocked
 
 // The certificate: frame, paper, heading, photo, name sticker and the glare on the glass.
-function paint(c: CanvasRenderingContext2D, name: string, wide: number): void {
+function paint(c: CanvasRenderingContext2D, name: string): void {
   const r = rand(77);
   c.fillStyle = '#121216';
   c.fillRect(0, 0, W, H);
@@ -35,7 +35,7 @@ function paint(c: CanvasRenderingContext2D, name: string, wide: number): void {
   c.fillText('EMPLOYEE', W / 2, 58);
   c.font = 'bold 17px Georgia, "Times New Roman", serif';
   c.fillText('OF THE MONTH', W / 2, 80);
-  // The photo: a mottled blue backdrop, a guard's shoulders, head and cap, widened as they are.
+  // The photo: a mottled blue backdrop, a guard's shoulders, head and cap.
   const px = 68,
     py = 92,
     pw = 120,
@@ -56,23 +56,23 @@ function paint(c: CanvasRenderingContext2D, name: string, wide: number): void {
   c.clip();
   c.fillStyle = '#2d3a5c';
   c.beginPath();
-  c.ellipse(cx, py + ph + 8, 50 * wide, 44, 0, Math.PI, 0);
+  c.ellipse(cx, py + ph + 8, 50, 44, 0, Math.PI, 0);
   c.fill();
   c.fillStyle = '#c99a7c';
-  c.fillRect(cx - 9 * wide, py + ph - 56, 18 * wide, 16);
+  c.fillRect(cx - 9, py + ph - 56, 18, 16);
   c.beginPath();
-  c.ellipse(cx, py + 70, 24 * wide, 30, 0, 0, Math.PI * 2);
+  c.ellipse(cx, py + 70, 24, 30, 0, 0, Math.PI * 2);
   c.fill();
   c.fillStyle = '#20283f'; // the cap and its peak
   c.beginPath();
-  c.ellipse(cx, py + 48, 26 * wide, 14, 0, Math.PI, 0);
+  c.ellipse(cx, py + 48, 26, 14, 0, Math.PI, 0);
   c.fill();
-  c.fillRect(cx - 28 * wide, py + 46, 56 * wide, 6);
+  c.fillRect(cx - 28, py + 46, 56, 6);
   c.fillStyle = '#e8c832'; // the badge on the cap
   c.fillRect(cx - 4, py + 38, 8, 7);
   c.fillStyle = '#1c1c1c';
-  c.fillRect(cx - 11 * wide, py + 66, 5, 4);
-  c.fillRect(cx + 11 * wide - 5, py + 66, 5, 4);
+  c.fillRect(cx - 11, py + 66, 5, 4);
+  c.fillRect(cx + 6, py + 66, 5, 4);
   c.strokeStyle = '#6b3a2e';
   c.lineWidth = 2;
   c.beginPath();
@@ -144,11 +144,9 @@ export function createFrame(scene: THREE.Scene): { update(S: State, dt: number, 
       }
       was = t;
       if (!m) return;
-      const wide = girth(S, m.id),
-        key = `${m.name}|${wide}`;
-      if (key !== drawn) {
-        drawn = key;
-        paint(c, m.name, wide);
+      if (m.name !== drawn) {
+        drawn = m.name;
+        paint(c, m.name);
         tex.needsUpdate = true;
       }
       // Knocked over, it swings past and settles on the nail.

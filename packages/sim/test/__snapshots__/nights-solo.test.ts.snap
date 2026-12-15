@@ -28,7 +28,7 @@ exports[`solo nights > solo competent n1, seed 1 1`] = `
   "outcome": "win",
   "peels": 0,
   "power": "59.960",
-  "stateDigest": "96b04599f4dc6818",
+  "stateDigest": "7f91026536cb5358",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -45,7 +45,7 @@ exports[`solo nights > solo competent n3, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "c923e5534445fb86",
+  "stateDigest": "7208d5a4be41fe83",
   "t": "398.200",
   "ticks": 3982,
 }
@@ -62,7 +62,7 @@ exports[`solo nights > solo competent n5, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "47.777",
-  "stateDigest": "a5cb38ff22321b10",
+  "stateDigest": "94bc7b4153523455",
   "t": "106.400",
   "ticks": 1064,
 }
