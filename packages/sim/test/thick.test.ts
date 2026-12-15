@@ -30,7 +30,7 @@ describe('thicken', () => {
   it('makes every guard a step thicker on an S', () => {
     const S = start();
     expect(steps(S)).toEqual([0, 0]);
-    expect(thicken(S, graded('S'))).toEqual(['a', 'b']);
+    thicken(S, graded('S'));
     expect(steps(S)).toEqual([1, 1]);
     thicken(S, graded('S'));
     expect(steps(S)).toEqual([2, 2]);
@@ -39,9 +39,9 @@ describe('thicken', () => {
   it('holds on an A, a B or a C, and changes nothing on a dev night', () => {
     const S = start();
     thicken(S, graded('S'));
-    for (const g of ['A', 'B', 'C'] as const) expect(thicken(S, graded(g))).toEqual([]);
-    expect(thicken(S, graded('S', true))).toEqual([]);
-    expect(thicken(S, graded('F', true))).toEqual([]);
+    for (const g of ['A', 'B', 'C'] as const) thicken(S, graded(g));
+    thicken(S, graded('S', true));
+    thicken(S, graded('F', true));
     expect(steps(S)).toEqual([1, 1]);
   });
 
@@ -56,14 +56,13 @@ describe('thicken', () => {
     }
   });
 
-  it('stops at THICK.max, and says only who grew', () => {
+  it('stops at THICK.max', () => {
     const S = start();
     S.thick = { a: THICK.max - 1 };
-    expect(thicken(S, graded('S'))).toEqual(['a', 'b']);
-    expect(thicken(S, graded('S'))).toEqual(['b']);
+    thicken(S, graded('S'));
+    expect(steps(S)).toEqual([THICK.max, 1]);
     for (let i = 0; i < 5; i++) thicken(S, graded('S'));
     expect(steps(S)).toEqual([THICK.max, THICK.max]);
-    expect(thicken(S, graded('S'))).toEqual([]);
   });
 
   it('only thickens the guards in the room at the end', () => {
@@ -75,7 +74,7 @@ describe('thicken', () => {
 });
 
 describe('closeNight', () => {
-  it('thickens the crew after a night it grades S, and puts who grew on the result', () => {
+  it('thickens the crew after a night it grades S', () => {
     const S = start();
     S.t = 6 * F.HOUR;
     S.phase = 'win';
@@ -84,18 +83,16 @@ describe('closeNight', () => {
     closeNight(S, F.HOUR);
     const r = S.run.at(-1);
     expect(r?.grade).toBe('S');
-    expect(r?.thicker).toEqual(['a', 'b']);
     expect(steps(S)).toEqual([1, 1]);
   });
 
-  it('leaves thicker off a night nobody grew on', () => {
+  it('puts the crew back to normal after a night it grades F', () => {
     const S = start();
     S.thick = { a: 1, b: 1 };
     S.phase = 'dead';
     closeNight(S, F.HOUR);
     const r = S.run.at(-1);
     expect(r?.grade).toBe('F');
-    expect(r?.thicker).toBeUndefined();
     expect(steps(S)).toEqual([0, 0]);
   });
 });

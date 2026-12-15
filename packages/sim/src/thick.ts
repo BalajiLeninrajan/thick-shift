@@ -13,24 +13,13 @@ export const THICK = { max: 3 };
 // How many steps thicker guard id is. A guard S.thick has no entry for, and any guard in a room saved before it, is 0.
 export const thickOf = (S: State, id: string): number => S.thick?.[id] ?? 0;
 
-// The night's result r is in: thicken, hold or reset the crew in the room as it ended. Returns the ids of the guards
-// who got thicker, for the stub's remarks.
-export function thicken(S: NightState, r: NightResult): string[] {
-  if (r.dev) return [];
+// The night's result r is in: thicken, hold or reset the crew in the room as it ended.
+export function thicken(S: NightState, r: NightResult): void {
+  if (r.dev) return;
   const rank = gradeRank(r.grade);
-  if (rank >= gradeRank('D')) {
-    delete S.thick; // no entry is normal
-    return [];
-  }
-  if (rank > gradeRank('S')) return [];
-  const thick = { ...S.thick },
-    grew: string[] = [];
-  for (const p of S.players) {
-    const n = thick[p.id] ?? 0;
-    if (n >= THICK.max) continue;
-    thick[p.id] = n + 1;
-    grew.push(p.id);
-  }
+  if (rank >= gradeRank('D')) delete S.thick; // no entry is normal
+  if (rank !== gradeRank('S')) return;
+  const thick = { ...S.thick };
+  for (const p of S.players) thick[p.id] = Math.min(THICK.max, (thick[p.id] ?? 0) + 1);
   S.thick = thick;
-  return grew;
 }
