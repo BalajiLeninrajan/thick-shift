@@ -1,8 +1,9 @@
 // How the run ended (the sim's ending.ts), as a film in place of the game: the same renderer and the same last pass
 // (post.ts), so it has the game's grain and colour, but drawn at FPS frames a second behind black bars, as the cut
 // scenes of the turn of the century were. Each ending is a reel: film/fire.ts in the burning building, film/yard.ts in
-// the churchyard. There are no words in either. A click or a key ends it early, once DEAF seconds have gone, so a key
-// still held from the night does not.
+// the churchyard. There are no words in either. Holding Space for HOLD seconds ends it early, or on a touch screen
+// holding a finger down, so a stray key or tap does not. Any key or press shows how, and a hold only starts once DEAF
+// seconds have gone, so a key still held from the night does not count.
 
 import type { Ending, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
@@ -16,7 +17,9 @@ import { canvas, rand } from './world/tex';
 
 export const FPS = 15,
   DT = 1 / FPS; // a frame's worth: a reel moves only on its own frames
-const DEAF = 1.5;
+const DEAF = 1.5,
+  HOLD = 1.5,
+  HINT = 2.5; // seconds the hint stays after the last key or press, unless something is held
 
 // What a reel is given: the game's scene and parts, for a reel shot in the building, and eye, the film's own camera.
 // The game's camera stays put and out of sight while a reel plays.
@@ -52,13 +55,50 @@ export function createFilm(post: Post, root: HTMLElement) {
     black = document.createElement('div'),
     eye = new THREE.PerspectiveCamera(50, 16 / 9, 0.06, 90),
     look = new THREE.Vector3();
+  const hint = document.createElement('div');
   bars.className = 'ts-bars';
   black.className = 'ts-black';
-  bars.append(black);
+  hint.className = 'ts-skip';
+  bars.append(black, hint);
   let reel: Reel | null = null,
     game: THREE.PerspectiveCamera | null = null,
     start = 0,
-    drawn = -1;
+    drawn = -1,
+    held = 0, // performance.now() when the hold began, 0 when nothing is held
+    seen = 0; // performance.now() of the last key or press, for the hint
+
+  // Something was pressed: show how to skip, worded for a finger if it was one.
+  function prompt(touch: boolean): void {
+    seen = performance.now();
+    hint.innerHTML = touch ? 'Hold to skip' : 'Hold <kbd class="ts-key">Space</kbd> to skip';
+    hint.classList.add('is-on');
+  }
+  const ready = (): boolean => performance.now() - start > DEAF * 1000;
+  function onKey(e: KeyboardEvent): void {
+    prompt(false);
+    if (e.code !== 'Space') return;
+    e.preventDefault(); // or the page scrolls, or a focused button is pressed
+    if (!e.repeat && ready()) held = performance.now();
+  }
+  function onKeyUp(e: KeyboardEvent): void {
+    if (e.code === 'Space') held = 0;
+  }
+  function onPress(e: PointerEvent): void {
+    const touch = e.pointerType === 'touch';
+    prompt(touch);
+    if (touch && ready()) held = performance.now();
+  }
+  const release = (): void => {
+    held = 0;
+  };
+  const LISTEN = [
+    ['keydown', onKey],
+    ['keyup', onKeyUp],
+    ['pointerdown', onPress],
+    ['pointerup', release],
+    ['pointercancel', release],
+    ['blur', release],
+  ] as const;
 
   function stop(): void {
     if (!reel) return;
@@ -68,11 +108,15 @@ export function createFilm(post: Post, root: HTMLElement) {
     bars.remove();
     root.hidden = false;
     client.holdUntil = 0;
-    removeEventListener('keydown', skip);
-    removeEventListener('pointerdown', skip);
+    for (const [type, fn] of LISTEN) removeEventListener(type, fn as EventListener);
   }
-  function skip(): void {
-    if (performance.now() - start > DEAF * 1000) stop();
+  // Every animation frame: fill the hint as the hold goes on, end the film when it is full, and fade the hint once
+  // nothing has been pressed for a while.
+  function hold(now: number): void {
+    const k = held ? (now - held) / (HOLD * 1000) : 0;
+    hint.style.setProperty('--k', String(Math.min(1, k)));
+    if (!held && now - seen > HINT * 1000) hint.classList.remove('is-on');
+    if (k >= 1) stop();
   }
   // The camera for t seconds in, and the rest of the reel; false once it is over.
   function draw(r: Reel, t: number, now: number): boolean {
@@ -102,12 +146,16 @@ export function createFilm(post: Post, root: HTMLElement) {
       drawn = -1;
       root.hidden = true; // the HUD
       client.holdUntil = Infinity; // the end card waits for the film, however long a slow machine takes over it
+      held = seen = 0;
+      start = performance.now(); // for ready() while the reel compiles; tick() starts the clock again at the first frame
+      hint.classList.remove('is-on');
       document.body.append(bars);
-      addEventListener('keydown', skip);
-      addEventListener('pointerdown', skip);
+      for (const [type, fn] of LISTEN) addEventListener(type, fn as EventListener);
     },
     // Every animation frame while it plays. The picture changes only on the reel's own frames.
     tick(now: number): void {
+      if (!reel) return;
+      hold(performance.now());
       if (!reel) return;
       // Everything the reel will show compiles first, as built, before frame hides any of it: that takes seconds, and
       // it would otherwise come at the cut to whatever was hidden. The clock starts after.

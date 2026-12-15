@@ -734,3 +734,13 @@ html:has(#c3:not([hidden])) { scrollbar-gutter: auto; }
 /* The run's film (three/film.ts): black bars top and bottom, and black over the picture for its fades. */
 .ts-bars { position: fixed; inset: 0; z-index: 60; pointer-events: none; border-block: 12vh solid #000; }
 .ts-black { position: absolute; inset: 0; background: #000; }
+/* How to skip it, in the bottom bar once something is pressed, with a line under it that fills while it is held. */
+.ts-skip {
+  position: fixed; right: 4vw; bottom: 6vh; translate: 0 50%; display: flex; align-items: center; gap: 6px;
+  padding-bottom: 6px; color: var(--subtext-0); font: 600 13px/1 var(--sans); opacity: 0; transition: opacity .3s;
+}
+.ts-skip.is-on { opacity: 1; }
+.ts-skip::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--text);
+  transform: scaleX(var(--k, 0)); transform-origin: left;
+}
