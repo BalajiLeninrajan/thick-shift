@@ -2,9 +2,8 @@
 // a late-90s candybar with a stub aerial, a green-lit keypad and a small
 // screen showing the map (minimap.ts). It comes up while me.ph is on and
 // drops out of view when it is not. Built here from boxes; there is no
-// model for it. A guard the sim's thick.ts has made thicker has a thicker hand.
+// model for it.
 
-import { THICK, thickOf } from '@thick-shift/sim';
 import type { State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { game } from '../../state';
@@ -86,15 +85,12 @@ export function createPhone(camera: THREE.Camera) {
   // The hand: fingers round the left edge, the thumb across the keys, the palm behind.
   const palm = mesh(new THREE.BoxGeometry(0.075, 0.085, 0.03), skin, -0.006, -0.05, -BODY.d / 2 - 0.015);
   palm.rotation.z = 0.15;
-  const hand = [palm];
   for (let i = 0; i < 3; i++) {
     const finger = mesh(new THREE.CapsuleGeometry(0.0085, 0.016, 3, 6), skin, -BODY.w / 2 + 0.002, -0.022 - i * 0.02, 0.006);
     finger.rotation.set(0, 0.5, Math.PI / 2 - 0.15);
-    hand.push(finger);
   }
   const thumb = mesh(new THREE.CapsuleGeometry(0.009, 0.036, 3, 6), skin, 0.034, -0.07, BODY.d / 2 + 0.006);
   thumb.rotation.set(0.1, 0, 0.9);
-  hand.push(thumb);
   phone.add(hold);
   hold.rotation.set(TURN.x, TURN.y, TURN.z);
   hold.scale.setScalar(SIZE);
@@ -116,9 +112,6 @@ export function createPhone(camera: THREE.Camera) {
       phone.visible = shown > 0.02;
       if (!phone.visible) return;
       map.draw(S, me, game.myId, me.zoom, now);
-      // Half as much thicker as the body: across each finger and the palm, not along them.
-      const wide = 1 + (THICK.step / 2) * thickOf(S, game.myId);
-      for (const m of hand) m.scale.set(wide, 1, wide);
       const sway = Math.sin(me.bob + 1.3) * 0.01,
         dip = Math.abs(Math.cos(me.bob + 1.3)) * 0.01,
         ease = 1 - (1 - shown) ** 2;

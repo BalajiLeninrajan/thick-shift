@@ -1,4 +1,4 @@
-// Thick guards (src/thick.ts): a step thicker for every guard after a night graded A or S, held on B and C, back to
+// Thick guards (src/thick.ts): a step thicker for every guard after a night graded S, held on A, B and C, back to
 // normal on D and F, nothing on a dev night, at most THICK.max steps, and carried through the run and its save.
 import { describe, expect, it } from 'vitest';
 import { defined } from '../src/check.ts';
@@ -8,7 +8,7 @@ import { seeded } from '../src/random.ts';
 import { joinFloor, pickupFloor, runSave } from '../src/session.ts';
 import { F, newSim, newState, restartFloor, startFloorNight } from '../src/sim.ts';
 import type { Grade, NightResult } from '../src/stats.ts';
-import { girth, THICK, thicken, thickOf } from '../src/thick.ts';
+import { THICK, thicken, thickOf } from '../src/thick.ts';
 import type { NightState } from '../src/types.ts';
 
 // A night for guards a and b.
@@ -27,22 +27,21 @@ const graded = (grade: Grade, dev = false): NightResult => ({
 const steps = (S: NightState) => [thickOf(S, 'a'), thickOf(S, 'b')];
 
 describe('thicken', () => {
-  it('makes every guard a step thicker on an A or an S', () => {
+  it('makes every guard a step thicker on an S', () => {
     const S = start();
     expect(steps(S)).toEqual([0, 0]);
-    expect(thicken(S, graded('A'))).toEqual(['a', 'b']);
+    thicken(S, graded('S'));
     expect(steps(S)).toEqual([1, 1]);
     thicken(S, graded('S'));
     expect(steps(S)).toEqual([2, 2]);
-    expect(girth(S, 'a')).toBeCloseTo(1 + 2 * THICK.step);
   });
 
-  it('holds on a B or a C, and changes nothing on a dev night', () => {
+  it('holds on an A, a B or a C, and changes nothing on a dev night', () => {
     const S = start();
     thicken(S, graded('S'));
-    for (const g of ['B', 'C'] as const) expect(thicken(S, graded(g))).toEqual([]);
-    expect(thicken(S, graded('S', true))).toEqual([]);
-    expect(thicken(S, graded('F', true))).toEqual([]);
+    for (const g of ['A', 'B', 'C'] as const) thicken(S, graded(g));
+    thicken(S, graded('S', true));
+    thicken(S, graded('F', true));
     expect(steps(S)).toEqual([1, 1]);
   });
 
@@ -50,33 +49,32 @@ describe('thicken', () => {
     for (const g of ['D', 'F'] as const) {
       const S = start();
       thicken(S, graded('S'));
-      thicken(S, graded('A'));
+      thicken(S, graded('S'));
       thicken(S, graded(g));
       expect(steps(S)).toEqual([0, 0]);
       expect(S.thick).toBeUndefined();
     }
   });
 
-  it('stops at THICK.max, and says only who grew', () => {
+  it('stops at THICK.max', () => {
     const S = start();
     S.thick = { a: THICK.max - 1 };
-    expect(thicken(S, graded('S'))).toEqual(['a', 'b']);
-    expect(thicken(S, graded('S'))).toEqual(['b']);
-    for (let i = 0; i < 5; i++) thicken(S, graded('A'));
+    thicken(S, graded('S'));
+    expect(steps(S)).toEqual([THICK.max, 1]);
+    for (let i = 0; i < 5; i++) thicken(S, graded('S'));
     expect(steps(S)).toEqual([THICK.max, THICK.max]);
-    expect(thicken(S, graded('S'))).toEqual([]);
   });
 
   it('only thickens the guards in the room at the end', () => {
     const S = start();
     S.thick = { gone: 2 };
-    thicken(S, graded('A'));
+    thicken(S, graded('S'));
     expect(S.thick).toEqual({ gone: 2, a: 1, b: 1 });
   });
 });
 
 describe('closeNight', () => {
-  it('thickens the crew after a night it grades S, and puts who grew on the result', () => {
+  it('thickens the crew after a night it grades S', () => {
     const S = start();
     S.t = 6 * F.HOUR;
     S.phase = 'win';
@@ -85,18 +83,16 @@ describe('closeNight', () => {
     closeNight(S, F.HOUR);
     const r = S.run.at(-1);
     expect(r?.grade).toBe('S');
-    expect(r?.thicker).toEqual(['a', 'b']);
     expect(steps(S)).toEqual([1, 1]);
   });
 
-  it('leaves thicker off a night nobody grew on', () => {
+  it('puts the crew back to normal after a night it grades F', () => {
     const S = start();
     S.thick = { a: 1, b: 1 };
     S.phase = 'dead';
     closeNight(S, F.HOUR);
     const r = S.run.at(-1);
     expect(r?.grade).toBe('F');
-    expect(r?.thicker).toBeUndefined();
     expect(steps(S)).toEqual([0, 0]);
   });
 });
@@ -104,17 +100,17 @@ describe('closeNight', () => {
 describe('a run', () => {
   it('carries the thickness in its save, and a new run starts everyone at normal', () => {
     const S = start();
-    S.thick = { a: 3, b: 2 };
+    S.thick = { a: 3, b: 1 };
     const save = structuredClone(runSave(S));
     const sim = newSim({ rng: seeded(4), now: 0 }),
       L = newState('TEST');
     joinFloor(sim, L, 'a');
     pickupFloor(sim, L, 2, save);
-    expect(L.thick).toEqual({ a: 3, b: 2 });
+    expect(L.thick).toEqual({ a: 3, b: 1 });
     pickupFloor(sim, L, 1);
     expect(L.thick).toBeUndefined();
     const won = start();
-    won.thick = { a: 4 };
+    won.thick = { a: 3 };
     restartFloor(newSim({ rng: seeded(5), now: 0 }), won);
     expect(thickOf(won, 'a')).toBe(0);
   });

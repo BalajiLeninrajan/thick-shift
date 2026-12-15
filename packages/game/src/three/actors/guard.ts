@@ -1,10 +1,10 @@
 // Another guard: guard.glb (or a stand-in with the same parts) walking where
 // the room says they are, looking where they look, with their torch, their
 // phone when they have it up, a name tag, and the two things that happen to
-// guards: being flattened and being peeled back up. A guard the crew's good
-// nights have made thicker (the sim's thick.ts) is drawn wider and deeper.
+// guards: being flattened and being peeled back up. A guard the crew's S nights
+// have made thicker (the sim's thick.ts) carries it on the rear, like the mascots.
 
-import { F, girth } from '@thick-shift/sim';
+import { F, THICK, thickOf } from '@thick-shift/sim';
 import { dist, glimpses, PLAYER_R } from '@thick-shift/sim/map';
 import type { Joined, Guard as SimGuard, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
@@ -15,7 +15,7 @@ import type { Rig } from './rig';
 import { bounds, buildRig, eachMesh, glowTexture } from './rig';
 import { nightClock, TAU, Track } from './track';
 
-const { clamp } = THREE.MathUtils;
+const { clamp, smoothstep } = THREE.MathUtils;
 const TAG_NEAR = 7,
   TAG_FLAT = 25; // metres a name shows from: standing (and in sight), and flat (so someone can find them)
 const THIN = 0.035; // how much of a guard is left, front to back, once flat
@@ -39,6 +39,71 @@ const MAT = {
   skin: new THREE.MeshStandardMaterial({ color: 0xd9a98a, roughness: 0.8 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x15151c, roughness: 0.6 }),
 };
+
+// Where a thicker guard puts it, in the model's space at rest (y up from the floor, z forward). Each step pushes the
+// seat back as two round cheeks either side of a crease, and the hips out. CHEEK is one cheek: its middle (x either
+// side, y up), its half width, and its half height above and below the middle, longer below so it runs down into the
+// thigh. Nothing moves above the belt or below the fold under the cheeks. a: how far along, 0 for normal to 1 for
+// THICK.max steps. Moves p.
+const CHEEK = { x: 0.085, y: 0.83, w: 0.12, up: 0.14, down: 0.2 };
+// A cheek's depth at s, its squared distance out from the middle (0 to 1): an ellipse's round top, which never comes
+// to a point, easing to nothing at the edge rather than dropping off it, so the edge is no shelf. EDGE: how soon it eases.
+const EDGE = 0.15;
+const dome = (s: number): number => (s >= 1 ? 0 : ((1 - s) * Math.sqrt(1 + EDGE)) / Math.sqrt(1 - s + EDGE));
+function rear(p: THREE.Vector3, a: number): void {
+  const { x, y, z } = p,
+    u = (Math.abs(x) - CHEEK.x) / CHEEK.w,
+    v = (y - CHEEK.y) / (y > CHEEK.y ? CHEEK.up : CHEEK.down),
+    back = smoothstep(-z, -0.14, 0.18); // nothing in front, all of it behind the hip joints
+  p.x = x * (1 + 0.4 * a * Math.exp(-(((y - CHEEK.y - 0.02) / 0.13) ** 2)));
+  // A push, so the trousers' rim and the legs under it move together. The ramp is gentle enough that no surface
+  // overtakes one behind it.
+  p.z = z - 0.2 * a * dome(u * u + v * v) * back;
+}
+
+// One of a model's meshes with rear() applied at a: a copy of its geometry, made once and kept. rel takes the mesh's
+// own space to the model's at rest. Normals turn with the surface (by the inverse transpose of rear's Jacobian).
+const bent = new Map<string, THREE.BufferGeometry>();
+function bend(src: THREE.BufferGeometry, rel: THREE.Matrix4, a: number): THREE.BufferGeometry {
+  const key = `${src.uuid}|${rel.elements.join()}|${a}`,
+    had = bent.get(key);
+  if (had) return had;
+  const g = src.clone(),
+    pos = g.getAttribute('position'),
+    nor = g.getAttribute('normal'),
+    back = rel.clone().invert(),
+    out = new THREE.Matrix3().getNormalMatrix(rel),
+    home = new THREE.Matrix3().getNormalMatrix(back),
+    J = new THREE.Matrix3(),
+    p = new THREE.Vector3(),
+    q = new THREE.Vector3(),
+    n = new THREE.Vector3(),
+    cols = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const,
+    [u, v, w] = cols,
+    h = 1e-3;
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i).applyMatrix4(rel);
+    if (nor) {
+      cols.forEach((c, k) => {
+        c.copy(p).setComponent(k, p.getComponent(k) + h);
+        rear(c, a);
+      });
+      q.copy(p);
+      rear(q, a);
+      for (const c of cols) c.sub(q).divideScalar(h);
+      J.set(u.x, v.x, w.x, u.y, v.y, w.y, u.z, v.z, w.z).invert().transpose();
+      n.fromBufferAttribute(nor, i).applyMatrix3(out).applyMatrix3(J).applyMatrix3(home).normalize();
+      nor.setXYZ(i, n.x, n.y, n.z);
+    }
+    rear(p, a);
+    p.applyMatrix4(back);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  bent.set(key, g);
+  return g;
+}
 
 // The contract's guard parts, built from capsules. Shown until guard.glb loads, and if it never does.
 export function standIn(): THREE.Object3D {
@@ -175,6 +240,9 @@ export class Guard {
   aim = new THREE.Vector3();
   hand = new THREE.Vector3();
   here = true; // still in S.players this frame (actors.ts)
+  // Each mesh of the model as it came, and where it sits in the model at rest, for bend(); and the steps drawn.
+  shape: { mesh: THREE.Mesh; src: THREE.BufferGeometry; rel: THREE.Matrix4 }[] = [];
+  steps = 0;
   constructor(scene: THREE.Scene, p: Joined) {
     this.id = p.id;
     this.name = p.name;
@@ -200,6 +268,11 @@ export class Guard {
     this.model = model;
     this.rig = buildRig(model);
     this.pivot.add(model);
+    model.updateWorldMatrix(true, true);
+    const root = model.matrixWorld.clone().invert();
+    this.shape = [];
+    eachMesh(model, mesh => this.shape.push({ mesh, src: mesh.geometry, rel: root.clone().multiply(mesh.matrixWorld) }));
+    this.steps = 0;
     this.lens = lensOn(model) || this.pivot;
     this.lens.add(this.glow);
     (handOn(model) || this.pivot).add(this.phone);
@@ -245,11 +318,16 @@ export class Guard {
     const f = this.flat,
       lie = clamp(f * 1.6, 0, 1),
       thin = clamp(1 - f * (1 - THIN), THIN * 0.6, 1.3),
-      spread = 1 + Math.max(0, f) * 0.22 + Math.max(0, 1 - Math.abs(1 - f) * 6) * Math.sin(this.t * 30) * 0.04,
-      wide = girth(S, this.id); // only the picture: the sim's guard is as wide as ever
+      spread = 1 + Math.max(0, f) * 0.22 + Math.max(0, 1 - Math.abs(1 - f) * 6) * Math.sin(this.t * 30) * 0.04;
     this.pivot.rotation.x = (-lie * Math.PI) / 2;
     this.pivot.position.y = lie * 0.02;
-    this.pivot.scale.set(spread * wide, f < 0 ? 1 - f * 0.12 : spread, thin * wide); // the pop on the way up is a stretch
+    this.pivot.scale.set(spread, f < 0 ? 1 - f * 0.12 : spread, thin); // the pop on the way up is a stretch
+    // Only the picture: the sim's guard is as wide as ever.
+    const steps = thickOf(S, this.id);
+    if (steps !== this.steps) {
+      this.steps = steps;
+      for (const { mesh, src, rel } of this.shape) mesh.geometry = steps ? bend(src, rel, steps / THICK.max) : src;
+    }
 
     // Name: only where you could have read a badge, or when they are on the floor waiting for you.
     // A flat guard watching through this one's eyes (view.watch) is inside their head: draw none of them.
