@@ -103,17 +103,17 @@ describe('closeNight', () => {
 describe('a run', () => {
   it('carries the thickness in its save, and a new run starts everyone at normal', () => {
     const S = start();
-    S.thick = { a: 3, b: 2 };
+    S.thick = { a: 3, b: 1 };
     const save = structuredClone(runSave(S));
     const sim = newSim({ rng: seeded(4), now: 0 }),
       L = newState('TEST');
     joinFloor(sim, L, 'a');
     pickupFloor(sim, L, 2, save);
-    expect(L.thick).toEqual({ a: 3, b: 2 });
+    expect(L.thick).toEqual({ a: 3, b: 1 });
     pickupFloor(sim, L, 1);
     expect(L.thick).toBeUndefined();
     const won = start();
-    won.thick = { a: 4 };
+    won.thick = { a: 3 };
     restartFloor(newSim({ rng: seeded(5), now: 0 }), won);
     expect(thickOf(won, 'a')).toBe(0);
   });

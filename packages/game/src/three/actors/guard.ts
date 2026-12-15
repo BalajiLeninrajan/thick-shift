@@ -41,18 +41,24 @@ const MAT = {
 };
 
 // Where a thicker guard puts it, in the model's space at rest (y up from the floor, z forward). Each step pushes the
-// seat back, a cheek either side of a crease, and the hips out, centred SEAT high and gone by the belt and mid-thigh.
-// a: how far along, 0 for normal to 1 for THICK.max steps. Moves p.
-const SEAT = 0.84;
+// seat back as two round cheeks either side of a crease, and the hips out. CHEEK is one cheek: its middle (x either
+// side, y up), its half width, and its half height above and below the middle, longer below so it runs down into the
+// thigh. Nothing moves above the belt or below the fold under the cheeks. a: how far along, 0 for normal to 1 for
+// THICK.max steps. Moves p.
+const CHEEK = { x: 0.085, y: 0.83, w: 0.12, up: 0.14, down: 0.2 };
+// A cheek's depth at s, its squared distance out from the middle (0 to 1): an ellipse's round top, which never comes
+// to a point, easing to nothing at the edge rather than dropping off it, so the edge is no shelf. EDGE: how soon it eases.
+const EDGE = 0.15;
+const dome = (s: number): number => (s >= 1 ? 0 : ((1 - s) * Math.sqrt(1 + EDGE)) / Math.sqrt(1 - s + EDGE));
 function rear(p: THREE.Vector3, a: number): void {
   const { x, y, z } = p,
-    band = Math.exp(-(((y - SEAT) / 0.11) ** 2)),
-    cheek = Math.exp(-(((Math.abs(x) - 0.085) / 0.08) ** 2)),
-    back = smoothstep(-z, -0.12, 0.16); // nothing in front, all of it behind the hip joints
-  p.x = x * (1 + 0.35 * a * Math.exp(-(((y - SEAT - 0.02) / 0.12) ** 2)));
+    u = (Math.abs(x) - CHEEK.x) / CHEEK.w,
+    v = (y - CHEEK.y) / (y > CHEEK.y ? CHEEK.up : CHEEK.down),
+    back = smoothstep(-z, -0.14, 0.18); // nothing in front, all of it behind the hip joints
+  p.x = x * (1 + 0.4 * a * Math.exp(-(((y - CHEEK.y - 0.02) / 0.13) ** 2)));
   // A push, so the trousers' rim and the legs under it move together. The ramp is gentle enough that no surface
   // overtakes one behind it.
-  p.z = z - 0.17 * a * band * cheek * back;
+  p.z = z - 0.2 * a * dome(u * u + v * v) * back;
 }
 
 // One of a model's meshes with rear() applied at a: a copy of its geometry, made once and kept. rel takes the mesh's

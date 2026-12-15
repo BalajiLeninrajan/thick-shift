@@ -8,7 +8,7 @@ import { gradeRank, type NightResult } from './stats.ts';
 import type { NightState, State } from './types.ts';
 
 // max: the most steps a guard gets. What a step looks like is the game's (guard.ts).
-export const THICK = { max: 4 };
+export const THICK = { max: 3 };
 
 // How many steps thicker guard id is. A guard S.thick has no entry for, and any guard in a room saved before it, is 0.
 export const thickOf = (S: State, id: string): number => S.thick?.[id] ?? 0;
