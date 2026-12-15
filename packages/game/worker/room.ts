@@ -3,7 +3,25 @@
 // whole state to everyone in the room. No browser runs a room's night, so one slow tab or connection holds up only
 // its own guard. An app's Worker hands requests to toRoom() and exports Room as its Durable Object.
 import { DurableObject } from 'cloudflare:workers';
-import { adoptFloor, commandFloor, DEFAULT_NAME, joinFloor, leaveFloor, newSim, newState, pickupFloor, runSave, type Sim, stepFloor } from '@thick-shift/sim';
+import {
+  adoptFloor,
+  commandFloor,
+  cutsFor,
+  DEFAULT_NAME,
+  GRADES,
+  joinFloor,
+  type LineKey,
+  leaveFloor,
+  MASC,
+  MASCOTS,
+  newSim,
+  newState,
+  pickupFloor,
+  RATE,
+  runSave,
+  type Sim,
+  stepFloor,
+} from '@thick-shift/sim';
 import type { CloseCode, Phase, Player, State, StateMessage } from '@thick-shift/sim/types';
 import { CLOSE, isForget, isPick, isTicket, isWhere, type Mode, nightCredit, PROTOCOL, parse, TICK_MS } from '../src/protocol';
 import { capture, captureException, type PostHogEnv } from './posthog';
@@ -529,9 +547,50 @@ export class Room extends DurableObject<RoomEnv> {
   }
 }
 
-// The night's pay stub for PostHog, to check par against real crews: net pay and par in cents, and the grade.
-// Nothing for a night a dev cheat was used in.
+// The night's pay stub for PostHog, to see how well real crews play and check the grade cutoffs against them. Money is
+// in cents. net, par and grade as on the stub; vs_par, net as a share of par; cut_s to cut_d, the least net each grade
+// needed. Every line's count and cents under its key in snake_case, 0 for a line the stub left off (base counts guard-hours). attempt: which try at
+// this night it was. flats_<mascot>: flattenings by each. power and cap: where they ended, in percent. guard_stats: each
+// guard's night, without their name. Nothing for a night a dev cheat was used in.
 function payOf(S: State): Record<string, unknown> {
-  const r = S.run?.at(-1);
-  return r && !r.dev ? { net: r.net, par: r.par, grade: r.grade } : {};
+  const run = S.run ?? [],
+    r = run.at(-1);
+  if (!r || r.dev) return {};
+  const guards = Object.values(r.counts.guards),
+    cuts = cutsFor(r.night, r.crew),
+    lines = new Map(r.lines.map(l => [l.key, l])),
+    [power, cap] = r.counts.samples.at(-1) ?? [];
+  return {
+    net: r.net,
+    par: r.par,
+    grade: r.grade,
+    vs_par: r.par > 0 ? Math.round((100 * r.net) / r.par) / 100 : null,
+    ...Object.fromEntries(cuts.map((c, i) => [`cut_${GRADES[i]?.toLowerCase()}`, c])),
+    crew: r.crew,
+    attempt: run.filter(x => x.night === r.night).reduce((n, x) => n + x.tries, 0),
+    ...Object.fromEntries(
+      (Object.keys(RATE) as LineKey[]).flatMap(k => [
+        [snake(k), lines.get(k)?.count ?? 0],
+        [`${snake(k)}_cents`, lines.get(k)?.cents ?? 0],
+      ])
+    ),
+    ...Object.fromEntries(MASCOTS.map(i => [`flats_${MASC[i].name.split(' ').at(-1)?.toLowerCase()}`, guards.reduce((n, g) => n + g.flats[i], 0)])),
+    power,
+    cap,
+    awards: r.awards.map(a => a.key),
+    guard_stats: guards.map(g => ({
+      end: g.end,
+      worked: g.worked,
+      fixed: g.fixed,
+      peels: g.peels,
+      flats: g.flats.reduce((n, f) => n + f, 0),
+      thrown: g.thrown,
+      bullseyes: g.bullseyes,
+      shaves: g.shaves,
+      shut: g.shut,
+      desk: g.desk,
+      torch: g.torch,
+    })),
+  };
 }
+const snake = (key: string) => key.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
