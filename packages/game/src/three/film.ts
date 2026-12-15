@@ -147,6 +147,7 @@ export function createFilm(post: Post, root: HTMLElement) {
       root.hidden = true; // the HUD
       client.holdUntil = Infinity; // the end card waits for the film, however long a slow machine takes over it
       held = seen = 0;
+      start = performance.now(); // for ready() while the reel compiles; tick() starts the clock again at the first frame
       hint.classList.remove('is-on');
       document.body.append(bars);
       for (const [type, fn] of LISTEN) addEventListener(type, fn as EventListener);
