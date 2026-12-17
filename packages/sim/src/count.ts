@@ -4,6 +4,7 @@
 // When the night ends, closeNight turns them into the night's result and adds it to S.run.
 
 import { DOORS, perMascot } from './config.ts';
+import { isEncounter } from './encounters.ts';
 import { NOTICE } from './log.ts';
 import { BOOTH, dist, roomAt } from './map.ts';
 import { monthEnds } from './month.ts';
@@ -129,6 +130,11 @@ export function tallyEvent(S: State, e: SimEvent): void {
     case 'pin': // a page of the log, not a keepsake
       if (e.x.id < NOTICE) bump(S, e.x.by, 'pages');
       return;
+  }
+  if (isEncounter(e.type)) {
+    const seen = c.crew.encounters ?? {};
+    seen[e.type] = (seen[e.type] ?? 0) + 1;
+    c.crew.encounters = seen;
   }
 }
 
