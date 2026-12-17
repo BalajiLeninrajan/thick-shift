@@ -45,7 +45,7 @@ exports[`solo nights > solo competent n3, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "8b69aba21d76d8dc",
+  "stateDigest": "703bcf253bddd053",
   "t": "398.200",
   "ticks": 3982,
 }

@@ -46,11 +46,10 @@ describe('gradeDocked', () => {
 });
 
 describe('gradeLasted', () => {
-  it('gives C for lasting to 4 AM, D for 2 AM, and F before that', () => {
-    expect(gradeLasted(4 * F.HOUR, F.HOUR)).toBe('C');
-    expect(gradeLasted(4 * F.HOUR - 1, F.HOUR)).toBe('D');
-    expect(gradeLasted(2 * F.HOUR, F.HOUR)).toBe('D');
-    expect(gradeLasted(2 * F.HOUR - 1, F.HOUR)).toBe('F');
+  it('never passes: D for lasting to 4:45 AM, F before that', () => {
+    expect(gradeLasted(6 * F.HOUR, F.HOUR)).toBe('D');
+    expect(gradeLasted(4.75 * F.HOUR, F.HOUR)).toBe('D');
+    expect(gradeLasted(4.75 * F.HOUR - 1, F.HOUR)).toBe('F');
     expect(gradeLasted(0, F.HOUR)).toBe('F');
   });
 });

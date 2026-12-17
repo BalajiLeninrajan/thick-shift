@@ -50,12 +50,9 @@ export function gradeDocked(docked: number, base: number): Grade {
   const i = DOCKED_AT.findIndex(at => docked <= at * base);
   return GRADES[i < 0 ? DOCKED_AT.length : i] ?? 'C';
 }
-// A night everyone went flat in, t seconds in: C or D for lasting the hours in LASTED_AT, else F. hour: seconds per
-// in-game hour (F.HOUR).
-export function gradeLasted(t: number, hour: number): Grade {
-  const i = LASTED_AT.findIndex(h => t >= h * hour);
-  return GRADES[i < 0 ? GRADES.length - 1 : DOCKED_AT.length + i] ?? 'F';
-}
+// A night everyone went flat in, t seconds in: D for lasting LASTED_AT hours, else F. hour: seconds per in-game hour
+// (F.HOUR).
+export const gradeLasted = (t: number, hour: number): Grade => (t >= LASTED_AT * hour ? 'D' : 'F');
 // A night's grade, from how it ended.
 export function gradeFor(r: Pick<NightResult, 'outcome' | 't' | 'crew' | 'lines'>, hour: number): Grade {
   return r.outcome === 'win' ? gradeDocked(dockedOf(r.lines), fullShift(r.crew)) : gradeLasted(r.t, hour);

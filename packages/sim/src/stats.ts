@@ -6,14 +6,14 @@ import type { Encounter, MascotIndex, PerMascot } from './types.ts';
 
 // The grade on a stub or a run. A night reached at 6 AM is graded on how clean it was: what the stub docked, as a
 // share of a full shift's base pay for the crew (fullShift in pay.ts). A night everyone went flat in is graded on how
-// long it lasted, C at best. GRADES is best first, so a lower rank is a better grade.
+// long it lasted, D at best: C is the lowest passing grade, and a night nobody finished does not pass. GRADES is best first, so a lower rank is a better grade.
 export type Grade = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
 export const GRADES: readonly Grade[] = ['S', 'A', 'B', 'C', 'D', 'F'];
 export const gradeRank = (g: Grade): number => GRADES.indexOf(g);
 // The most a won night or run may be docked for S, A and B, as a share of full-shift base pay. More is C.
 export const DOCKED_AT: readonly number[] = [0.1, 0.25, 0.5];
-// The hours past midnight a night everyone went flat in must last for C and D. Less is F.
-export const LASTED_AT: readonly number[] = [4, 2];
+// The hours past midnight a night everyone went flat in must last for a D. Less is F.
+export const LASTED_AT = 4.75; // 4:45 AM
 
 // One guard's night, kept by guard id in NightCounts.guards. Seconds are seconds of S.t.
 export interface GuardCounts {
