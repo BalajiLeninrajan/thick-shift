@@ -4,14 +4,16 @@
 
 import type { Encounter, MascotIndex, PerMascot } from './types.ts';
 
-// The grade on a stub or a run: net pay against what competent harness crews earned on that night with that crew.
-// GRADES is best first, so a lower rank is a better grade.
+// The grade on a stub or a run. A night reached at 6 AM is graded on how clean it was: what the stub docked, as a
+// share of a full shift's base pay for the crew (fullShift in pay.ts). A night everyone went flat in is graded on how
+// long it lasted, D at best: C is the lowest passing grade, and a night nobody finished does not pass. GRADES is best first, so a lower rank is a better grade.
 export type Grade = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
 export const GRADES: readonly Grade[] = ['S', 'A', 'B', 'C', 'D', 'F'];
 export const gradeRank = (g: Grade): number => GRADES.indexOf(g);
-// The least percentile of those crews' net pay each grade needs, in GRADES order. B's 50 is the median, which is
-// par. F is anything under D.
-export const GRADE_AT: readonly number[] = [75, 60, 50, 30, 10, -Infinity];
+// The most a won night or run may be docked for S, A and B, as a share of full-shift base pay. More is C.
+export const DOCKED_AT: readonly number[] = [0.1, 0.25, 0.5];
+// The hours past midnight a night everyone went flat in must last for a D. Less is F.
+export const LASTED_AT = 4.75; // 4:45 AM
 
 // One guard's night, kept by guard id in NightCounts.guards. Seconds are seconds of S.t.
 export interface GuardCounts {
@@ -98,7 +100,6 @@ export interface NightResult {
   counts: NightCounts;
   lines: StubLine[];
   net: number; // cents, the sum of lines; can be negative
-  par: number; // cents, for this night and crew
   grade: Grade;
   awards: Award[];
 }
@@ -107,13 +108,15 @@ export interface NightResult {
 // graph). When a night starts, the earlier results lose theirs, and failed tries at one night fold into one result, so
 // S.run holds at most two a night however often one is retried. The room leaves S.run out of what it sends during a
 // night.
-// A run so far: every attempt (S.run), added up. par is the sum of each attempt's par, so a retried night is one more
-// par to beat. Its grade adds up each attempt's cutoffs the same way. A run is graded only once it has a won night 5
-// and started at night 1.
+// A run so far: every attempt (S.run), added up. docked: everything every attempt's stub docked, failed tries too, in
+// cents. base: the full-shift base pay of the nights won. The grade is docked as a share of base, so a retried night
+// costs the run what its failed tries were docked. A run is graded only once it has a won night 5 and started at
+// night 1.
 export interface RunResult {
   nights: NightResult[];
   net: number;
-  par: number;
+  docked: number;
+  base: number;
   grade: Grade;
   awards: Award[]; // every award each guard got, plus the run-only ones (fullHouse)
 }

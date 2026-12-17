@@ -3,15 +3,15 @@
 exports[`crew nights > crew of 2 competent n2, seed 1 1`] = `
 {
   "burnt": 1,
-  "events": "arrive 4, bang 12, bat 8, bonk 2, budget 1, burn 1, call 22, calm 6, check 2, door 24, fault 20, fix 18, flat 1, fumble 1, grab 4, hour 6, peel 1, spot 16, stir 6, toy 6, win 1",
-  "eventsDigest": "ae8d756b7f7a17a4",
+  "events": "arrive 4, bang 12, bat 8, bonk 2, burn 1, call 22, calm 6, check 2, door 24, fault 20, fix 18, flat 1, fumble 1, grab 4, hour 6, peel 1, spot 16, stir 6, toy 6, win 1",
+  "eventsDigest": "6172094733d6d492",
   "failures": [],
   "fixed": 18,
   "flats": 1,
   "outcome": "win",
   "peels": 1,
   "power": "46.384",
-  "stateDigest": "395cc1e610c414d9",
+  "stateDigest": "95d0d300582d14ae",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -28,7 +28,7 @@ exports[`crew nights > crew of 3 competent n4, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "56.272",
-  "stateDigest": "67426cace2ecfc30",
+  "stateDigest": "e9a9858c33d2b6cd",
   "t": "180.100",
   "ticks": 1801,
 }
@@ -45,7 +45,7 @@ exports[`crew nights > crew of 4 careless n1, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "92.955",
-  "stateDigest": "3fc8bfde9754eda3",
+  "stateDigest": "1cbca2b0b1b5f92c",
   "t": "122.400",
   "ticks": 1224,
 }
@@ -62,7 +62,7 @@ exports[`crew nights > crew of 4 competent n5, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "80.578",
-  "stateDigest": "c4fe382e20955ce3",
+  "stateDigest": "43baf44a63366ec6",
   "t": "90.000",
   "ticks": 900,
 }
@@ -79,7 +79,7 @@ exports[`crew nights > crew of 6 competent n1, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "52.359",
-  "stateDigest": "b44734ea7ab1ab98",
+  "stateDigest": "3fdff5a5eb053139",
   "t": "251.000",
   "ticks": 2510,
 }

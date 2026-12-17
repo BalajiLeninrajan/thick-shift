@@ -9,7 +9,6 @@
 //   node tools/balance/floor.ts --workers 2     fewer worker threads, to spare memory
 //   node tools/balance/floor.ts --deaths        also list how each guard was flattened
 //   node tools/balance/floor.ts --off phone,squeak   with these encounters switched off (packages/sim/src/encounters.ts), or --off all
-//   node tools/balance/floor.ts --par           rewrite the grade cutoffs in packages/sim/src/par.ts from the competent scenarios' net pay
 //   node tools/balance/floor.ts --trace "solo competent n1" --seed 3   one night's events (--steps adds where everyone is each second, --brains what each mascot is thinking)
 //
 // It exits non-zero if an assertion fails: a softlock (a mascot wedged on
@@ -19,17 +18,16 @@
 //
 // Node runs it as it is by stripping the types, so it uses only TypeScript that stripping can erase.
 
-import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import { defined, ENCOUNTERS, GRADE_AT, isEncounter, MASCOTS } from '../../packages/sim/src/index.ts';
+import { defined, ENCOUNTERS, isEncounter, MASCOTS } from '../../packages/sim/src/index.ts';
 import type { Encounter } from '../../packages/sim/src/types.ts';
 import { checkBuilding, type Outcome, play, type Scenario, scenarios } from './harness.ts';
 
 function usage(why: string): never {
   console.error(`${why}
-usage: node tools/balance/floor.ts [--seeds N] [--only NAME,...] [--workers N] [--deaths] [--off ENCOUNTER,...|all] [--par]
+usage: node tools/balance/floor.ts [--seeds N] [--only NAME,...] [--workers N] [--deaths] [--off ENCOUNTER,...|all]
        node tools/balance/floor.ts --trace NAME [--seed N] [--steps] [--brains]`);
   process.exit(2);
 }
@@ -43,7 +41,6 @@ function flags() {
         workers: { type: 'string' },
         deaths: { type: 'boolean', default: false },
         off: { type: 'string', default: '' },
-        par: { type: 'boolean', default: false },
         trace: { type: 'string' },
         seed: { type: 'string' },
         steps: { type: 'boolean', default: false },
@@ -194,7 +191,8 @@ if (!isMainThread) {
       'dock s': Math.round(mean(r => r.charging)),
       'toys/g': (mean(r => r.toys) / sc.n).toFixed(1),
       'net $': (median(runs.map(r => r.net)) / 100).toFixed(2),
-      'par%': `${pct(median(runs.map(r => r.net)), median(runs.map(r => r.par)))}%`,
+      'dock%': runs.some(r => r.win) ? `${Math.round(100 * median(runs.filter(r => r.win).map(r => r.docked)))}%` : '–',
+      'S%': share(r => +(r.grade === 'S'), n),
       lured: (
         sum(runs, r => r.lured) /
         Math.max(
@@ -260,7 +258,7 @@ dry>flat  share of torches running out that ended in a flattening within 20 s   
 burnt   share of faults left to burn    power   mean power at the end    out%    nights the power went out    crank s  seconds cranked    door s  seconds of shut door (two doors for ten seconds is 20)
 bangs   bangs on shut doors    dock s  guard-seconds spent charging at the dock    toys/g  Mini Biggses thrown per guard per night
 lured   mascots that went to look, per one thrown    hit     mascots stunned by a direct hit, per one thrown
-net $   median crew net pay on the 6 AM stub    par%    that as a share of par (packages/sim/src/par.ts)
+net $   median crew net pay on the 6 AM stub    dock%   median docked share of a full shift's base on won nights (the grade)    S%  nights graded S
 overheat% lastlight% party% short% phone% squeak% chair% flanturn% conga% budget% snack% stuck%   share of nights each encounter happened in (packages/sim/src/encounters.ts)`);
   if (opts.deaths)
     for (const { sc, runs } of todo)
@@ -271,45 +269,9 @@ overheat% lastlight% party% short% phone% squeak% chair% flanturn% conga% budget
             .slice(0, 30)
             .join('\n')
       );
-  if (opts.par) writePar(new Map(table.map(({ sc, runs }) => [sc.name, runs.map(r => r.net)])));
   if (failures.length) {
     console.log(`\n${failures.length} FAILED\n${failures.join('\n')}`);
     process.exit(1);
   }
   console.log('\nNo softlocks, and nothing degenerate beats playing properly.');
-}
-
-// The grade cutoffs are percentiles (GRADE_AT) of the net pay of competent guards, alone and in crews of 2, 3, 4 and
-// 6, on each night; par is the median. Every one of those scenarios has to have been played (no --only that leaves one
-// out).
-function writePar(nets: Map<string, number[]>): void {
-  // Linear between the two nearest nights, so a cutoff does not jump with one seed more or less.
-  const percentile = (sorted: number[], p: number) => {
-    const at = (p / 100) * (sorted.length - 1),
-      lo = sorted[Math.floor(at)] ?? NaN,
-      hi = sorted[Math.ceil(at)] ?? lo;
-    return Math.round(lo + (hi - lo) * (at - Math.floor(at)));
-  };
-  const crews = [1, 2, 3, 4, 6],
-    rows = [1, 2, 3, 4, 5].map(night =>
-      crews.map(n => {
-        const name = `${n === 1 ? 'solo' : `crew of ${n}`} competent n${night}`,
-          list = nets.get(name);
-        if (!list?.length) usage(`--par needs the scenario "${name}"`);
-        const sorted = [...list].sort((a, b) => a - b);
-        return GRADE_AT.slice(0, -1).map(p => percentile(sorted, p));
-      })
-    );
-  const file = new URL('../../packages/sim/src/par.ts', import.meta.url);
-  writeFileSync(
-    file,
-    `// The pay stub's grade cutoffs (pay.ts), in cents: the crew net pay of competent harness guards at the percentiles in
-// GRADE_AT for S to D (${GRADE_AT.slice(0, -1).join(', ')}; B's, the median, is par), by night (1 to 5) and crew size
-// (1, 2, 3, 4 and 6 guards). Written by node tools/balance/floor.ts --par; do not edit by hand.
-export const CUTS: readonly (readonly (readonly number[])[])[] = [
-${rows.map(r => `  [\n${r.map(c => `    [${c.join(', ')}],\n`).join('')}  ],`).join('\n')}
-];
-`
-  );
-  console.log(`\nWrote the grade cutoffs to ${file.pathname}.`);
 }

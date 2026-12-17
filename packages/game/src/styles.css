@@ -130,12 +130,12 @@ body {
 .ts-slip-lines .ts-slip-total td.ts-slip-what { background-image: none; }
 .ts-slip-red { color: var(--slip-red); }
 
-/* Net pay in a double box, par under it, and the stamp over the right of them both. */
+/* Net pay in a double box, what the grade went by under it, and the stamp over the right of them both. */
 .ts-slip-foot { position: relative; display: grid; gap: 6px; padding-right: 108px; min-height: 84px; }
 .ts-slip-net { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 9px; border: 3px double var(--slip-form); }
 .ts-slip-net span { font: 800 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--slip-form); text-shadow: none; }
 .ts-slip-net strong { font: 700 20px/1 var(--slip-type); }
-.ts-slip-par { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 0 2px; font-size: 11.5px; }
+.ts-slip-basis { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 0 2px; font-size: 11.5px; }
 .ts-stamp {
   position: absolute; top: -4px; right: 2px; display: grid; justify-items: center; min-width: 84px; padding: 4px 10px 5px;
   border: 3px solid currentColor; border-radius: 9px; outline: 1.5px solid currentColor; outline-offset: 2px;

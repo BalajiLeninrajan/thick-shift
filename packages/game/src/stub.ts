@@ -1,8 +1,8 @@
-// The pay stub on the cards between nights (ui.ts): a night's lines, net pay against par and the grade, one award
+// The pay stub on the cards between nights (ui.ts): a night's lines, net pay, what was docked and the grade, one award
 // per guard and the night drawn as a strip. And the run's total on the Shift over card. It reads the results the sim
 // keeps in S.run (packages/sim/src/pay.ts); nothing here decides anything.
 
-import { F } from '@thick-shift/sim';
+import { dockedOf, F, fullShift } from '@thick-shift/sim';
 import { FINAL_NIGHT, MASC } from '@thick-shift/sim/config';
 import type { Award, AwardKey, LineKey, NightResult, RunResult, StubLine } from '@thick-shift/sim/stats';
 import { esc } from './dom';
@@ -87,11 +87,14 @@ const stamp = (grade: string, dev: boolean): string =>
     ? '<div class="ts-stamp is-void" role="img" aria-label="Dev night, not graded"><small>Dev night</small><b>Not graded</b></div>'
     : `<div class="ts-stamp" role="img" aria-label="Grade ${esc(grade)}"><small>Grade</small><b>${esc(grade)}</b></div>`;
 
-// Net pay boxed, par printed under it, and the grade stamped beside them.
-function totals(net: number, par: number, grade: string, parSays: string, dev: boolean): string {
+// What the grade went by, under the net: the share of base pay docked, or for a night nobody finished, when it ended.
+const docked = (cents: number, base: number, of: string) => [`Docked, ${Math.round((100 * cents) / Math.max(1, base))}% of ${of}`, money(-cents)] as const;
+
+// Net pay boxed, what the grade went by printed under it, and the grade stamped beside them.
+function totals(net: number, [says, value]: readonly [string, string], grade: string, dev: boolean): string {
   return `<div class="ts-slip-foot">
     <div class="ts-slip-net"><span>Net pay</span><strong>${money(net)}</strong></div>
-    <p class="ts-slip-par"><span>${esc(parSays)}</span><span>${money(par)}</span></p>
+    <p class="ts-slip-basis"><span>${esc(says)}</span><span>${esc(value)}</span></p>
     ${stamp(grade, dev)}
   </div>`;
 }
@@ -115,7 +118,6 @@ function runAwards(awards: readonly Award[]): string {
   );
 }
 
-const crewOf = (n: number) => (n === 1 ? 'a guard alone' : `${n} guards`);
 // When a night ended, on the clock: 12 AM plus the hours it ran.
 function clock(t: number): string {
   const m = Math.min(6 * 60, Math.floor((t / F.HOUR) * 60)),
@@ -189,14 +191,14 @@ export function nightStub(r: NightResult): string {
       ['Paid in', 'Cash'],
     ])}
     ${lineTable(r.lines)}
-    ${totals(r.net, r.par, r.grade, `Par for ${crewOf(r.crew)}, night ${r.night}`, r.dev)}
+    ${totals(r.net, r.outcome === 'dead' ? ['Not finished, graded on hours', clock(r.t)] : docked(dockedOf(r.lines), fullShift(r.crew), "a full shift's base pay"), r.grade, r.dev)}
     ${remarks(awardLines(r.awards))}
     ${nightGraph(r)}
     ${SMALL_PRINT}`
   );
 }
 
-// The run on the Shift over card: each attempt's net in order, the total against the run's par, and every award.
+// The run on the Shift over card: each attempt's net in order, the total, what the run was docked, and every award.
 export function runStub(run: RunResult): string {
   const rows = run.nights.map(r =>
     row(
@@ -217,7 +219,7 @@ export function runStub(run: RunResult): string {
       ['Paid in', 'Cash'],
     ])}
     <table class="ts-slip-lines"><thead><tr><th>Shift</th><th>Grade</th><th>Net</th></tr></thead><tbody>${rows.join('')}${row('Total', '', money(run.net), 'ts-slip-total')}</tbody></table>
-    ${totals(run.net, run.par, run.grade, `Par for ${plural(run.nights.length, 'shift')}`, dev)}
+    ${totals(run.net, docked(run.docked, run.base, 'base pay for the nights won'), run.grade, dev)}
     ${runAwards(run.awards)}
     ${last ? nightGraph(last) : ''}
     ${SMALL_PRINT}`

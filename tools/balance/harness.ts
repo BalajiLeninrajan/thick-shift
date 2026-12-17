@@ -16,9 +16,11 @@ import {
   darkRoom,
   defined,
   dist,
+  dockedOf,
   ENCOUNTERS,
   F,
   faultLeft,
+  fullShift,
   isEncounter,
   isPlaced,
   KEEP,
@@ -38,6 +40,7 @@ import {
 } from '../../packages/sim/src/index.ts';
 import type { NavLink, NavNode } from '../../packages/sim/src/map.ts';
 import * as M from '../../packages/sim/src/map.ts';
+import type { Grade } from '../../packages/sim/src/stats.ts';
 import type { Dev, DoorKey, Encounter, Fault, Guard, GuardAct, MascotIndex, MascotState, NightState, Point, UseWhat } from '../../packages/sim/src/types.ts';
 
 // The sim's clock, in milliseconds: each tick moves it on by DT. It runs on from one night to the next.
@@ -1424,7 +1427,8 @@ export interface Outcome {
   hits: number;
   encounters: Record<Encounter, number>; // how many times each encounter's event (encounters.ts) came up; the phone's once a ring
   net: number; // the crew's net pay on the night's stub, cents (packages/sim/src/pay.ts)
-  par: number;
+  docked: number; // what the stub docked, as a share of a full shift's base pay for the crew
+  grade: Grade | '';
 }
 // How play() reports: trace 1 prints the night's events, 2 also where everyone is each second (brains: and what each
 // mascot is thinking). onStep is called with the state after every step, for the tests.
@@ -1523,7 +1527,8 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
     hits: 0,
     encounters: Object.fromEntries(ENCOUNTERS.map(e => [e, 0])) as Record<Encounter, number>,
     net: 0,
-    par: 0,
+    docked: 0,
+    grade: '',
   };
   const fail = (what: string) => {
     if (out.failures.length < 60) out.failures.push(`${sc.name}: seed ${seed}: ${what}`);
@@ -1653,7 +1658,7 @@ export function play(sc: Scenario, seed: number, { trace = 0, brains = false, on
   });
   if (S.phase === 'play') fail(`the night did not end`);
   const stub = S.run.at(-1);
-  if (stub) Object.assign(out, { net: stub.net, par: stub.par });
+  if (stub) Object.assign(out, { net: stub.net, docked: dockedOf(stub.lines) / fullShift(stub.crew), grade: stub.grade });
   return out;
 }
 
