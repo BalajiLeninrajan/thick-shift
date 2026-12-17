@@ -2,7 +2,7 @@
 // (packages/game/worker) share. Types and a few constants only. The sim fills NightCounts as the night runs; pay.ts
 // turns them into a NightResult at 6 AM or when everyone is flat. Money is in whole cents everywhere.
 
-import type { MascotIndex, PerMascot } from './types.ts';
+import type { Encounter, MascotIndex, PerMascot } from './types.ts';
 
 // The grade on a stub or a run: net pay against what competent harness crews earned on that night with that crew.
 // GRADES is best first, so a lower rank is a better grade.
@@ -36,6 +36,7 @@ export interface CrewCounts {
   burnt: number; // faults left to burn
   capLost: number; // ceiling lost, percent (100 - S.cap at the end)
   doors: number; // door-seconds: two doors shut for ten seconds is 20
+  encounters?: Partial<Record<Encounter, number>>; // times each encounter's event came up, for PostHog; none until one does
 }
 
 // One point on the night graph's time line. fault: one broke out. burn: one started burning. flat: a guard went
