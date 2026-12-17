@@ -11,7 +11,7 @@ exports[`solo nights > solo careless n3, seed 1 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "90.522",
-  "stateDigest": "874b8649c863678b",
+  "stateDigest": "ce9a09cde858a8d8",
   "t": "123.000",
   "ticks": 1230,
 }
@@ -20,15 +20,15 @@ exports[`solo nights > solo careless n3, seed 1 1`] = `
 exports[`solo nights > solo competent n1, seed 1 1`] = `
 {
   "burnt": 0,
-  "events": "bat 3, bonk 2, calm 6, check 1, door 2, fault 9, fix 8, grab 2, hour 6, spot 7, stir 6, toy 3, win 1",
-  "eventsDigest": "12627a4a3a553faa",
+  "events": "bat 3, bonk 2, budget 1, calm 6, check 1, door 2, fault 9, fix 8, grab 2, hour 6, spot 7, stir 6, toy 3, win 1",
+  "eventsDigest": "d22af02c5d1e78cd",
   "failures": [],
   "fixed": 8,
   "flats": 0,
   "outcome": "win",
   "peels": 0,
   "power": "59.960",
-  "stateDigest": "7f91026536cb5358",
+  "stateDigest": "e51b2319bd018dcd",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -45,7 +45,7 @@ exports[`solo nights > solo competent n3, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "0.000",
-  "stateDigest": "663e1a7eb38074e8",
+  "stateDigest": "8b69aba21d76d8dc",
   "t": "398.200",
   "ticks": 3982,
 }
@@ -62,7 +62,7 @@ exports[`solo nights > solo competent n5, seed 3 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "47.777",
-  "stateDigest": "94bc7b4153523455",
+  "stateDigest": "07bb46bef637d758",
   "t": "106.400",
   "ticks": 1064,
 }
@@ -71,15 +71,15 @@ exports[`solo nights > solo competent n5, seed 3 1`] = `
 exports[`solo nights > solo competent, hides n3, seed 5 1`] = `
 {
   "burnt": 0,
-  "events": "arrive 1, bang 4, bat 5, bonk 4, budget 1, calm 6, door 12, fault 10, fix 8, grab 4, hour 6, locker 2, lurk 2, spot 9, stir 7, toy 5, win 1",
-  "eventsDigest": "e8e8f69b8f6f0a41",
+  "events": "arrive 1, bang 4, bat 5, bonk 4, calm 6, door 12, fault 10, fix 8, grab 4, hour 6, locker 2, lurk 2, spot 9, stir 7, toy 5, win 1",
+  "eventsDigest": "de1f0b56058accc1",
   "failures": [],
   "fixed": 8,
   "flats": 0,
   "outcome": "win",
   "peels": 0,
   "power": "48.736",
-  "stateDigest": "477470eba349bb5e",
+  "stateDigest": "e0766978f15cf638",
   "t": "420.000",
   "ticks": 4200,
 }
@@ -96,7 +96,7 @@ exports[`solo nights > solo expert n5, seed 2 1`] = `
   "outcome": "dead",
   "peels": 0,
   "power": "90.051",
-  "stateDigest": "98824154ca949427",
+  "stateDigest": "99583001c63cf063",
   "t": "65.700",
   "ticks": 657,
 }
