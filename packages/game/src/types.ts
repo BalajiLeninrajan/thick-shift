@@ -49,7 +49,8 @@ export interface Prefs {
 // at: where it is, for distance and facing. hold: seconds to hold the use key, 0 for a tap, -1 for as long as it is
 // held. Each kind carries the one handle it needs: i, a box, battery spot or locker; k, a door; id, a toy or a page
 // (number) or a flat guard (string). The others read as undefined, so the 'use' action can copy all three.
-export type Target = { at: Point; label: string; hold: number } & (
+// grip: in a headset, the body's way of doing it instead of the trigger (player.ts gesture), as its prompt says it.
+export type Target = { at: Point; label: string; hold: number; grip?: string } & (
   | { what: 'fix' | 'bat' | 'hide'; i: number; k?: never; id?: never }
   | { what: 'door'; k: DoorKey; i?: never; id?: never }
   | { what: 'toy' | 'page'; id: number; i?: never; k?: never }
@@ -94,6 +95,8 @@ export interface Me {
   cam: number; // the camera (CAMS index) this guard is watching at the desk, or -1
   camAt: number; // performance.now() when they last sat down or changed camera, for the static
   read: Readable | null; // the paper this guard is reading, held up until they walk off or press use again
+  vr: boolean; // a headset has the view (three/vr.ts): the head looks and the controllers are the hands
+  toyUp: boolean; // in a headset, the Mini Biggs is in the left hand, gripped and ready to throw
 }
 
 /* ---------- the frame (three/app.ts and what it puts together) ---------- */
@@ -107,6 +110,12 @@ export interface WorldParts {
   panels: Record<DoorKey, Object3D>;
   papers: Record<Readable, Object3D>;
   pages: Map<number, Object3D>; // the log's loose pages, by shift (world/pages.ts)
+}
+// What a headset's hands take hold of (player.ts): the generator's handle, the model's once it loads, and the torch's
+// dock (world/usable.ts).
+export interface Grips {
+  crank(): Object3D;
+  dock: Object3D;
 }
 
 // One thing to outline this frame (outline.ts to post.ts). col: linear RGB, 0 to 1. a: how strongly, 0 to 1.

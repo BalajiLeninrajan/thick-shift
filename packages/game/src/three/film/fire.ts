@@ -276,7 +276,7 @@ export function fireReel(set: Shoot): Reel {
       camera.position.copy(eye.position);
       camera.quaternion.copy(eye.quaternion);
       camera.updateMatrixWorld();
-      actors.sync(S, DT, player.me, player.torch, camera);
+      actors.sync(S, DT, player.me, player.torch, null, camera);
 
       clock.value = t;
       sparks.step();

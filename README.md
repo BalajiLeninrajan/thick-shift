@@ -16,6 +16,8 @@ Go to [thickshift.balajileninrajan.dev](https://thickshift.balajileninrajan.dev)
 
 On a phone, Thick Shift runs in landscape with touch controls. A gamepad works too. The controls are on the pause screen (Esc).
 
+In a VR headset such as a Meta Quest, open the same page in the headset's browser, start or join a night, and press **Enter VR**.
+
 ## Contributing
 
 Bug reports and ideas go in [issues](https://github.com/BalajiLeninrajan/thick-shift/issues). For anything bigger than a small fix, open an issue before the pull request so we can agree on the change first. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup.

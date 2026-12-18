@@ -42,6 +42,7 @@ function drawFloor(): void {
       import('./three/app').then(
         m => {
           floor = m;
+          m.drive(step);
         },
         (err: unknown) => {
           game.error = { title: 'The game failed to load', detail: errorText(err) };
@@ -67,6 +68,10 @@ function preloadFloor(): void {
 
 function frame(): void {
   requestAnimationFrame(frame);
+  // With a headset on, its frames call step (three/app.ts drive) and the page's are left out.
+  if (!floor?.presenting()) step();
+}
+function step(): void {
   const S = game.S;
   if (S) {
     reactToEvents(S);
@@ -74,7 +79,9 @@ function frame(): void {
   }
   syncOverlay();
   if (S?.phase === 'lobby') preloadFloor();
-  if (S && S.phase !== 'lobby' && (S.phase !== 'won' || performance.now() < client.holdUntil)) drawFloor();
+  // Shift over is a page card, but in a headset the building stays up under its own card (three/vr/hud.ts), as hiding
+  // the floor ends the session.
+  if (S && S.phase !== 'lobby' && (S.phase !== 'won' || performance.now() < client.holdUntil || floor?.presenting())) drawFloor();
   else floor?.hide();
   if (S && S.phase === 'play') ambience(floorThreat, dreadF(S));
   else ambience(-1);
@@ -88,4 +95,6 @@ export function start(): void {
   const params = new URLSearchParams(location.search);
   if (params.has('debug')) debugWindow.ts = { game, client };
   if (params.has('dev')) import('./dev').then(m => m.mountDev());
+  // ?vremu puts an emulated headset in the page (vremu.ts), before three/app.ts looks for one.
+  if (params.has('vremu')) import('./vremu').then(m => m.installHeadset());
 }

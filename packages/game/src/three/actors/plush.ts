@@ -112,6 +112,13 @@ export function createPlush(scene: THREE.Scene) {
   carton.rotation.y = TOY_BOX.face;
   carton.name = 'mini biggs carton';
   scene.add(carton);
+  // The one in a headset's left hand while it grips it (Me.toyUp), in the palm with its face out, ready to throw.
+  const held = new THREE.Mesh(geo, mat);
+  held.name = 'held mini biggs';
+  held.position.set(0, -0.03, 0.02);
+  held.rotation.set(-0.4, Math.PI, 0);
+  held.scale.setScalar(0.7); // a keyring sized to show across a room is too big right in front of the eyes
+  held.visible = false;
   function make() {
     const g = new THREE.Group(),
       body = new THREE.Mesh(geo, mat),
@@ -123,6 +130,11 @@ export function createPlush(scene: THREE.Scene) {
     return { g, lamp, wobble: Math.random() * 6 };
   }
   return {
+    // hand: the headset's left hand while it holds one (player.ts pitch), or null.
+    hold(hand: THREE.Object3D | null): void {
+      held.visible = hand !== null;
+      if (hand && held.parent !== hand) hand.add(held);
+    },
     // The group drawn for a toy in S.toys, for the outline (outline.ts).
     group: (id: number): THREE.Group | undefined => toys.get(id)?.g,
     carton,
