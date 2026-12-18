@@ -159,6 +159,7 @@ export function createActors(scene: THREE.Scene, camera: THREE.PerspectiveCamera
       if (gone) relist();
       if (guards.size || lights) lendLights();
       plush.sync(S, view);
+      plush.hold(vr?.active && me.toyUp && vr.tracked('left') ? vr.left : null);
       cans.sync(S, view);
       scare.update(me, dt, torch, vr ?? undefined);
       hands.update(me, dt, scare.active, vr?.active && vr.tracked('right') ? vr.right : null);

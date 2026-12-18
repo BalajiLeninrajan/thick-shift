@@ -68,7 +68,7 @@ function create() {
     // The fault minigames: a panel on the page, or in a headset one that hangs in front of the breaker box.
     pageTask = createTask(root),
     headsetTask = createVRTask(scene, vr),
-    player = createPlayer(camera, canvas, pageTask, vr),
+    player = createPlayer(camera, canvas, pageTask, vr, world.grips),
     hud = createHud(root, player),
     sound = createSound();
   // Hands come out of a box as the headset goes on or off, or its panel would be left up with nothing driving it.

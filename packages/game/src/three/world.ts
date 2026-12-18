@@ -44,6 +44,7 @@ export function buildWorld(scene: Scene) {
     torchCookie,
     mats, // each room's floor, wall and ceiling, for the fire film's falling roof
     parts: usables.parts, // what outline.ts can put a gold edge round
+    grips: usables.grips, // what a headset's hands take hold of (player.ts)
     // How far to stop the picture down against torch glare this frame (light.ts).
     get stop(): number {
       return light.stop;

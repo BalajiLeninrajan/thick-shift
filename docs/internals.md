@@ -260,9 +260,11 @@ The web game plays in a WebXR headset (it is built for a Meta Quest 3S): open th
 
 The controls are in `pollVR` in `player.ts`:
 
-- Left stick walks, where the head faces. Left grip, or the stick pressed, runs. X raises the phone, which is in the left hand, and Y zooms its map.
-- Right stick turns, 30 degrees at a push; pressed, it measures the player's height again. Pushed up or down while reading a paper, it scrolls the paper. Right trigger is use, on whatever is in reach in front of the head or where the right hand points. A is the torch and B throws the Mini Biggs.
+- Left stick walks, where the head faces, and pressed, runs. The phone is in the left hand: raising the wrist in front of the face to look at it brings it up and lowering it puts it away, or X raises it until X again. Y zooms its map.
+- Right stick turns, 30 degrees at a push; pressed, it measures the player's height again. Pushed up or down while reading a paper, it scrolls the paper. Right trigger is use, on whatever is in reach in front of the head or where the right hand points. A is the torch.
 - The torch is in the right hand and points where the hand does. With it on, the direction the room is told (`p`) is the beam's, not the head's, since that is what the mascots answer to (`beamOn`).
+- Some things are done with the body, not a button (`pitch`, `glance`, `winding` and `gesture` in `player.ts`; a target's `grip` is its prompt). The Mini Biggs is gripped in the left hand (left grip) and thrown by throwing it: on letting go, the hand's speed over the last 90 ms (`vel` in `vr.ts`) gives its heading, and how far it goes is how far a ball thrown at that speed and angle would carry, times `THROWN.reach`, up to `TOY.range`. B still throws it where the torch points, for a room too small to swing an arm in. The generator is wound: a gripping hand near its handle (`grips.crank`, from `world/usable.ts`) going round in the upright plane across it, at least `WIND.rate` radians a second, turns it. The torch charges while the right hand holds it in the dock. A flat friend is peeled by reaching down and gripping them for the usual hold, then pulling the hand up.
+- Rumble (`buzz` in `vr.ts`): a click at each quarter turn of the crank, as the torch docks and as a Mini Biggs leaves the hand, and pulses while holding on to a friend.
 - Flat on the floor, A calls out and B looks through the next teammate. With hands in a breaker box the right hand points at a part or the left stick chooses one, the trigger works it and B lets go. At the camera desk the left stick moves to the camera of the next room that way, and the trigger or B gets up.
 
 What is drawn differently:
