@@ -25,6 +25,7 @@ import { createSlats } from './slats';
 import { createSound } from './sound';
 import { createTask } from './task';
 import { createVR } from './vr';
+import { createVRFeel } from './vr/feel';
 import { createVRHud } from './vr/hud';
 import { createVRPaper } from './vr/paper';
 import { createVRTask } from './vr/task';
@@ -86,6 +87,7 @@ function create() {
   // The page's HUD is not seen in a headset, which has its own on canvases in the scene. Both get every toast.
   const vrHud = createVRHud(scene, camera, vr);
   const vrPaper = createVRPaper(scene, vr); // and its own paper held up to read, as hud.ts's is HTML
+  const vrFeel = createVRFeel(vr); // and the night in the controllers' rumble
   const toast = (text: string, kind: Parameters<typeof hud.say>[1], secs: number): void => {
     hud.say(text, kind, secs);
     vrHud.say(text, kind ?? 'info', secs);
@@ -328,6 +330,7 @@ function create() {
       hud.update(S, player.me, actors.scare.active);
       vrHud.update(S, player.me, dt, now, actors.scare.active);
       vrPaper.update(S, player.me, dt, actors.scare.active);
+      vrFeel.update(S, player.me, now, fear, actors.scare.active);
       vr.commit();
       if (watching && !vr.active) cams.render(renderer, canvas, player.torch, now);
       else {
