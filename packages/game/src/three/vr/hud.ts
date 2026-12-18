@@ -103,13 +103,13 @@ const INTRO = 12000; // milliseconds the controls card shows at the start of a s
 const ABANDON_MS = 1000; // how long B is held on a card to abandon the run
 const ARM = 1000; // milliseconds a card is up before A starts the night, so an A meant for the torch does not
 const CONTROLS: [key: string, what: string][] = [
-  ['Left stick', 'walk'],
-  ['Left grip', 'run'],
+  ['Left stick', 'walk; press to run'],
   ['Right stick', 'snap turn'],
   ['Trigger', 'use'],
   ['A', 'torch'],
-  ['B', 'throw Mini Biggs'],
-  ['X', 'phone map'],
+  ['Left grip', 'hold a Mini Biggs, then throw (or B)'],
+  ['Grip', 'wind the crank, peel'],
+  ['Raise wrist', 'phone map (or X)'],
   ['Y', 'map zoom'],
 ];
 
@@ -436,16 +436,18 @@ export function createVRHud(scene: THREE.Scene, _camera: THREE.PerspectiveCamera
 
     y = R;
     if (t) {
-      // The use prompt: the trigger as the key, the words, and a bar for a timed hold.
+      // The use prompt: the trigger as the key, or for something done with the body (Target.grip) the hand that does
+      // it, the words, and a bar for a timed hold.
       const held = t.hold > 0,
-        busy = me.hold > 0 || !!me.act;
+        busy = me.hold > 0 || !!me.act,
+        key = !t.grip ? 'Trigger' : t.what === 'charge' ? 'Torch' : 'Grip';
       font(c, 26, 700);
-      const keyW = c.measureText('Trigger').width + 24;
+      const keyW = c.measureText(key).width + 24;
       font(c, 30);
-      const lines = wrap(c, promptWords(t), PW - 56 - keyW, 2),
+      const lines = wrap(c, t.grip ?? promptWords(t), PW - 56 - keyW, 2),
         h = 28 + lines.length * 38 + (held ? 30 : 0);
       plate(c, X, y, PW, h, busy ? INK.busyPlate : INK.plate);
-      keycap(c, 'Trigger', X + 20, y + 33);
+      keycap(c, key, X + 20, y + 33);
       c.fillStyle = INK.text;
       font(c, 30);
       for (const [j, l] of lines.entries()) c.fillText(l, X + 36 + keyW, y + 33 + j * 38);
@@ -500,22 +502,22 @@ export function createVRHud(scene: THREE.Scene, _camera: THREE.PerspectiveCamera
       y += 74;
     }
     if (intro) {
-      // The controls, in two columns.
-      const h = 20 + 36 + 4 * 40 + 16,
-        colW = (PW - 40) / 2;
+      // The controls, one to a row, the key in a column of its own.
+      font(c, 26, 700);
+      const h = 20 + 36 + CONTROLS.length * 38 + 16,
+        keyW = Math.max(...CONTROLS.map(([key]) => c.measureText(key).width)) + 14;
       plate(c, X, y, PW, h);
       c.fillStyle = INK.dim;
       font(c, 26);
       c.fillText('Controls', X + 20, y + 36);
       for (const [n, [key, what]] of CONTROLS.entries()) {
-        const cx = X + 20 + (n % 2) * colW,
-          cy = y + 76 + Math.floor(n / 2) * 40;
+        const cx = X + 20,
+          cy = y + 76 + n * 38;
         c.fillStyle = INK.yellow;
         font(c, 26, 700);
         c.fillText(key, cx, cy);
-        const kw = c.measureText(key).width + 10;
         c.fillStyle = INK.text;
-        c.fillText(fitted(c, what, colW - kw - 12, 28, 600, 20), cx + kw, cy);
+        c.fillText(fitted(c, what, PW - 40 - keyW, 26, 600, 20), cx + keyW, cy);
       }
       y += h + 10;
     }
@@ -778,7 +780,7 @@ export function createVRHud(scene: THREE.Scene, _camera: THREE.PerspectiveCamera
           intro = now - sessionAt < INTRO && !me.flat && !me.task;
         let key = 'play';
         for (const toast of live) key += `|t${toast.id}`;
-        if (t) key += `|p${t.label}:${t.hold}:${+(me.hold > 0 || !!me.act)}`;
+        if (t) key += `|p${t.label}:${t.grip ?? ''}:${t.hold}:${+(me.hold > 0 || !!me.act)}`;
         if (flat) key += `|f${flat.how}|${flat.sub}|${+called}|${flat.up}|${flat.next?.name ?? ''}`;
         key += `|${note}|${+intro}`;
         if (key !== floatKey) {

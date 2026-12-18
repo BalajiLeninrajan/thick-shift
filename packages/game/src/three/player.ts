@@ -36,7 +36,7 @@ import { typing } from '../dom';
 import { kind, PAPERS, paperName } from '../lore';
 import { send } from '../net';
 import { currentState, FLAT_EYE, game, myPlayer } from '../state';
-import type { Me, Prefs, Target, Task } from '../types';
+import type { Grips, Me, Prefs, Target, Task } from '../types';
 import { faultName } from './task';
 import type { VR } from './vr';
 import { VR_FLAT_EYE } from './vr';
@@ -71,6 +71,24 @@ const CAM_WAYS: Partial<Record<string, [number, number]>> = {
 };
 // A standard-mapping gamepad: left stick walks, right stick looks.
 const GP = { use: 0, phone: 1, torch: 2, call: 3, sprint: 4, watch: 5, toss: 7, pause: 9, zoom: 12, dead: 0.18, look: 2.8 }; // look: radians per second at full tilt
+
+// In a headset, with the body (pitch, glance, winding, gesture):
+// A throw: the least speed across the floor that counts as one, metres a second; its angle up, held between low and
+// high radians; how much further it carries than a ball thrown so would (a Mini Biggs is light, and the building is
+// big); and the least it goes.
+const THROWN = { min: 1.2, low: -0.1, high: 1.0, reach: 2.5, near: 1 };
+// The wrist raised to look at the phone: at least ahead metres in front of the head, within near of it across the
+// floor, no more than below metres under the eye (about the chin, above where hands rest holding the controllers),
+// and the controller tipped up by tilt radians, as a phone is lifted to be read, held so for wait seconds.
+const WRIST = { ahead: 0.12, near: 0.45, below: 0.28, tilt: 0.35, wait: 0.3 };
+// Winding the crank: metres from the handle a gripping hand takes it, the least radius of a circle that counts, how
+// fast the circle's middle follows the hand (per second), and the radians a second that keep the handle turning.
+const WIND = { reach: 0.45, radius: 0.04, settle: 2.5, rate: 2 };
+// Docking the torch: metres from the dock the right hand puts it in.
+const DOCKED = 0.35;
+// Peeling a friend: metres across the floor from them a hand grips, how far under the eye it has to be, and how far
+// it has to come up at the end.
+const PEEL = { reach: 0.8, low: 0.55, lift: 0.25 };
 // The d-pad at a breaker box and at the camera desk: its buttons (left, right, up, down), and the [dx, dy] each
 // chooses by.
 const DPAD: [button: number, dir: [number, number]][] = [
@@ -113,8 +131,9 @@ const SNAP = Math.PI / 6,
   LEAN = 0.3;
 const THROW_MS = 1000; // a second throw is not sent before the room has had time to take the first
 
-// firstTask: the minigame panel (task.ts). vr: the headset (vr.ts).
-export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, firstTask: Task, vr: VR) {
+// firstTask: the minigame panel (task.ts). vr: the headset (vr.ts). grips: where the generator's handle and the torch's
+// dock are in the building (world/usable.ts), for doing those with the hands in a headset.
+export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, firstTask: Task, vr: VR, grips: Grips) {
   let task = firstTask; // app.ts swaps in the headset's panel while a session runs (setTask)
   // Local view of this guard. yaw 0 faces south (+z); forward is (sin yaw, cos yaw).
   const me: Me = {
@@ -147,6 +166,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     camAt: 0,
     read: null,
     vr: false,
+    toyUp: false,
   };
   const keys = new Set<string>();
   // Keys a breaker box took, each until it comes up. Their repeats never reach keys, even once the box has shut.
@@ -217,6 +237,11 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
   // up again before the next throw. The room works out where it comes down (landing in sim.ts) and takes the
   // battery. Not from a locker, and not with both hands in a breaker box.
   function throwToy(): void {
+    const d = aim.pitch < -0.05 ? Math.min(TOY.range, (EYE - 0.2) / Math.tan(-aim.pitch)) : TOY.range;
+    throwAt(aim.yaw, d);
+  }
+  // A Mini Biggs thrown along yaw, d metres, if the guard can throw one now.
+  function throwAt(yaw: number, d: number): void {
     if (!playing() || me.flat || me.paused || me.hid >= 0 || me.task || me.cam >= 0) return;
     const now = performance.now(),
       mine = myPlayer(currentState()); // playing() checked game.S
@@ -231,8 +256,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     }
     if (now - lastThrow < THROW_MS) return; // the room has not said it has gone yet
     lastThrow = me.threw = now;
-    const d = aim.pitch < -0.05 ? Math.min(TOY.range, (EYE - 0.2) / Math.tan(-aim.pitch)) : TOY.range;
-    send({ t: 'throw', yaw: aim.yaw, d });
+    send({ t: 'throw', yaw, d });
   }
 
   // Turn the view right and down by this many radians at sensitivity 1.
@@ -454,7 +478,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
   // turn, a snap at a time; pressed, it measures the player's height again. Right trigger: use. A: the torch.
   // B: throw the Mini Biggs. Flat on the floor, A calls out and B looks through the next teammate. At the camera
   // desk the left stick changes camera and B gets up.
-  function pollVR(S: State): void {
+  function pollVR(S: State, dt: number): void {
     Object.assign(gp, { fwd: 0, strafe: 0, sprint: false, use: false });
     me.paused = false;
     const { dx, dz } = vr.drift(),
@@ -494,19 +518,166 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       if (vr.hit('right', 'b')) stand();
       gp.use = vr.down('right', 'trigger');
     } else {
-      Object.assign(gp, { fwd: -ly, strafe: lx, sprint: vr.down('left', 'squeeze') || vr.down('left', 'stick'), use: vr.down('right', 'trigger') });
+      Object.assign(gp, { fwd: -ly, strafe: lx, sprint: vr.down('left', 'stick'), use: vr.down('right', 'trigger') });
       if (me.flat) {
         if (vr.hit('right', 'a')) call();
         if (vr.hit('right', 'b')) watchNext();
       } else {
         if (vr.hit('right', 'a')) toggleTorch();
+        // A throw where the torch points, for a room too small to swing an arm in.
         if (vr.hit('right', 'b')) throwToy();
-        if (vr.hit('left', 'a')) togglePhone();
+        if (vr.hit('left', 'a')) {
+          togglePhone();
+          wrist.up = false; // the phone is the button's now, not the wrist's
+        }
         if (vr.hit('left', 'b')) toggleZoom();
+        pitch(S);
+        glance(dt);
       }
     }
+    if (me.flat || me.hid >= 0 || me.task || me.cam >= 0) me.toyUp = false;
     Object.assign(aim, vr.aim('right'));
   }
+
+  /* ---------- in a headset, with the body ---------- */
+  // Some things are done with the hands and arms instead of the trigger: the Mini Biggs is thrown by throwing it
+  // (pitch), the phone comes up when the left wrist is raised to be looked at (glance), and the crank, the charger and
+  // a flat friend each have their own (gesture, from use). Each gives the hand a kick of rumble as it takes.
+
+  // The Mini Biggs: gripped in the left hand (left grip), then let go of mid-throw. Where it goes is the hand's speed
+  // as it let go: its heading, and how far, as a ball thrown at that speed and angle would carry, times THROWN.reach, so a
+  // good overarm throw goes a room or two. A hand let go of without a throw puts it back in the pocket.
+  function pitch(S: State): void {
+    const mine = myPlayer(S),
+      grip = vr.down('left', 'squeeze') && vr.tracked('left');
+    if (me.toyUp && !grip) {
+      me.toyUp = false;
+      const v = vr.vel('left'),
+        flat = Math.hypot(v.x, v.z);
+      if (flat < THROWN.min) return;
+      const up = Math.max(THROWN.low, Math.min(THROWN.high, Math.atan2(v.y, flat))),
+        speed = Math.hypot(flat, v.y),
+        carry = (THROWN.reach * speed * speed * Math.sin(2 * up)) / 9.8;
+      throwAt(Math.atan2(v.x, v.z), Math.max(THROWN.near, Math.min(TOY.range, carry)));
+      vr.buzz('left', 0.5, 40);
+      return;
+    }
+    // Only a hand that has one, not with the phone in it, and not when the grip is for the crank or a friend in reach.
+    const busy = me.target?.grip !== undefined && me.target.what !== 'charge';
+    if (grip && !me.toyUp && vr.hit('left', 'squeeze') && mine?.toy && !me.ph && !busy) {
+      me.toyUp = true;
+      vr.buzz('left', 0.2, 20);
+    }
+  }
+
+  // The left wrist raised in front of the face, as to read a watch, brings the phone up; lowered, it goes down
+  // again. A phone put up with the button stays up until the button.
+  const wrist = { up: false, for: 0 };
+  function glance(dt: number): void {
+    const h = vr.head,
+      p = vr.pos('left'),
+      ahead = (p.x - h.x) * Math.sin(h.yaw) + (p.z - h.z) * Math.cos(h.yaw),
+      raised =
+        vr.tracked('left') &&
+        !me.toyUp &&
+        ahead > WRIST.ahead &&
+        Math.hypot(p.x - h.x, p.z - h.z) < WRIST.near &&
+        p.y > h.y - WRIST.below &&
+        vr.aim('left').pitch > WRIST.tilt;
+    wrist.for = raised === (me.ph && wrist.up) ? 0 : wrist.for + dt;
+    if (raised && !me.ph && wrist.for > WRIST.wait) {
+      togglePhone();
+      wrist.up = me.ph;
+      wrist.for = 0;
+    } else if (!raised && me.ph && wrist.up && wrist.for > WRIST.wait * 1.5) {
+      me.ph = wrist.up = false;
+      wrist.for = 0;
+    }
+  }
+
+  // The crank: a hand gripping near the handle and going round it. Its turn is measured round where the hand has
+  // been lately (the middle of its circle), in the upright plane across the generator, and the handle turns while it
+  // keeps up WIND.rate radians a second.
+  // A hand that can take hold of something: not the left while it holds a Mini Biggs.
+  const free = (k: 'left' | 'right'): boolean => vr.tracked(k) && !(k === 'left' && me.toyUp);
+  const wind = { u: 0, v: 0, angle: null as number | null, rate: 0, turned: 0, hand: null as 'left' | 'right' | null };
+  const handle = new THREE.Vector3(),
+    dock = new THREE.Vector3();
+  function winding(dt: number): boolean {
+    grips.crank().getWorldPosition(handle);
+    const across = GENERATOR.face + Math.PI / 2,
+      hand =
+        (['left', 'right'] as const).find(k => k === wind.hand && vr.down(k, 'squeeze')) ??
+        (['left', 'right'] as const).find(k => free(k) && vr.down(k, 'squeeze') && vr.pos(k).distanceTo(handle) < WIND.reach);
+    if (!hand || vr.pos(hand).distanceTo(handle) > WIND.reach * 1.5) {
+      Object.assign(wind, { angle: null, rate: 0, hand: null });
+      return false;
+    }
+    const p = vr.pos(hand),
+      u = (p.x - handle.x) * Math.sin(across) + (p.z - handle.z) * Math.cos(across),
+      v = p.y - handle.y;
+    if (wind.hand !== hand) Object.assign(wind, { u, v, angle: null, rate: 0, hand });
+    // The circle's middle follows the hand slowly, so it settles where the hand goes round.
+    const k = Math.min(1, dt * WIND.settle);
+    wind.u += (u - wind.u) * k;
+    wind.v += (v - wind.v) * k;
+    const a = Math.atan2(v - wind.v, u - wind.u),
+      r = Math.hypot(u - wind.u, v - wind.v);
+    const step = wind.angle === null || r < WIND.radius ? 0 : Math.abs(angDiff(a, wind.angle));
+    wind.angle = a;
+    wind.rate += (step / Math.max(dt, 1e-3) - wind.rate) * Math.min(1, dt * 6);
+    wind.turned += step;
+    if (wind.turned > Math.PI / 2) {
+      wind.turned = 0;
+      vr.buzz(hand, 0.3, 15); // the ratchet's click each quarter turn
+    }
+    return wind.rate > WIND.rate;
+  }
+
+  // The headset's ways for the targets that have one (Target.grip), in place of the trigger. Peeling a friend is a
+  // hold, as the use key is, but with a hand on them, and finishes with the hand pulled up.
+  const peelHold = { hand: null as 'left' | 'right' | null, y: 0, beat: 0 };
+  function gesture(S: NightState, t: Target, dt: number): void {
+    if (t.what === 'crank') {
+      if (crankFree(S) && S.power < 100 && winding(dt)) me.act = 'crank';
+      return;
+    }
+    if (t.what === 'charge') {
+      grips.dock.getWorldPosition(dock);
+      if (vr.tracked('right') && vr.pos('right').distanceTo(dock) < DOCKED) {
+        if (!docked) vr.buzz('right', 0.5, 30); // it clicks into the dock
+        docked = true;
+        me.act = 'charge';
+      } else docked = false;
+      return;
+    }
+    if (t.what !== 'peel') return;
+    const hand =
+      (['left', 'right'] as const).find(k => k === peelHold.hand && vr.down(k, 'squeeze')) ??
+      (['left', 'right'] as const).find(k => {
+        const p = vr.pos(k);
+        return free(k) && vr.down(k, 'squeeze') && Math.hypot(p.x - t.at.x, p.z - t.at.z) < PEEL.reach && p.y < EYE - PEEL.low;
+      });
+    if (!hand) {
+      peelHold.hand = null;
+      me.hold = 0;
+      return;
+    }
+    if (peelHold.hand !== hand) Object.assign(peelHold, { hand, y: vr.pos(hand).y, beat: 0 });
+    me.hold = Math.min(t.hold, me.hold + dt);
+    peelHold.beat += dt;
+    if (peelHold.beat > 0.5) {
+      peelHold.beat = 0;
+      vr.buzz(hand, 0.25, 25);
+    }
+    if (me.hold >= t.hold && vr.pos(hand).y > peelHold.y + PEEL.lift) {
+      send({ t: 'use', what: 'peel', id: t.id });
+      vr.buzz(hand, 0.8, 80);
+      Object.assign(peelHold, { hand: null });
+      me.hold = 0;
+    }
+  }
+  let docked = false;
 
   // The nearest thing in reach and roughly in front, except that a flat friend in reach always wins. { what, label, hold, ... }
   // hold: seconds to hold the use key, 0 for a tap, -1 for as long as you hold it.
@@ -527,7 +698,15 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
     if (mine.bat < 1)
       for (const i of S.bats) list.push({ what: 'bat', i, at: defined(BATTERY_SPOTS[i], `battery spot ${i}`), label: 'Take the battery', hold: 0 });
     for (const p of S.players)
-      if (p.flat && p.id !== game.myId) list.push({ what: 'peel', id: p.id, at: p, label: `Peel ${p.name} off the floor`, hold: F.PEEL_HOLD });
+      if (p.flat && p.id !== game.myId)
+        list.push({
+          what: 'peel',
+          id: p.id,
+          at: p,
+          label: `Peel ${p.name} off the floor`,
+          hold: F.PEEL_HOLD,
+          grip: me.hold >= F.PEEL_HOLD ? `Pull ${p.name} up` : `Reach down, grip ${p.name} and hold on`,
+        });
     // An overheated generator's handle will not turn for a while: a tap target that does nothing, like a full one.
     const stuck = !crankFree(S);
     list.push({
@@ -535,8 +714,9 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       at: GENERATOR,
       label: stuck ? 'The handle is locked' : S.power >= 100 ? 'The generator is full' : 'Crank the generator',
       hold: stuck || S.power >= 100 ? 0 : -1,
+      ...(stuck || S.power >= 100 ? {} : { grip: 'Grip the handle and wind it round' }),
     });
-    if (S.power > 0 && mine.bat < 1) list.push({ what: 'charge', at: CHARGER, label: 'Charge the torch', hold: -1 });
+    if (S.power > 0 && mine.bat < 1) list.push({ what: 'charge', at: CHARGER, label: 'Charge the torch', hold: -1, grip: 'Hold the torch in the dock' });
     // Sitting down at the desk while the booth phone rings answers it (the sim's encounters.ts).
     if (S.power > 0) list.push({ what: 'cams', at: DESK, label: S.ring >= 0 ? 'Answer the phone' : 'Watch the cameras', hold: 0 });
     // With empty hands the board is for reading, and with a page in them for pinning it (below).
@@ -612,6 +792,10 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
         }
       );
       me.act = 'fix';
+      return;
+    }
+    if (me.vr && t?.grip) {
+      gesture(S, t, dt);
       return;
     }
     if (!t || !held) {
@@ -716,7 +900,7 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       }
       me.vr = vr.active;
       snap = 0;
-      if (me.vr) pollVR(S);
+      if (me.vr) pollVR(S, dt);
       else {
         pollPad(dt);
         arrowLook(dt);

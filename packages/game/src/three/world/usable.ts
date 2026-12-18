@@ -27,7 +27,7 @@ import {
 import type { DoorKey, Mascot, MascotIndex, NightState, Point, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import { lookOf, THREADS } from '../../lore';
-import type { WorldParts } from '../../types';
+import type { Grips, WorldParts } from '../../types';
 import { buildDesk, SIZE, sheet } from './desk';
 import { createPages, photoImage, photosIn } from './pages';
 import { prop } from './props';
@@ -372,6 +372,7 @@ function wallMap(scene: THREE.Scene): (S: NightState, t: number) => void {
 
 export function createUsables(scene: THREE.Scene): {
   parts: WorldParts;
+  grips: Grips;
   update(S: State, t: number, dt: number, camera: THREE.Camera, inView: Set<number>): void;
 } {
   // Breaker boxes: a grey cabinet with a status lamp on top and its door hanging open while it has a fault, sparks
@@ -525,6 +526,10 @@ export function createUsables(scene: THREE.Scene): {
       panels: { L: panels.L.g, V: panels.V.g, R: panels.R.g },
       papers: { ...buildDesk(scene), board: board.face },
       pages: loose.meshes,
+    },
+    grips: {
+      crank: (): THREE.Object3D => crank,
+      dock,
     },
     // inView: the rooms that might be seen from the camera (sight.ts).
     update(S: State, t: number, dt: number, camera: THREE.Camera, inView: Set<number>): void {
