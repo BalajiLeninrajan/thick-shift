@@ -12,16 +12,16 @@
 // agree. A canvas is drawn again only when what it shows changes (each keeps a key string of it), and the hold bar is
 // a mesh of its own, so holding the trigger does not redraw anything. Nothing is drawn, or updated, outside a session.
 
-import { clockF, F, faultLeft, TOY } from '@thick-shift/sim';
+import { clockF, F, faultLeft, runResult, TOY } from '@thick-shift/sim';
 import { isNight, isPlaced } from '@thick-shift/sim/check';
 import { FINAL_NIGHT, MASC } from '@thick-shift/sim/config';
 import { BOXES, ROOMS3 } from '@thick-shift/sim/map';
 import type { Guard, State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
+import { send } from '../../net';
 import { client, game } from '../../state';
-import { money } from '../../stub';
+import { awardTitle, lineSays, money, nightGradedOn, runGradedOn } from '../../stub';
 import type { Me, Target } from '../../types';
-import { nextNight } from '../../ui';
 import { CELLS, flatWords, HURRY, LOW_BAT, LOW_POWER, powerLevel, promptWords, torchState, torchWords } from '../hud';
 import { faultName } from '../task';
 import type { VR } from '../vr';
@@ -100,6 +100,7 @@ const CARD = { width: 0.68, drop: 0.06 };
 // closes the gap at this rate per second.
 const FOLLOW = { start: 0.45, stop: 0.06, rate: 4 };
 const INTRO = 12000; // milliseconds the controls card shows at the start of a session
+const ABANDON_MS = 1000; // how long B is held on a card to abandon the run
 const ARM = 1000; // milliseconds a card is up before A starts the night, so an A meant for the torch does not
 const CONTROLS: [key: string, what: string][] = [
   ['Left stick', 'walk'],
@@ -534,74 +535,110 @@ export function createVRHud(scene: THREE.Scene, _camera: THREE.PerspectiveCamera
     c.textBaseline = 'middle';
     c.textAlign = 'left';
     track = null;
-    // The night that just ended, as the pay stub on ui.ts's card has it (the last in S.run, packages/sim/src/pay.ts).
-    const stub = isNight(S) ? S.run.at(-1) : undefined,
-      who = S.players.map(p => p.name).join(', ') || game.myName,
+    // The pay stub on ui.ts's card, as text: the last night's (S.run, packages/sim/src/pay.ts), or on Shift over the
+    // run's added up when it has one. The room sends S.run as a night ends, so any card has it.
+    const nights = isNight(S) ? S.run : [],
       over = S.phase === 'won',
+      run = over ? runResult(nights) : undefined,
+      stub = nights.at(-1),
+      who = S.players.map(p => p.name).join(', ') || game.myName,
       won = over || S.phase === 'win',
       crew = S.players.length > 1,
       mine = S.players.find(p => p.id === game.myId)?.ready;
-    let y = PAD + 36;
+    let y = PAD + 30;
     c.fillStyle = won ? INK.text : INK.red;
-    font(c, 72, 800);
+    font(c, 60, 800);
     c.fillText(over ? 'Shift over' : won ? '6 AM' : 'Flattened', PAD, y);
-    y += 56;
+    y += 50;
     const para = (text: string, size: number, col: string, lines: number): void => {
-      font(c, size, size > 28 ? 600 : 500);
+      font(c, size, size > 26 ? 600 : 500);
       c.fillStyle = col;
       for (const l of wrap(c, text, TW, lines)) {
         c.fillText(l, PAD, y);
         y += size + 8;
       }
-      y += 8;
+      y += 6;
     };
     para(
       won
-        ? `Night ${S.night} of ${FINAL_NIGHT} survived`
-        : `Everyone is on the floor. ${S.killer === -1 ? 'Something' : MASC[S.killer].name} got the last of you.`,
-      32,
+        ? `Night ${S.night} of ${FINAL_NIGHT} survived. Guards: ${who}`
+        : `Everyone is on the floor. ${S.killer === -1 ? 'Something' : MASC[S.killer].name} got the last of you. Night ${S.night}, ${clockF(S)}.`,
+      26,
       INK.text,
       3
     );
-    para(won ? `Guards: ${who}` : `Night ${S.night}, ${clockF(S)}. The stub is docked, and the night starts again.`, 28, INK.dim, 3);
-    // The stub's foot: net pay and the grade.
-    const rows: [string, string][] = stub
-      ? [
-          ['Net pay', money(stub.net)],
-          ['Grade', stub.dev ? 'Not graded' : stub.grade],
-        ]
-      : [];
-    y += 4;
-    for (const [label, value] of rows) {
+    // A label on the left and an amount on the right, the amount red when it is a deduction.
+    const row = (label: string, amount: string, size: number, col: string = INK.text): void => {
+      font(c, size, 700);
+      const aw = c.measureText(amount).width;
       c.fillStyle = INK.dim;
-      c.fillText(fitted(c, label, 190, 26, 500), PAD, y);
-      font(c, 28);
-      c.fillStyle = INK.text;
-      const lines = wrap(c, value, TW - 210, 2);
-      for (const l of lines) {
-        c.fillText(l, PAD + 210, y);
-        y += 36;
-      }
-      y += 4;
+      c.fillText(fitted(c, label, TW - aw - 16, size, 500, 16), PAD, y);
+      font(c, size, 700);
+      c.fillStyle = col;
+      c.textAlign = 'right';
+      c.fillText(amount, W - PAD, y);
+      c.textAlign = 'left';
+      y += size + 8;
+    };
+    // The night's lines, as the slip prints them, payments then deductions. The run's card has only its total.
+    if (stub && !run) {
+      for (const l of stub.lines.toSorted((p, q) => +(p.cents < 0) - +(q.cents < 0))) row(lineSays(l), money(l.cents), 20, l.cents < 0 ? INK.red : INK.text);
+      y += 6;
     }
-    y += 24;
-    // With a crew, the next night starts when everyone is ready (ui.ts's goButton), and A is this guard's vote.
-    if (crew && mine) {
-      const left = S.players.filter(p => !p.ready).map(p => (p.id === game.myId ? 'you' : p.name));
-      para(left.length ? `Ready. Waiting on ${left.join(', ')}.` : 'Ready.', 30, INK.text, 2);
-      y -= 24;
-    } else {
-      // "Press [A] to start night N", the A as a keycap.
-      const next = over ? 'start over from night 1' : won ? `start night ${S.night + 1}` : `retry night ${S.night}`;
-      font(c, 30, 700);
+    // Net pay, what the grade went by (stub.ts: the share of base pay docked, or when an unfinished night ended), and
+    // the grade.
+    const pay = run ?? stub;
+    if (pay) {
+      row(run ? 'Net pay, the whole run' : 'Net pay', money(pay.net), 28, pay.net < 0 ? INK.red : INK.text);
+      if (run) row(...runGradedOn(run), 22, INK.dim);
+      else if (stub) row(...nightGradedOn(stub), 22, INK.dim);
+      row('Grade', (run ? run.nights.some(n => n.dev) : stub?.dev) ? 'Not graded' : pay.grade, 28, INK.yellow);
+    }
+    // The awards, a line a guard: on Shift over each guard's from the whole run, once each.
+    const awards = (pay?.awards ?? []).reduce<Map<string, string[]>>((by, w) => {
+      const list = by.get(w.name) ?? [],
+        title = awardTitle(w);
+      if (!list.includes(title)) list.push(title);
+      return by.set(w.name, list);
+    }, new Map());
+    if (awards.size) {
+      y += 4;
+      for (const [name, titles] of awards) para(`${name}: ${titles.join(', ')}.`, 20, INK.dim, 2);
+    }
+    y += 18;
+    // With a crew, the next night starts when everyone is ready (ui.ts's goButton), and A is this guard's vote. B votes
+    // to abandon the run from the 6 AM and Flattened cards, or takes a vote back.
+    const press = (key: string, what: string): void => {
+      font(c, 26, 700);
       c.fillStyle = INK.text;
       c.fillText('Press', PAD, y);
       let x = PAD + c.measureText('Press').width + 10;
-      x += keycap(c, 'A', x, y) + 10;
-      font(c, 30, 700);
+      x += keycap(c, key, x, y) + 10;
       c.fillStyle = INK.text;
-      c.fillText(fitted(c, crew ? `when ready to ${next}` : `to ${next}`, W - PAD - x, 30, 700), x, y);
+      c.fillText(fitted(c, what, W - PAD - x, 26, 700), x, y);
+      y += 50;
+    };
+    if (crew && mine) {
+      const quit = S.players.filter(p => p.ready === 'abandon'),
+        left = S.players.filter(p => !p.ready).map(p => (p.id === game.myId ? 'you' : p.name));
+      para(
+        quit.length
+          ? 'Voted to abandon the run. It goes back to the lobby when everyone does.'
+          : left.length
+            ? `Ready. Waiting on ${left.join(', ')}.`
+            : 'Ready.',
+        24,
+        INK.text,
+        2
+      );
+      y += 10;
+      press('B', mine === 'abandon' ? 'to take back the vote' : 'when not ready after all');
+    } else {
+      const next = over ? 'start over from night 1' : won ? `start night ${S.night + 1}` : `retry night ${S.night}`;
+      press('A', crew ? `when ready to ${next}` : `to ${next}`);
+      if (!over) press('B', crew ? 'held, to vote to abandon the run' : 'held, to abandon the run');
     }
+    y -= 26;
     y += 24 + PAD;
     // The plate goes behind what is drawn, now that its height is known.
     c.globalCompositeOperation = 'destination-over';
@@ -629,7 +666,8 @@ export function createVRHud(scene: THREE.Scene, _camera: THREE.PerspectiveCamera
     lastT = 1e9,
     evSeen = 0,
     calledAt = -1e9,
-    cardAt = -1;
+    cardAt = -1,
+    abandonFor = 0; // milliseconds B has been held on a card
   // What hud.ts warns about, as it was last frame, to warn once as each line is crossed.
   const was = { bat: 1, power: 100, dry: 0, empty: 0 };
 
@@ -702,8 +740,10 @@ export function createVRHud(scene: THREE.Scene, _camera: THREE.PerspectiveCamera
       if (following) yawF += off * Math.min(1, dt * FOLLOW.rate);
 
       const card = !scared && (S.phase === 'win' || S.phase === 'won' || S.phase === 'dead') && performance.now() >= client.holdUntil;
-      if (!card) cardAt = -1;
-      else if (cardAt < 0) cardAt = now;
+      if (!card) {
+        cardAt = -1;
+        abandonFor = 0;
+      } else if (cardAt < 0) cardAt = now;
       if (card) {
         const key = `card|${S.phase}|${S.night}|${S.players.map(p => `${p.name}:${p.ready ?? ''}`).join(',')}|${isNight(S) ? S.run.length : 0}`;
         if (key !== floatKey) {
@@ -711,7 +751,17 @@ export function createVRHud(scene: THREE.Scene, _camera: THREE.PerspectiveCamera
           drawCard(S);
           used = true;
         }
-        if (now - cardAt > ARM && vr.hit('right', 'a') && !S.players.find(p => p.id === game.myId)?.ready) nextNight();
+        if (now - cardAt > ARM) {
+          const mine = S.players.find(p => p.id === game.myId)?.ready;
+          if (vr.hit('right', 'a') && !mine) send({ t: 'go' });
+          if (mine && S.players.length > 1 && vr.hit('right', 'b')) send({ t: 'wait' });
+          // Abandoning takes B held for ABANDON_MS, so a B meant to throw a Mini Biggs as the night ended does not.
+          abandonFor = !mine && S.phase !== 'won' && vr.down('right', 'b') ? abandonFor + dt * 1000 : 0;
+          if (abandonFor >= ABANDON_MS) {
+            abandonFor = -Infinity;
+            send({ t: 'abandon' });
+          }
+        }
       } else if (play) {
         const t = me.target && !me.task && !me.flat ? me.target : null,
           flat = me.flat

@@ -44,6 +44,10 @@ const AWARD: Record<AwardKey, (a: Award) => [title: string, why: string]> = {
   archivist: () => ['Archivist', "Found one of Wes's papers."],
 };
 
+// The same words as plain text, for the headset's card (three/vr/hud.ts), which draws on a canvas.
+export const lineSays = (l: StubLine): string => LINE[l.key].say(l);
+export const awardTitle = (a: Award): string => AWARD[a.key](a)[0];
+
 /* ---------- the slip ---------- */
 // Drawn as a payslip off a cheap payroll printer: continuous form paper with tractor holes down both sides, a form
 // pre-printed in green, the figures typed over it in black, and the grade stamped on by hand afterwards.
@@ -89,6 +93,10 @@ const stamp = (grade: string, dev: boolean): string =>
 
 // What the grade went by, under the net: the share of base pay docked, or for a night nobody finished, when it ended.
 const docked = (cents: number, base: number, of: string) => [`Docked, ${Math.round((100 * cents) / Math.max(1, base))}% of ${of}`, money(-cents)] as const;
+// The same for a night and for a run, as words and a figure, for the slip and the headset's card (three/vr/hud.ts).
+export const nightGradedOn = (r: NightResult): readonly [string, string] =>
+  r.outcome === 'dead' ? ['Not finished, graded on hours', clock(r.t)] : docked(dockedOf(r.lines), fullShift(r.crew), "a full shift's base pay");
+export const runGradedOn = (run: RunResult): readonly [string, string] => docked(run.docked, run.base, 'base pay for the nights won');
 
 // Net pay boxed, what the grade went by printed under it, and the grade stamped beside them.
 function totals(net: number, [says, value]: readonly [string, string], grade: string, dev: boolean): string {
@@ -191,7 +199,7 @@ export function nightStub(r: NightResult): string {
       ['Paid in', 'Cash'],
     ])}
     ${lineTable(r.lines)}
-    ${totals(r.net, r.outcome === 'dead' ? ['Not finished, graded on hours', clock(r.t)] : docked(dockedOf(r.lines), fullShift(r.crew), "a full shift's base pay"), r.grade, r.dev)}
+    ${totals(r.net, nightGradedOn(r), r.grade, r.dev)}
     ${remarks(awardLines(r.awards))}
     ${nightGraph(r)}
     ${SMALL_PRINT}`
@@ -219,7 +227,7 @@ export function runStub(run: RunResult): string {
       ['Paid in', 'Cash'],
     ])}
     <table class="ts-slip-lines"><thead><tr><th>Shift</th><th>Grade</th><th>Net</th></tr></thead><tbody>${rows.join('')}${row('Total', '', money(run.net), 'ts-slip-total')}</tbody></table>
-    ${totals(run.net, docked(run.docked, run.base, 'base pay for the nights won'), run.grade, dev)}
+    ${totals(run.net, runGradedOn(run), run.grade, dev)}
     ${runAwards(run.awards)}
     ${last ? nightGraph(last) : ''}
     ${SMALL_PRINT}`
