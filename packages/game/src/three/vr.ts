@@ -25,12 +25,20 @@ const LIFT = { min: -0.35, max: 0.9 };
 // How high off the floor a flat guard's eye is in a headset, where the view cannot be tipped up for them.
 export const VR_FLAT_EYE = 0.4;
 const FADE = 12; // per second: the blackout comes and goes in about a tenth of a second
+// A hand's speed is read over the last this many milliseconds of its path (vel), long enough to smooth out tracking
+// jitter and short enough to be the speed it let go at.
+const TRAIL_MS = 90;
+
+// A controller's rumble, where the browser has one: WebXR gives each a GamepadHapticActuator with pulse (a Quest's
+// browser does), which lib.dom leaves out.
+type Rumble = { pulse?: (value: number, ms: number) => Promise<boolean> };
 
 interface HandState {
   aim: THREE.Group; // the pointing ray: -Z is where the controller points
   pad: Gamepad | null;
   now: boolean[];
   was: boolean[];
+  trail: { t: number; x: number; y: number; z: number }[]; // where the hand has been, newest last, for vel
 }
 
 export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, stage: HTMLElement) {
@@ -40,7 +48,7 @@ export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
   xr.setFramebufferScaleFactor(SCALE);
   xr.setFoveation(1);
 
-  const hand = (): HandState => ({ aim: new THREE.Group(), pad: null, now: [], was: [] });
+  const hand = (): HandState => ({ aim: new THREE.Group(), pad: null, now: [], was: [], trail: [] });
   const hands: Record<Hand, HandState> = { left: hand(), right: hand() };
   hands.left.aim.name = 'left hand';
   hands.right.aim.name = 'right hand';
@@ -80,7 +88,8 @@ export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
   shade.visible = false;
   camera.add(shade);
   let dark = 0,
-    wantDark = 0;
+    wantDark = 0,
+    clock = 0; // seconds of session, for the hands' trails
 
   // The seat: where the reference space's origin (the middle of the player's floor) is in the building, and which
   // way it is turned. lift raises it so that a player's eye is at the guard's.
@@ -91,6 +100,7 @@ export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
     dirty = false;
   const head = { x: 0, y: EYE, z: 0, yaw: Math.PI, pitch: 0 },
     dir = new THREE.Vector3(),
+    vel = new THREE.Vector3(),
     q = new THREE.Quaternion(),
     up = new THREE.Vector3(0, 1, 0),
     listeners: ((on: boolean) => void)[] = [];
@@ -185,6 +195,7 @@ export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
         head.y += lift;
         dirty = true;
       }
+      clock += dt;
       for (const s of sources) {
         if (!s.hand) continue;
         const h = hands[s.hand];
@@ -192,6 +203,10 @@ export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
         h.aim.position.copy(s.ray.position);
         h.aim.quaternion.copy(s.ray.quaternion);
         h.aim.updateMatrixWorld(true);
+        const p = h.aim.position;
+        if (!h.aim.visible) h.trail.length = 0;
+        else h.trail.push({ t: clock, x: p.x, y: p.y, z: p.z });
+        while (h.trail.length > 2 && (h.trail[0]?.t ?? clock) < clock - TRAIL_MS / 1000) h.trail.shift();
       }
       for (const h of [hands.left, hands.right]) {
         h.was = h.now;
@@ -216,6 +231,26 @@ export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
       if (!state(h).aim.visible) return head;
       state(h).aim.getWorldDirection(dir).negate(); // a group's "direction" is its +Z, and the ray is -Z
       return { yaw: Math.atan2(dir.x, dir.z), pitch: Math.asin(Math.max(-1, Math.min(1, dir.y))) };
+    },
+
+    // Where a hand is in the building: its controller's grip end (the pointing ray's origin).
+    pos: (h: Hand): THREE.Vector3 => state(h).aim.position,
+    // How fast a hand is going, in metres a second in the building, over the last TRAIL_MS. Zero while it is not
+    // tracked, or just after a seat turned the player (the hands' whole path moved with them).
+    vel(h: Hand): THREE.Vector3 {
+      const tr = state(h).trail,
+        a = tr[0],
+        b = tr.at(-1);
+      if (!a || !b || b.t - a.t < 0.02) return vel.set(0, 0, 0);
+      return vel.set(b.x - a.x, b.y - a.y, b.z - a.z).divideScalar(b.t - a.t);
+    },
+    // A kick of the controller's rumble: strength 0 to 1, for ms milliseconds. Nothing where there is none.
+    buzz(h: Hand | 'both', strength: number, ms: number): void {
+      if (!xr.isPresenting) return;
+      for (const k of h === 'both' ? (['left', 'right'] as const) : [h]) {
+        const pad = state(k).pad as (Gamepad & { hapticActuators?: readonly Rumble[] }) | null;
+        pad?.hapticActuators?.[0]?.pulse?.(Math.max(0, Math.min(1, strength)), ms).catch(() => {});
+      }
     },
 
     // How far the head has moved over the floor since the last seat: the player's own steps and leaning.
@@ -248,6 +283,9 @@ export function createVR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
       head.z = z;
       head.y = hy + ny;
       head.yaw += opts.turn ?? 0;
+      // A turn, or a jump of the floor (the catch, a flat guard put down), takes the hands' paths with it: start them
+      // again, so their speed is the player's own.
+      if (yaw !== rig.yaw || Math.hypot(nx - rig.x, nz - rig.z, ny - rig.y) > 0.3) hands.left.trail.length = hands.right.trail.length = 0;
       Object.assign(rig, { x: nx, y: ny, z: nz, yaw });
       dirty = true;
     },
