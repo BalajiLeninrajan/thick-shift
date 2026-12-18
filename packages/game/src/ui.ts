@@ -132,13 +132,6 @@ function lastStub(S: State): string {
   return r ? nightStub(r) : '';
 }
 
-// The way on from a card between nights: the next night after a win, the same night again after a loss, and night 1
-// again after the last. With a crew it is this guard's vote (goButton). The page's button and the headset's A
-// (vr/hud.ts) both call it.
-export function nextNight(): void {
-  send({ t: 'go' });
-}
-
 function nightScreen(S: State): OverlayScreen {
   const names = S.players.map(p => p.name),
     who = names.map(esc).join(', ') || esc(game.myName);

@@ -79,7 +79,9 @@ function step(): void {
   }
   syncOverlay();
   if (S?.phase === 'lobby') preloadFloor();
-  if (S && S.phase !== 'lobby' && (S.phase !== 'won' || performance.now() < client.holdUntil)) drawFloor();
+  // Shift over is a page card, but in a headset the building stays up under its own card (three/vr/hud.ts), as hiding
+  // the floor ends the session.
+  if (S && S.phase !== 'lobby' && (S.phase !== 'won' || performance.now() < client.holdUntil || floor?.presenting())) drawFloor();
   else floor?.hide();
   if (S && S.phase === 'play') ambience(floorThreat, dreadF(S));
   else ambience(-1);
