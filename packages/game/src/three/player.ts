@@ -89,6 +89,10 @@ const DOCKED = 0.35;
 // Peeling a friend: metres across the floor from them a hand grips, how far under the eye it has to be, and how far
 // it has to come up at the end.
 const PEEL = { reach: 0.8, low: 0.55, lift: 0.25 };
+// Running: the arms pumped as a runner's are, while the stick walks. How fast the hands go up and down, on average,
+// metres a second, smoothed over about a fifth of a second (ease, per second): over `on` starts the run, and it keeps
+// up until under `off`.
+const SWING = { on: 0.9, off: 0.6, ease: 5 };
 // The d-pad at a breaker box and at the camera desk: its buttons (left, right, up, down), and the [dx, dy] each
 // chooses by.
 const DPAD: [button: number, dir: [number, number]][] = [
@@ -193,6 +197,8 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
   // In a headset the torch points where the right hand does, not where the head looks; out of one they are the same.
   const aim = { yaw: Math.PI, pitch: 0 },
     lean = { x: 0, z: 0 };
+  let swing = 0, // how hard the arms are pumping (SWING), and whether that is a run
+    swingRun = false;
   let turned = false, // the right stick is still over from the last snap turn
     snap = 0, // radians to turn the player by at the end of this frame
     stickWas: [number, number] = [0, 0];
@@ -518,7 +524,11 @@ export function createPlayer(camera: THREE.PerspectiveCamera, canvas: HTMLCanvas
       if (vr.hit('right', 'b')) stand();
       gp.use = vr.down('right', 'trigger');
     } else {
-      Object.assign(gp, { fwd: -ly, strafe: lx, sprint: vr.down('left', 'stick'), use: vr.down('right', 'trigger') });
+      // The arms pumping runs, as they would: each hand's speed up or down, both tracked.
+      const pump = vr.tracked('left') && vr.tracked('right') ? (Math.abs(vr.vel('left').y) + Math.abs(vr.vel('right').y)) / 2 : 0;
+      swing += (pump - swing) * Math.min(1, dt * SWING.ease);
+      swingRun = swing > (swingRun ? SWING.off : SWING.on);
+      Object.assign(gp, { fwd: -ly, strafe: lx, sprint: swingRun, use: vr.down('right', 'trigger') });
       if (me.flat) {
         if (vr.hit('right', 'a')) call();
         if (vr.hit('right', 'b')) watchNext();
