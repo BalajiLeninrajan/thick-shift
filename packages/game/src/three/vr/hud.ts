@@ -103,7 +103,7 @@ const INTRO = 12000; // milliseconds the controls card shows at the start of a s
 const ABANDON_MS = 1000; // how long B is held on a card to abandon the run
 const ARM = 1000; // milliseconds a card is up before A starts the night, so an A meant for the torch does not
 const CONTROLS: [key: string, what: string][] = [
-  ['Left stick', 'walk; press to run'],
+  ['Left stick', 'walk; swing your arms to run'],
   ['Right stick', 'snap turn'],
   ['Trigger', 'use'],
   ['A', 'torch'],
