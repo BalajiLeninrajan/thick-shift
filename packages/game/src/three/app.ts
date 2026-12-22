@@ -234,7 +234,9 @@ function create() {
     show,
     tick(now: number): void {
       const S = currentState(), // main.ts calls frame() only while there is a room
-        dt = Math.min(0.1, (now - last) / 1000),
+        // Never below 0: the first tick's `now` is from before all this was built, seconds ago on a slow machine, and
+        // run backwards the mascots' springs blow up and spin their heads.
+        dt = Math.min(0.1, Math.max(0, now - last) / 1000),
         t = now / 1000;
       last = now;
       show(true);
