@@ -77,7 +77,7 @@ const DPAD: [button: number, dir: [number, number]][] = [
   [12, [0, -1]],
   [13, [0, 1]],
 ];
-export const TORCH_FULL = 60; // the torch's intensity on a full battery
+export const TORCH_FULL = 105; // the torch's intensity on a full battery
 
 // Look settings, kept between visits. sens multiplies SENS. outline: a gold edge round usable things (outline.ts).
 // third: a flat guard watches teammates from behind them, not through their eyes (app.ts spectate).

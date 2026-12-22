@@ -28,6 +28,7 @@ import type { DoorKey, Mascot, MascotIndex, NightState, Point, State } from '@th
 import * as THREE from 'three';
 import { lookOf, THREADS } from '../../lore';
 import type { WorldParts } from '../../types';
+import { restHidden } from '../rest';
 import { buildDesk, SIZE, sheet } from './desk';
 import { createPages, photoImage, photosIn } from './pages';
 import { prop } from './props';
@@ -72,6 +73,7 @@ function mount(scene: THREE.Scene, name: string, at: Point & { face: number; roo
   g.name = name;
   g.position.set(at.x, y, at.z);
   g.rotation.y = at.face;
+  restHidden(g);
   scene.add(g);
   placed.push({ g, room: at.room ?? roomAt(at.x + Math.sin(at.face) * 0.3, at.z + Math.cos(at.face) * 0.3) });
   return g;

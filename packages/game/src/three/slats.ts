@@ -70,5 +70,6 @@ function drawnLast(mat: THREE.Material): THREE.Material {
   const own = mat.clone();
   own.transparent = true;
   own.blending = THREE.NoBlending;
+  own.forceSinglePass = true; // see lit() in world/light.ts
   return own;
 }

@@ -16,6 +16,7 @@ import { CONGA_BEAT } from '../../audio';
 import type { View } from '../actors';
 import type { ModelStage } from '../assets';
 import { EYE_PALE, instance, loadActor, loadJSON } from '../assets';
+import { restHidden } from '../rest';
 import { photo } from '../world/pages';
 import type { Part, Rig } from './rig';
 import { bounds, buildRig, eachMesh, glowTexture, lag } from './rig';
@@ -272,6 +273,7 @@ export class Mascot {
     this.def = MASC[i];
     this.renderer = renderer;
     this.group.add(this.pivot);
+    restHidden(this.group);
     scene.add(this.group);
     this.cur = this.fit(standIn(this.def), 0, undefined, false);
     this.pivot.add(this.cur.model);
