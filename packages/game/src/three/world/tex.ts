@@ -135,7 +135,7 @@ function texOf(ctx: CanvasRenderingContext2D, srgb: boolean, wrapT: THREE.Wrappi
   const t = new THREE.CanvasTexture(ctx.canvas);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = wrapT;
-  t.anisotropy = 4;
+  t.anisotropy = 8; // floors are seen at a slant
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -162,6 +162,68 @@ function normalFrom(h: CanvasRenderingContext2D, strength: number, wrapT: THREE.
     }
   out.putImageData(img, 0, 0);
   return texOf(out, false, wrapT);
+}
+
+// A height field as one texture: its slopes in red and green, itself in blue, each about a middle of .5 so that the
+// mipmaps fade it out to nothing. For the grain and the pile light.ts lays over things.
+function relief(h: Float32Array, n: number, strength: number): THREE.DataTexture {
+  const d = new Uint8Array(n * n * 4),
+    at = (x: number, y: number): number => defined(h[((y + n) % n) * n + ((x + n) % n)], 'a height'),
+    mean = h.reduce((a, b) => a + b, 0) / h.length,
+    byte = (v: number): number => Math.max(0, Math.min(255, Math.round((v + 0.5) * 255)));
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++)
+      d.set([byte((at(x - 1, y) - at(x + 1, y)) * strength), byte((at(x, y - 1) - at(x, y + 1)) * strength), byte(at(x, y) - mean), 255], (y * n + x) * 4);
+  const t = new THREE.DataTexture(d, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+// The grain of anything painted, poured or trodden: pits and grit.
+export function detailTexture(): THREE.DataTexture {
+  const fine = fbm(FIELD, 32, 3, 91),
+    pits = fbm(FIELD, 64, 1, 92);
+  return relief(
+    fine.map((v, i) => v * 0.9 - Math.max(0, defined(pits[i], 'a noise texel') - 0.78) * 1.6),
+    FIELD,
+    1.6
+  );
+}
+// Short pile, brushed down: thousands of overlapping strokes, each a little higher or lower than the last, in clumps.
+export function fibreTexture(): THREE.DataTexture {
+  const n = FIELD,
+    c = canvas(n),
+    r = rand(93),
+    clumps = fbm(n, 9, 3, 94);
+  c.fillStyle = '#303030';
+  c.fillRect(0, 0, n, n);
+  c.lineCap = 'round';
+  for (let i = 0; i < 5200; i++) {
+    const x = r() * n,
+      y = r() * n,
+      len = 7 + r() * 13,
+      lean = (r() - 0.5) * 9 + (defined(clumps[(y | 0) * n + (x | 0)], 'a noise texel') - 0.5) * 34;
+    c.strokeStyle = grey(0.18 + 0.75 * r() * (0.35 + (i / 5200) * 0.65));
+    c.lineWidth = 0.7 + r() * 1.1;
+    for (const ox of [-n, 0, n])
+      for (const oy of [-n, 0, n]) {
+        if (x + ox < -40 || x + ox > n + 40 || y + oy < -40 || y + oy > n + 40) continue;
+        c.beginPath();
+        c.moveTo(x + ox, y + oy);
+        c.quadraticCurveTo(x + ox + lean * 0.2, y + oy + len * 0.6, x + ox + lean, y + oy + len);
+        c.stroke();
+      }
+  }
+  const px = c.getImageData(0, 0, n, n).data;
+  return relief(
+    Float32Array.from(clumps, (v, i) => (defined(px[i * 4], 'a pile pixel') / 255) * 0.95 + v * 0.35),
+    n,
+    0.7
+  );
 }
 
 // Paint a surface. tall: a wall texture, which repeats along the wall but not up it.

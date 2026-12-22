@@ -11,6 +11,7 @@ import { ROOMS3 } from '@thick-shift/sim/map';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadGLB } from '../assets';
+import { restHidden } from '../rest';
 import { getOr } from './geo';
 import type { Levels } from './light';
 import { lit } from './light';
@@ -84,7 +85,10 @@ export async function prop(name: string): Promise<THREE.Object3D | null> {
 
 // Geometries from different props only merge if they carry the same attributes in the same form.
 function plain(geo: THREE.BufferGeometry, names: string[]): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  // Everything keeps its index, or gets one, since a merge takes all or none. Without, a room's furniture has its
+  // vertices worked out about four times over, in the picture and again in the torch's shadow.
+  const g = geo.clone();
+  if (!g.index) g.setIndex(Array.from({ length: defined(g.attributes.position, "a kit mesh's positions").count }, (_, i) => i));
   for (const [name, a] of Object.entries(g.attributes)) {
     if (!names.includes(name)) {
       g.deleteAttribute(name);
@@ -107,6 +111,7 @@ export function createProps(scene: THREE.Scene) {
   const rooms = ROOMS3.map(room => {
       const g = new THREE.Group();
       g.name = `props: ${room.name}`;
+      restHidden(g);
       scene.add(g);
       return g;
     }),
@@ -154,6 +159,7 @@ export function createProps(scene: THREE.Scene) {
         const mesh = new THREE.Mesh(mergeGeometries(geos.map(g => plain(g, names))), mat);
         mesh.castShadow = casts(mat);
         mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false; // its place is in its vertices
         group.add(mesh);
       }
     });

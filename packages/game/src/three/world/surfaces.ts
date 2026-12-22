@@ -616,7 +616,9 @@ export const LOOK: RoomLook[] = [
 
 // Materials for the whole building: { floor, wall, ceil } by room index, and trim.
 export function surfaces(): Materials {
-  const std = (maps: Maps, metalness = 0): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ ...maps, roughness: 1, metalness });
+  // grain: light.ts lays a fine grain over these.
+  const std = (maps: Maps, metalness = 0): THREE.MeshStandardMaterial =>
+    new THREE.MeshStandardMaterial({ ...maps, roughness: 1, metalness, userData: { grain: true } });
   const sheet = std(metal(), 0.55),
     made = new Map<string, THREE.MeshStandardMaterial>();
   const once = (key: string, make: () => THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => getOr(made, key, make);

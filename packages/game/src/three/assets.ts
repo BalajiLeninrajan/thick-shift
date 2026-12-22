@@ -74,7 +74,12 @@ export function loadActor(name: string): Promise<THREE.Group | null> {
         o.castShadow = o.receiveShadow = true;
         // GLTFLoader makes a MeshStandardMaterial for every material the actor files have.
         const m = o.material;
-        if (!(m instanceof THREE.MeshStandardMaterial) || !m.name.startsWith('eye_glow')) return;
+        if (!(m instanceof THREE.MeshStandardMaterial)) return;
+        if (!m.name.startsWith('eye_glow')) {
+          // A mascot is a suit: light.ts gives its rough parts a pile. fibre is hair and whiskers, already strands.
+          m.userData.cloth = name !== 'guard' && m.name !== 'fibre';
+          return;
+        }
         let glow = glows.get(m);
         if (!glow) {
           glow = new THREE.MeshBasicMaterial({ name: 'eye_glow', color: m.emissive.getHex() ? m.emissive : EYE_PALE, map: m.emissiveMap, fog: false });
