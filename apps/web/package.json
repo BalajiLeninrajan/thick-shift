@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
+    "dev:lan": "vite dev --config vite.lan.config.ts",
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy"

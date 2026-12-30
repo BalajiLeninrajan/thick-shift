@@ -4,6 +4,7 @@
 // the phone and torch held inside the locker stay in front of its doors. A
 // page element over the canvas could not do that: it covers the hands as well.
 
+import { HIDES } from '@thick-shift/sim/map';
 import type { State } from '@thick-shift/sim/types';
 import * as THREE from 'three';
 import type { Me } from '../types';
@@ -26,7 +27,25 @@ void main() {
   gl_FragColor = vec4( vec3( 0. ), ( edge + slat * ( 1. - edge ) ) * uShow );
 }`;
 
-export function createSlats(scene: THREE.Scene) {
+// In a headset the same doors cannot be painted on the picture: each eye has its own, and a pattern stuck to both
+// would sit at no distance at all. They are a drum round the head instead, half a metre out, which goes where the
+// head goes but does not turn with it: slats across the front, where the locker's doors are, and dark everywhere
+// else. Worked out from the drum's own shape, with +Z the way the locker faces.
+const DRUM = { r: 0.5, h: 2.4 };
+const DRUM_VERT = 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }';
+const DRUM_FRAG = `
+uniform float uShow; varying vec3 vP;
+void main() {
+  // A slat every 5.5 cm of height: a dark bar, a softer edge each side, and a gap.
+  float p = mod( vP.y + 10., .055 ) / .055;
+  float slat = p < .4 ? .95 : p < .49 ? .55 : p < .93 ? 0. : .55;
+  // Open for about 35 degrees either side of straight out and 30 cm above and below the eye, dark past that.
+  float side = smoothstep( .6, 1.15, abs( atan( vP.x, vP.z ) ) ), tall = smoothstep( .3, .65, abs( vP.y ) );
+  float edge = max( side, tall );
+  gl_FragColor = vec4( vec3( 0. ), ( edge + slat * ( 1. - edge ) ) * uShow );
+}`;
+
+export function createSlats(scene: THREE.Scene, camera: THREE.Camera) {
   // Transparent, so it is drawn after the solid things, and its render order puts it after the glows (the wall
   // lights' halos, the batteries' pulse, the dust) too.
   const mat = new THREE.ShaderMaterial({
@@ -43,14 +62,35 @@ export function createSlats(scene: THREE.Scene) {
   slats.renderOrder = SLATS_ORDER;
   slats.visible = false;
   scene.add(slats);
+  const drumMat = new THREE.ShaderMaterial({
+    uniforms: mat.uniforms, // the one uShow
+    vertexShader: DRUM_VERT,
+    fragmentShader: DRUM_FRAG,
+    side: THREE.BackSide,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(DRUM.r, DRUM.r, DRUM.h, 32, 1), drumMat);
+  drum.name = 'locker slats, in a headset';
+  drum.frustumCulled = false;
+  drum.renderOrder = SLATS_ORDER;
+  drum.visible = false;
+  scene.add(drum);
   let show = 0;
   return {
     // me: player.ts's guard (hid, flat). busy: the catch has the camera.
     update(S: State, me: Me, dt: number, busy: boolean): void {
       const on = S.phase === 'play' && me.hid >= 0 && !me.flat && !busy;
       show += ((on ? 1 : 0) - show) * Math.min(1, dt * FADE);
-      slats.visible = show > 0.01;
       mat.uniforms.uShow.value = show;
+      slats.visible = show > 0.01 && !me.vr;
+      drum.visible = show > 0.01 && me.vr;
+      const locker = HIDES[me.hid];
+      if (drum.visible && locker) {
+        drum.position.copy(camera.position);
+        drum.rotation.y = locker.face;
+      }
     },
   };
 }
